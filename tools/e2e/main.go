@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -83,18 +84,57 @@ func serve(h http.Handler) string {
 
 // ---------------------------------------------------------------- TMDB fake
 
+// discoverFake answers /discover from a list: the titles having one of
+// with_genres ("|") and none of without_genres (","); dates and votes are
+// left aside.
+func discoverFake(items []map[string]any) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		with := strings.Split(r.URL.Query().Get("with_genres"), "|")
+		without := strings.Split(r.URL.Query().Get("without_genres"), ",")
+		has := func(m map[string]any, ids []string) bool {
+			g, _ := m["genre_ids"].([]int)
+			for _, x := range g {
+				for _, id := range ids {
+					if id != "" && strconv.Itoa(x) == id {
+						return true
+					}
+				}
+			}
+			return false
+		}
+		out := []map[string]any{}
+		for _, m := range items {
+			if has(m, with) && !has(m, without) {
+				out = append(out, m)
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"results": out, "page": 1, "total_pages": 1})
+	}
+}
+
+// genreListFake gives the names of the genres (/genre/movie/list, /genre/tv/list).
+func genreListFake(w http.ResponseWriter, r *http.Request) {
+	names := map[int]string{12: "Adventure", 14: "Fantasy", 16: "Animation", 18: "Drama", 27: "Horror", 28: "Action", 35: "Comedy",
+		53: "Thriller", 80: "Crime", 878: "Science Fiction", 9648: "Mystery", 10751: "Family", 10759: "Action & Adventure", 10765: "Sci-Fi & Fantasy"}
+	var out []map[string]any
+	for id, n := range names {
+		out = append(out, map[string]any{"id": id, "name": n})
+	}
+	json.NewEncoder(w).Encode(map[string]any{"genres": out})
+}
+
 func fakeTMDB() http.Handler {
 	inception := map[string]any{"id": 27205, "title": "Inception", "original_title": "Inception", "original_language": "en",
 		"overview":     "Dom Cobb est un voleur expérimenté dans l'art périlleux de l'extraction : sa spécialité consiste à s'approprier les secrets les plus précieux d'un individu, enfouis au plus profond de son subconscient, pendant qu'il rêve.",
-		"release_date": "2010-07-15", "vote_average": 8.4, "poster_path": "", "backdrop_path": ""}
+		"release_date": "2010-07-15", "vote_average": 8.4, "poster_path": "", "backdrop_path": "", "genre_ids": []int{28, 878, 12}}
 	others := []map[string]any{inception,
-		{"id": 157336, "title": "Interstellar", "original_title": "Interstellar", "release_date": "2014-11-05", "vote_average": 8.4, "overview": "Une équipe d'explorateurs voyage à travers un trou de ver."},
-		{"id": 603, "title": "Matrix", "original_title": "The Matrix", "release_date": "1999-03-30", "vote_average": 8.2, "overview": "Programmeur le jour, hacker la nuit."},
-		{"id": 129, "title": "Le Voyage de Chihiro", "original_title": "千と千尋の神隠し", "release_date": "2001-07-20", "vote_average": 8.5},
-		{"id": 680, "title": "Pulp Fiction", "original_title": "Pulp Fiction", "release_date": "1994-09-10", "vote_average": 8.5},
-		{"id": 496243, "title": "Parasite", "original_title": "기생충", "release_date": "2019-05-30", "vote_average": 8.5},
+		{"id": 157336, "title": "Interstellar", "original_title": "Interstellar", "release_date": "2014-11-05", "vote_average": 8.4, "overview": "Une équipe d'explorateurs voyage à travers un trou de ver.", "genre_ids": []int{12, 18, 878}},
+		{"id": 603, "title": "Matrix", "original_title": "The Matrix", "release_date": "1999-03-30", "vote_average": 8.2, "overview": "Programmeur le jour, hacker la nuit.", "genre_ids": []int{28, 878}},
+		{"id": 129, "title": "Le Voyage de Chihiro", "original_title": "千と千尋の神隠し", "release_date": "2001-07-20", "vote_average": 8.5, "genre_ids": []int{16, 10751, 14}},
+		{"id": 680, "title": "Pulp Fiction", "original_title": "Pulp Fiction", "release_date": "1994-09-10", "vote_average": 8.5, "genre_ids": []int{53, 80}},
+		{"id": 496243, "title": "Parasite", "original_title": "기생충", "release_date": "2019-05-30", "vote_average": 8.5, "genre_ids": []int{35, 53, 18}},
 		// not released yet: must not appear in the trending list
-		{"id": 1003596, "title": "Avengers : Doomsday", "original_title": "Avengers: Doomsday", "release_date": "2099-12-16", "vote_average": 0},
+		{"id": 1003596, "title": "Avengers : Doomsday", "original_title": "Avengers: Doomsday", "release_date": "2099-12-16", "vote_average": 0, "genre_ids": []int{28, 12}},
 	}
 	mux := http.NewServeMux()
 	list := func(w http.ResponseWriter, r *http.Request) {
@@ -102,6 +142,8 @@ func fakeTMDB() http.Handler {
 	}
 	mux.HandleFunc("/trending/movie/week", list)
 	mux.HandleFunc("/movie/popular", list)
+	mux.HandleFunc("/discover/movie", discoverFake(others))
+	mux.HandleFunc("/genre/movie/list", genreListFake)
 	mux.HandleFunc("/search/movie", func(w http.ResponseWriter, r *http.Request) {
 		q := strings.ToLower(r.URL.Query().Get("query"))
 		var out []map[string]any
@@ -114,10 +156,10 @@ func fakeTMDB() http.Handler {
 	})
 	// series: Twin Peaks (3 seasons) and an unaired series
 	twin := map[string]any{"id": 1920, "name": "Twin Peaks", "original_name": "Twin Peaks", "original_language": "en",
-		"overview": "The body of Laura Palmer is found wrapped in plastic.", "first_air_date": "1990-04-08", "vote_average": 8.3}
+		"overview": "The body of Laura Palmer is found wrapped in plastic.", "first_air_date": "1990-04-08", "vote_average": 8.3, "genre_ids": []int{9648, 18}}
 	tvList := []map[string]any{twin,
-		{"id": 1399, "name": "Game of Thrones", "original_name": "Game of Thrones", "first_air_date": "2011-04-17", "vote_average": 8.5},
-		{"id": 999001, "name": "Future Show", "original_name": "Future Show", "first_air_date": "2099-01-01"},
+		{"id": 1399, "name": "Game of Thrones", "original_name": "Game of Thrones", "first_air_date": "2011-04-17", "vote_average": 8.5, "genre_ids": []int{10765, 18, 10759}},
+		{"id": 999001, "name": "Future Show", "original_name": "Future Show", "first_air_date": "2099-01-01", "genre_ids": []int{10765}},
 	}
 	seasonEps := map[int]int{0: 1, 1: 8, 2: 22, 3: 18}
 	tvl := func(w http.ResponseWriter, r *http.Request) {
@@ -125,6 +167,8 @@ func fakeTMDB() http.Handler {
 	}
 	mux.HandleFunc("/trending/tv/week", tvl)
 	mux.HandleFunc("/tv/popular", tvl)
+	mux.HandleFunc("/discover/tv", discoverFake(tvList))
+	mux.HandleFunc("/genre/tv/list", genreListFake)
 	mux.HandleFunc("/search/tv", func(w http.ResponseWriter, r *http.Request) {
 		q := strings.ToLower(r.URL.Query().Get("query"))
 		var out []map[string]any

@@ -95,6 +95,15 @@ When the wizard ends, the films and series folders are read and their videos are
 
 ## Everyday use
 
+### Discover
+
+- Without a search, **Discover** shows rows of ten posters, numbered 1 to 10, for films or for series.
+  - **Trending**: the top 10 of the week, then one row per genre (films: action and adventure, animation, comedy, fantasy, horror, thriller; series: action and adventure, animation, comedy, science fiction and fantasy, family) made of the most popular titles released in the last two months.
+  - **Popular**: the same genre rows, made of the most popular titles of all time that have enough votes.
+  - A title appears in one genre row only, the row of its first genre on TMDB; titles not yet released are left out. Scroll a row sideways to see all of it.
+  - The rows are kept six hours; a row that could not be loaded shows its error and a *Retry* button.
+- Type a title to search instead; clearing the search brings the rows back.
+
 ### Films
 
 - In **Discover**, search a film and click it to see its summary, then *Add to the library*. You stay in Discover to add other titles; the poster shows that the film is in the library, and a click on it opens its page.

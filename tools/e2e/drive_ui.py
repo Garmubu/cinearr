@@ -79,6 +79,23 @@ with sync_playwright() as p:
     time.sleep(0.5)
     assert 'Doomsday' not in pg.inner_text('#disc'), 'unreleased film listed'
     pg.screenshot(path=shots + '09-discover.png')
+    # top 10 rows: the week, then one row per genre; a title in one genre row only
+    def rows_of(tab):
+        return pg.evaluate("""() => [...document.querySelectorAll('#disc .drow')].map((r) => ({
+            title: r.querySelector('h2').textContent,
+            ids: [...r.querySelectorAll('.poster')].map((p) => p.dataset.id),
+            ranks: [...r.querySelectorAll('.rank')].map((x) => x.textContent) }))""")
+    rows = rows_of('trending')
+    # empty genres (fantasy, horror) are left out; the fake TMDB names genres in English
+    assert [r['title'] for r in rows] == ['Top 10 des tendances', 'Action & Aventure', 'Animation', 'Comedy', 'Thriller'], [r['title'] for r in rows]
+    assert rows[0]['ranks'][:3] == ['1', '2', '3'], rows[0]
+    genre_ids = [i for r in rows[1:] for i in r['ids']]
+    assert len(genre_ids) == len(set(genre_ids)), rows
+    anim = [r for r in rows if r['title'] == 'Animation'][0]
+    assert '129' in anim['ids'] and all('129' not in r['ids'] for r in rows[1:] if r is not anim), rows
+    pg.click('[data-act=disc-mode][data-mode=popular]'); pg.wait_for_selector('#disc .drow'); time.sleep(.3)
+    assert len(rows_of('popular')) == 4
+    pg.click('[data-act=disc-mode][data-mode=trending]'); pg.wait_for_selector('#disc .drow'); time.sleep(.3)
     pg.click('#disc .poster[data-id="27205"]')
     pg.wait_for_selector('.preview-poster')
     time.sleep(0.4)
@@ -191,6 +208,10 @@ with sync_playwright() as p:
     pg.goto(BASE + '#/discover'); pg.wait_for_selector('#disc .poster')
     pg.click('[data-act=disc-kind][data-kind=tv]')
     pg.wait_for_selector('#disc .poster[data-kind=tv]')
+    assert pg.locator('#disc .drow').count() == 2
+    pg.click('[data-act=disc-mode][data-mode=popular]'); pg.wait_for_selector('#disc .drow'); time.sleep(.3)
+    assert pg.locator('#disc .drow').count() == 1
+    pg.click('[data-act=disc-mode][data-mode=trending]'); pg.wait_for_selector('#disc .poster[data-kind=tv]'); time.sleep(.3)
     time.sleep(.5)
     assert 'Future Show' not in pg.inner_text('#disc'), 'unaired series listed'
     pg.screenshot(path=shots + '20-discover-series.png')

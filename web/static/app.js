@@ -398,10 +398,10 @@ let discoverMode = 'trending';
 let discoverKind = 'movie'; // movie or tv
 let lookupTimer = null;
 
-function summaryCard(s) {
+function summaryCard(s, rank) {
   const kind = s.kind || 'movie';
   return `<div class="poster" data-act="preview" data-id="${s.id}" data-kind="${kind}">
-    <div class="img">${posterImg(s.poster_path, s.title)}
+    <div class="img">${posterImg(s.poster_path, s.title)}${rank ? `<span class="rank" aria-hidden="true">${rank}</span>` : ''}
       ${s.inLibrary ? `<span class="badge lib">${esc((kind === 'movie' && STATUS()[s.status]) || t('In library'))}</span>` :
         `${s.upcoming ? `<span class="badge wanted">${esc(kind === 'tv' ? t('Not aired yet') : t('Not released yet'))}</span>` : ''}<button class="primary small add" data-act="add" data-id="${s.id}" data-kind="${kind}">${ICON.plus}${esc(t('Add'))}</button>`}
     </div>
@@ -442,6 +442,7 @@ const DISC_MAX_PAGES = 25;
 async function loadDiscover(q) {
   const box = $('#disc');
   if (!box) return;
+  if (!q) { loadRows(); return; }
   disc.q = q;
   disc.page = 0;
   disc.done = false;
@@ -476,9 +477,7 @@ async function loadMoreDiscover() {
     grid.insertAdjacentHTML('beforeend', fresh.map(summaryCard).join(''));
     if (!r.more || pageNum >= DISC_MAX_PAGES || (!fresh.length && q)) disc.done = true;
     const n = disc.seen.size;
-    $('#disc-title').textContent = q ? t(n === 1 ? '{n} result for “{q}”' : '{n} results for “{q}”', { n: n + (disc.done ? '' : '+'), q }) :
-      (discoverKind === 'tv' ? (discoverMode === 'trending' ? t('The series everyone is talking about this week') : t('The most popular series right now')) :
-        (discoverMode === 'trending' ? t('The films everyone is talking about this week') : t('The most popular films right now')));
+    $('#disc-title').textContent = t(n === 1 ? '{n} result for “{q}”' : '{n} results for “{q}”', { n: n + (disc.done ? '' : '+'), q });
     more.innerHTML = '';
     if (!n && disc.done) {
       $('#disc').innerHTML = `<div class="empty">${ICON.film}<h2>${esc(discoverKind === 'tv' ? t('No series found') : t('No film found'))}</h2><p>${esc(t('Try the original title, or add the year.'))}</p></div>`;
@@ -502,6 +501,35 @@ async function loadMoreDiscover() {
     const view = $('#view');
     if (m && view && !disc.done && m.getBoundingClientRect().top < view.getBoundingClientRect().bottom + 900) loadMoreDiscover();
   });
+}
+
+// loadRows shows, when nothing is searched, the rows of the tab: the top 10
+// of the week (Trending) and the top 10 of each genre, numbered. The rows
+// come ready from the server (one title in a single genre row); the
+// posters load as they come into view.
+async function loadRows() {
+  const box = $('#disc');
+  if (!box) return;
+  disc.token++;
+  const token = disc.token;
+  disc.q = '';
+  if (disc.observer) disc.observer.disconnect();
+  $('#disc-title').textContent = discoverMode === 'trending' ? t('What is new, genre by genre') : t('The safe bets, genre by genre');
+  setLoading(box);
+  try {
+    const r = await api('GET', `/discover/rows?kind=${discoverKind}&type=${discoverMode}`);
+    if (token !== disc.token || !$('#disc')) return;
+    // a genre with nothing to show is left out
+    const rows = (r.rows || []).filter((row) => row.error || row.items.length);
+    box.innerHTML = rows.length ? rows.map((row) => `<section class="drow"><h2>${esc(row.title)}</h2>
+      ${row.error ? `<div class="drow-error muted">${esc(row.error)} <button class="small" data-act="disc-retry">${esc(t('Retry'))}</button></div>` :
+        `<div class="drow-items">${row.items.map((x, i) => summaryCard(x, i + 1)).join('')}</div>`}
+    </section>`).join('') : `<p class="muted">${esc(t('Nothing for now.'))}</p>`;
+  } catch (e) {
+    if (token !== disc.token) return;
+    box.innerHTML = `<div class="empty">${ICON.film}<h2>${esc(t('Could not query TMDB'))}</h2><p>${esc(e.message)}</p><p><a href="#/settings/general">${esc(t('Check the TMDB key'))}</a></p>
+      <p><button data-act="disc-retry">${esc(t('Retry'))}</button></p></div>`;
+  }
 }
 
 // addMovie adds the film to the library; the search starts only when the
@@ -2174,6 +2202,7 @@ const actions = {
     setTimeout(() => window.close(), 400);
   },
   'disc-more': () => loadMoreDiscover(),
+  'disc-retry': () => loadRows(),
   'disc-mode': (el) => { discoverMode = el.dataset.mode; $$('#disc-mode .chip').forEach((c) => c.classList.toggle('active', c === el)); if ($('#lookup')) $('#lookup').value = ''; loadDiscover(''); },
   'disc-kind': (el) => { if (discoverKind === el.dataset.kind) return; discoverKind = el.dataset.kind; viewDiscover($('#view')); },
   add: (el, e) => { e.stopPropagation(); if (el.dataset.kind === 'tv') addSeries(el.dataset.id, el); else addMovie(el.dataset.id, el); },

@@ -43,10 +43,17 @@ var demoFilms = []demoFilm{
 // Pioneer One (2010), a series made to be shared on BitTorrent (CC BY-NC-SA).
 const demoSeriesID = 33838
 
+// demoGenreIDs are the TMDB ids of the genres of the demonstration films.
+var demoGenreIDs = map[string]int{"Animation": 16, "Fantasy": 14, "Comedy": 35, "Science Fiction": 878, "Horror": 27, "Adventure": 12}
+
 func demoMovie(f demoFilm) map[string]any {
+	var ids []int
+	for _, g := range f.genres {
+		ids = append(ids, demoGenreIDs[g])
+	}
 	return map[string]any{"id": f.id, "title": f.title, "original_title": f.title, "original_language": "en", "overview": f.overview,
 		"release_date": f.date, "vote_average": f.vote, "poster_path": fmt.Sprintf("/demo/poster-%d.png", f.id),
-		"backdrop_path": fmt.Sprintf("/demo/backdrop-%d.png", f.id)}
+		"backdrop_path": fmt.Sprintf("/demo/backdrop-%d.png", f.id), "genre_ids": ids}
 }
 
 func person(i int, name, role, job string) map[string]any {
@@ -64,6 +71,8 @@ func demoTMDB() http.Handler {
 	}
 	mux.HandleFunc("/trending/movie/week", movies)
 	mux.HandleFunc("/movie/popular", movies)
+	mux.HandleFunc("/discover/movie", discoverFake(list))
+	mux.HandleFunc("/genre/movie/list", genreListFake)
 	mux.HandleFunc("/search/movie", func(w http.ResponseWriter, r *http.Request) {
 		q := strings.ToLower(r.URL.Query().Get("query"))
 		out := []map[string]any{}
@@ -100,12 +109,15 @@ func demoTMDB() http.Handler {
 
 	series := map[string]any{"id": demoSeriesID, "name": "Pioneer One", "original_name": "Pioneer One", "original_language": "en",
 		"overview":       "A capsule falls from the sky over Canada. Inside, US agents find a young man who claims to be the son of Soviet cosmonauts.",
-		"first_air_date": "2010-06-16", "vote_average": 6.7, "poster_path": "/demo/poster-33838.png", "backdrop_path": "/demo/backdrop-33838.png"}
+		"first_air_date": "2010-06-16", "vote_average": 6.7, "poster_path": "/demo/poster-33838.png", "backdrop_path": "/demo/backdrop-33838.png",
+		"genre_ids": []int{18, 10765}}
 	tv := func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"results": []map[string]any{series}, "page": 1, "total_pages": 1})
 	}
 	mux.HandleFunc("/trending/tv/week", tv)
 	mux.HandleFunc("/tv/popular", tv)
+	mux.HandleFunc("/discover/tv", discoverFake([]map[string]any{series}))
+	mux.HandleFunc("/genre/tv/list", genreListFake)
 	mux.HandleFunc("/search/tv", tv)
 	mux.HandleFunc(fmt.Sprintf("/tv/%d", demoSeriesID), func(w http.ResponseWriter, r *http.Request) {
 		d := map[string]any{}
