@@ -197,6 +197,9 @@ func (s *Server) seriesRoutes(h handle) {
 		cs, errs, err := s.App.SearchEpisodeSubtitles(ctx, id, season, episode)
 		return s.subtitleResult(cs, errs, err, s.App.EpisodeSubtitleLinks(id, season, episode))
 	}))
+	h("POST /api/series/{id}/subtitles/sync", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
+		return map[string]bool{"changed": s.App.SyncSeriesSubtitles(id)}, nil
+	}))
 	h("POST /api/series/{id}/subtitles/import", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		season, episode := episodeArgs(r)
 		data, err := readUpload(r)

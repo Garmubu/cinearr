@@ -250,3 +250,44 @@ func TestParseSubtitleChoice(t *testing.T) {
 		}
 	}
 }
+
+// A subtitle file dropped by hand next to the video is attached when the
+// page opens, after the known ones (whose order does not change); a file
+// deleted by hand goes.
+func TestSyncMovieSubtitles(t *testing.T) {
+	dir := t.TempDir()
+	video := filepath.Join(dir, "Inception (2010)", "Inception (2010).mkv")
+	touch(t, video)
+	fr := filepath.Join(dir, "Inception (2010)", "Inception (2010).fr.srt")
+	touch(t, fr)
+	st, err := store.Open(filepath.Join(dir, "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New(st, log.New(io.Discard, "", 0))
+	if err := st.PutMovie(model.Movie{TmdbID: 27205, Title: "Inception", File: &model.MovieFile{Path: video},
+		Subtitles: []model.SubtitleFile{{Path: fr, Language: "fr"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if a.SyncMovieSubtitles(27205) {
+		t.Fatal("changed without any new file")
+	}
+	en := filepath.Join(dir, "Inception (2010)", "Inception (2010).en.forced.srt")
+	touch(t, en)
+	if !a.SyncMovieSubtitles(27205) {
+		t.Fatal("dropped file not seen")
+	}
+	m, _ := st.Movie(27205)
+	if len(m.Subtitles) != 2 || m.Subtitles[0].Path != fr || m.Subtitles[1].Path != en || m.Subtitles[1].Language != "en" || !m.Subtitles[1].Forced {
+		t.Fatalf("subtitles = %+v", m.Subtitles)
+	}
+	if err := os.Remove(fr); err != nil {
+		t.Fatal(err)
+	}
+	if !a.SyncMovieSubtitles(27205) {
+		t.Fatal("deleted file not seen")
+	}
+	if m, _ := st.Movie(27205); len(m.Subtitles) != 1 || m.Subtitles[0].Path != en {
+		t.Fatalf("after deletion: %+v", m.Subtitles)
+	}
+}

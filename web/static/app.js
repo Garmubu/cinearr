@@ -737,6 +737,8 @@ function viewMovie(v, id) {
   state.refresh = draw;
   draw();
   api('GET', '/tmdb/' + id).then((x) => { extra = x; if (state.view === 'movie') draw(); }).catch(() => {});
+  // subtitle files added or deleted by hand next to the video
+  api('POST', `/movies/${id}/subtitles/sync`).then((r) => { if (r.changed) reloadMovie(id); }).catch(() => {});
 }
 
 // subtitlePick is the list of the subtitles of a film or an episode, to
@@ -1061,7 +1063,26 @@ function viewSeries(v, id) {
   seriesView = { id, draw, load };
   state.refresh = load;
   if (data) draw(); else setLoading(v);
-  load();
+  // subtitle files added or deleted by hand next to the episodes
+  api('POST', `/series/${id}/subtitles/sync`).catch(() => {}).finally(load);
+}
+
+// reloadMovie fetches a film again and redraws the page shown, so that a
+// subtitle just added appears at once in the list next to Play.
+async function reloadMovie(id) {
+  try {
+    const m = await api('GET', '/movies/' + id);
+    const i = state.movies.findIndex((x) => x.tmdbId === m.tmdbId);
+    if (i >= 0) state.movies[i] = m; else state.movies.push(m);
+    if (state.refresh) state.refresh();
+  } catch (e) { /* the next refresh brings it */ }
+}
+
+// subtitlesChanged updates the page after a subtitle was saved or imported.
+function subtitlesChanged() {
+  if (state.view === 'movie') reloadMovie(movieId());
+  seriesView?.load();
+  refreshStatus();
 }
 
 function selectedEpisodes() {
@@ -1222,8 +1243,7 @@ function importSubtitleModal(path) {
       m.close();
       $('#modal-root').innerHTML = '';
       toast(t('Subtitles added'), 'ok');
-      await refreshStatus();
-      seriesView?.load();
+      subtitlesChanged();
     } catch (err) { res.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`; btn.disabled = false; }
   };
 }
@@ -2281,7 +2301,7 @@ const actions = {
   subs: () => subtitleSearch(movieId()),
   'sub-dl': async (el) => {
     el.disabled = true;
-    try { await api('POST', el.dataset.path, lastSubs[+el.dataset.i]); toast(t('Subtitles saved'), 'ok'); el.innerHTML = '✓'; refreshStatus(); seriesView?.load(); }
+    try { await api('POST', el.dataset.path, lastSubs[+el.dataset.i]); toast(t('Subtitles saved'), 'ok'); el.innerHTML = '✓'; subtitlesChanged(); }
     catch (e) { fail(e); el.disabled = false; }
   },
   'add-indexer': () => addIndexerModal(),

@@ -457,6 +457,19 @@ func ExtractSubtitleFor(data []byte, season, episode int) ([]byte, string, error
 // ("fr", "fre", "pt-br", "zh-hans"); "und" is the unknown language.
 var languageCode = regexp.MustCompile(`^[a-z]{2,3}(?:-[a-z0-9]{2,4})?$`)
 
+// PreferLanguage puts code first in a list of languages, moving it there
+// when it is already in the list (no duplicate); the others keep their
+// order.
+func PreferLanguage(list []string, code string) []string {
+	out := []string{code}
+	for _, l := range list {
+		if !strings.EqualFold(l, code) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 // NormalizeLanguage lowers a language code ("pt_BR" → "pt-br") and
 // refuses anything else than a language code: the code is part of the
 // subtitle file name, a value such as "../x" must never reach it.

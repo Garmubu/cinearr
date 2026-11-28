@@ -285,6 +285,62 @@ func (a *App) SearchSubtitles(ctx context.Context, id int) ([]subtitles.Candidat
 	return a.searchSubtitles(ctx, v)
 }
 
+// SyncMovieSubtitles reads again the subtitles next to the video of a film:
+// files added by hand appear, files deleted by hand go. It reports whether
+// the list changed. Called when the page of the film opens.
+func (a *App) SyncMovieSubtitles(id int) bool {
+	m, ok := a.Store.Movie(id)
+	if !ok || m.File == nil {
+		return false
+	}
+	subs, _ := sideSubtitles(m.File.Path, m.Subtitles)
+	if sameSubtitles(subs, m.Subtitles) {
+		return false
+	}
+	a.Store.UpdateMovie(id, func(x *model.Movie) { x.Subtitles = subs })
+	return true
+}
+
+// SyncSeriesSubtitles does the same for every downloaded episode of a series.
+func (a *App) SyncSeriesSubtitles(id int) bool {
+	s, ok := a.Store.Series(id)
+	if !ok {
+		return false
+	}
+	changed := false
+	for _, se := range s.Seasons {
+		for _, e := range se.Episodes {
+			if e.File == nil {
+				continue
+			}
+			subs, _ := sideSubtitles(e.File.Path, e.Subtitles)
+			if sameSubtitles(subs, e.Subtitles) {
+				continue
+			}
+			changed = true
+			season, number := e.Season, e.Number
+			a.Store.UpdateSeries(id, func(x *model.Series) {
+				if ep := x.Episode(season, number); ep != nil {
+					ep.Subtitles = subs
+				}
+			})
+		}
+	}
+	return changed
+}
+
+func sameSubtitles(a, b []model.SubtitleFile) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Path != b[i].Path {
+			return false
+		}
+	}
+	return true
+}
+
 // DownloadSubtitle saves a candidate next to the film.
 func (a *App) DownloadSubtitle(ctx context.Context, id int, c subtitles.Candidate) error {
 	v, err := a.movieVideo(id)
