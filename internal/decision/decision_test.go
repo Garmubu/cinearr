@@ -46,7 +46,7 @@ func TestEvaluate(t *testing.T) {
 	}
 }
 
-// The MULTi tag is found between any separators, and its bonus and the
+// The MULTi tag is found between any separators, and its points and the
 // languages always agree (Jackie Brown, French profile).
 func TestMultiTagAndScore(t *testing.T) {
 	movie := model.Movie{TmdbID: 184, Title: "Jackie Brown", OriginalTitle: "Jackie Brown", Year: 1997, Runtime: 154, OriginalLanguage: "en"}
@@ -68,8 +68,8 @@ func TestMultiTagAndScore(t *testing.T) {
 	for _, c := range cases {
 		r := model.Release{Title: c.title, Size: 10 << 30, Seeders: 10, DownloadURL: "http://x/1", Indexer: "t"}
 		d := Evaluate([]model.Release{r}, DefaultProfile(), Context{Movie: movie})[0]
-		if d.Score != c.score || joinLangs(d.Languages) != c.langs {
-			t.Errorf("%s: score %d languages %q, want %d %q", c.title, d.Score, joinLangs(d.Languages), c.score, c.langs)
+		if d.PreferenceScore != c.score || joinLangs(d.Languages) != c.langs {
+			t.Errorf("%s: preference points %d languages %q, want %d %q", c.title, d.PreferenceScore, joinLangs(d.Languages), c.score, c.langs)
 		}
 	}
 }
@@ -98,4 +98,84 @@ func joinLangs(l []string) string {
 		out += x
 	}
 	return out
+}
+
+// Each part of the score, on a French profile (default qualities from
+// HDTV-720p to Bluray-1080p).
+func TestScoreParts(t *testing.T) {
+	movie := model.Movie{TmdbID: 184, Title: "Jackie Brown", Year: 1997, Runtime: 154, OriginalLanguage: "en"}
+	eval := func(title string, seeds int, private bool) Decision {
+		r := model.Release{Title: title, Size: 10 << 30, Seeders: seeds, DownloadURL: "http://x/1", Indexer: "t", Private: private}
+		return Evaluate([]model.Release{r}, DefaultProfile(), Context{Movie: movie})[0]
+	}
+	p := DefaultProfile()
+	bluray1080 := indexOf(p.Allowed, quality.Bluray1080p.ID) + 1
+	cases := []struct {
+		title   string
+		seeds   int
+		private bool
+		want    ScoreParts
+	}{
+		{"Jackie.Brown.1997.1080p.BluRay.x264-GRP", 1, false, ScoreParts{Quality: 50 * bluray1080}},
+		{"Jackie.Brown.1997.1080p.BluRay.x264-GRP", 10, false, ScoreParts{Quality: 50 * bluray1080, Seeds: 2}},
+		{"Jackie.Brown.1997.1080p.BluRay.x264-GRP", 1000, false, ScoreParts{Quality: 50 * bluray1080, Seeds: 6}},
+		{"Jackie.Brown.1997.PROPER.1080p.BluRay.x264-GRP", 3, false, ScoreParts{Quality: 50 * bluray1080, Revision: 40}},
+		{"Jackie.Brown.1997.MULTi.VFF.1080p.BluRay.x264-GRP", 100, true,
+			ScoreParts{Quality: 50 * bluray1080, Languages: 20, Terms: 15, Freeleech: 1, Seeds: 4}},
+		{"Jackie.Brown.1997.HDCAM.x264-GRP", 100, false, ScoreParts{Seeds: 4}}, // not allowed: no quality points
+	}
+	for _, c := range cases {
+		d := eval(c.title, c.seeds, c.private)
+		if d.ScoreParts != c.want {
+			t.Errorf("%s (%d seeds): parts %+v, want %+v", c.title, c.seeds, d.ScoreParts, c.want)
+		}
+		w := c.want
+		if sum := w.Quality + w.Revision + w.Languages + w.Terms + w.Freeleech + w.Seeds; d.Score != sum || d.PreferenceScore != w.Languages+w.Terms+w.Freeleech {
+			t.Errorf("%s: score %d (preferences %d), want %d", c.title, d.Score, d.PreferenceScore, sum)
+		}
+	}
+}
+
+// The order of Sort follows the score among the accepted releases, and a
+// Bluray-1080p in the original version with many seeds beats a WEB-DL
+// 720p MULTi.
+func TestSortFollowsScore(t *testing.T) {
+	movie := model.Movie{TmdbID: 184, Title: "Jackie Brown", Year: 1997, Runtime: 154, OriginalLanguage: "en"}
+	rel := func(title string, seeds int) model.Release {
+		return model.Release{Title: title, Size: 9 << 30, Seeders: seeds, DownloadURL: "http://x/" + title, Indexer: "t"}
+	}
+	ds := Evaluate([]model.Release{
+		rel("Jackie.Brown.1997.MULTi.720p.WEB-DL.x264-GRP", 50),
+		rel("Jackie.Brown.1997.1080p.BluRay.x264-GRP", 900),
+		rel("Jackie.Brown.1997.REPACK.1080p.WEB-DL.x264-GRP", 5),
+		rel("Jackie.Brown.1997.MULTi.1080p.BluRay.x264-QTZ", 30),
+		rel("Jackie.Brown.1997.720p.HDTV.x264-GRP", 3000),
+		rel("Jackie.Brown.1997.HDCAM.x264-GRP", 5000), // refused
+	}, DefaultProfile(), Context{Movie: movie})
+	last := 1 << 30
+	refused := false
+	for _, d := range ds {
+		if !d.Approved {
+			refused = true
+			continue
+		}
+		if refused {
+			t.Fatalf("accepted release after a refused one: %s", d.Release.Title)
+		}
+		if d.Score > last {
+			t.Errorf("score not decreasing: %s %d after %d", d.Release.Title, d.Score, last)
+		}
+		last = d.Score
+	}
+	score := map[string]int{}
+	for _, d := range ds {
+		score[d.Release.Title] = d.Score
+	}
+	vo, multi := score["Jackie.Brown.1997.1080p.BluRay.x264-GRP"], score["Jackie.Brown.1997.MULTi.720p.WEB-DL.x264-GRP"]
+	if vo < multi+50 {
+		t.Errorf("Bluray-1080p VO %d not clearly above WEB-DL-720p MULTi %d", vo, multi)
+	}
+	if ds[0].Release.Title != "Jackie.Brown.1997.MULTi.1080p.BluRay.x264-QTZ" {
+		t.Errorf("best = %s", ds[0].Release.Title)
+	}
 }

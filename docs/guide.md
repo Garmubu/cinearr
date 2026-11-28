@@ -100,7 +100,7 @@ When the wizard ends, the films and series folders are read and their videos are
 - In **Discover**, search a film and click it to see its summary, then *Add to the library*. You stay in Discover to add other titles; the poster shows that the film is in the library, and a click on it opens its page.
 - On the film page: **Automatic search** downloads the best release; **Manual search** lists every release of the film with its quality, size, seeds, indexer and, for refused ones, the reasons. *Download* sends one, *Download anyway* sends a refused one. Results of other films (some sites answer unknown titles with unrelated releases) are left out.
 - Your sites are searched by IMDb id **and** by the local, English and original titles, so that a French film is also found under its English title.
-- **Manual search** shows a *Bonus* column: the points of your preferences (preferred languages, preferred terms such as MULTi, freeleech), hover it for the detail. Quality, seeds and size are compared apart. A release without any language tag is taken to be in the original language of the film, and a MULTi release (`MULTi`, `[MULTi]`, `MULTi-GROUP`…) to contain the languages chosen in the profile.
+- **Manual search** shows a *Score* column: the higher, the better ranked (quality, revision, languages, preferred terms, seeds); hover a score for its detail, see [Release score](#release-score). A release without any language tag is taken to be in the original language of the film, and a MULTi release (`MULTi`, `[MULTi]`, `MULTi-GROUP`…) to contain the languages chosen in the profile.
 - Once downloaded: **Play**, **Search subtitles**, **Open the folder**, or **Search a better release** (upgrades follow your quality profile). When the film has subtitle files, a list next to **Play** chooses the one active at the launch, or none; it starts on your preferred language. The other subtitles (files and those inside the video) stay available in the player's menu during playback. The choice applies to VLC, mpv and MPC-HC (with MPC-HC, *No subtitles* passes no file but the player may still show one of the same name by itself). The player opens in front of the other windows.
 - The film page shows the cast and the crew with their photos.
 
@@ -177,6 +177,33 @@ A site that fails several times in a row (down, blocked, quota reached) is pause
 ### Quality
 
 The quality profile lists the allowed qualities from worst to best, a target quality (no upgrade beyond it), preferred and required languages, what a “MULTi” release contains, minimum seeds, maximum size, required and forbidden terms (plain text or `/regex/`), preferred terms with points, refusal of hardcoded subtitles and an anti-fake size check. Ready-made profiles (*HD-1080p*, *Ultra-HD*…) can be applied in one click.
+
+### Release score
+
+Every release found by a search gets a score: the higher, the better ranked. It adds:
+
+| Part | Points |
+|---|---|
+| Quality | 50 per step in the allowed qualities of the profile: the worst allowed is worth 50, the next one 100, and so on. A quality not allowed: 0. |
+| Revision | 40 per PROPER, REPACK or REAL, at most 2. |
+| Preferred languages | 20 for the first language of the profile, 5 less for each next one. |
+| Preferred terms | The points set in the profile (MULTi +10, VFF +5, HDR +2 by default). |
+| Freeleech (private tracker) | 1 |
+| Seeds | 2 × log10 of the seeds, rounded: 1 to 3 seeds 0, about 10 seeds 2, 100 seeds 4, 1,000 seeds 6. |
+
+A quality step weighs more than a revision, which weighs more than the preferences and the seeds of a usual release.
+
+The list shows the accepted releases first, by decreasing score; at equal score, season packs come first for series, then the indexer with the highest priority and the largest file. Refused releases come after, greyed, with their score and the reasons of the refusal.
+
+Example, *Jackie Brown* (an American film) with the French profile, whose allowed qualities go from HDTV-720p to Bluray-1080p:
+
+| Release | Score |
+|---|---|
+| `Jackie.Brown.1997.MULTi.1080p.BluRay.x264-QTZ`, 30 seeds | 400 (Bluray-1080p) + 20 (French) + 10 (MULTi) + 2 (seeds) = **432** |
+| `Jackie.Brown.1997.1080p.BluRay.x264-GRP`, 900 seeds | 400 + 0 (English, original version) + 6 (seeds) = **406** |
+| `Jackie.Brown.1997.MULTi.720p.WEB-DL.x264-GRP`, 50 seeds | 150 (WEB-DL-720p) + 20 + 10 + 4 = **184** |
+
+The original version without a language tag stays well ranked, just behind the MULTi of the same quality. To change the balance, edit the preferred terms of the profile (*Settings › Quality*): for instance `MULTi = 0` to rank both the same, or a negative value to push a term down.
 
 ### Subtitles
 

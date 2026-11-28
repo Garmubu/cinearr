@@ -80,16 +80,21 @@ func ProfileForLanguage(release string) Profile {
 
 // Decision is the outcome for one release.
 type Decision struct {
-	Release      model.Release       `json:"release"`
-	Parsed       *parser.ParsedMovie `json:"parsed,omitempty"`
-	Quality      quality.Quality     `json:"quality"`
-	Languages    []string            `json:"languages"`
-	Approved     bool                `json:"approved"`
-	Rejections   []string            `json:"rejections"`
-	Warnings     []string            `json:"warnings"`
-	Score        int                 `json:"score"`
-	QualityRank  int                 `json:"qualityRank"`
-	TitleMatched bool                `json:"titleMatched"`
+	Release    model.Release       `json:"release"`
+	Parsed     *parser.ParsedMovie `json:"parsed,omitempty"`
+	Quality    quality.Quality     `json:"quality"`
+	Languages  []string            `json:"languages"`
+	Approved   bool                `json:"approved"`
+	Rejections []string            `json:"rejections"`
+	Warnings   []string            `json:"warnings"`
+	// Score orders the releases: the higher, the better ranked (see
+	// computeScore). PreferenceScore is its part due to the preferences of
+	// the profile (languages, preferred terms, freeleech).
+	Score           int        `json:"score"`
+	PreferenceScore int        `json:"preferenceScore"`
+	ScoreParts      ScoreParts `json:"scoreParts"`
+	QualityRank     int        `json:"qualityRank"`
+	TitleMatched    bool       `json:"titleMatched"`
 
 	// series releases
 	Episode *parser.ParsedEpisode `json:"episode,omitempty"`
@@ -268,26 +273,62 @@ func (d *Decision) checkRelease(r model.Release, p Profile, parsedLangs []string
 		d.reject("Hardcoded subtitles (%s)", hcSubs)
 	}
 
-	// --- Score ("custom formats" light) ----------------------------------------
-	score := 0
+	// --- Preferences ("custom formats" light) ----------------------------------
 	for i, l := range p.PreferredLanguages {
 		if contains(langs, l) {
-			score += 20 - i*5
+			d.ScoreParts.Languages += 20 - i*5
 		}
 	}
 	for _, t := range p.Preferred {
 		if t.Term != "" && termMatches(t.Term, r.Title) {
-			score += t.Score
+			d.ScoreParts.Terms += t.Score
 		}
 	}
 	if r.DownloadVolumeFactor == 0 && r.Private {
-		score += 1 // freeleech
+		d.ScoreParts.Freeleech = 1
 	}
-	d.Score = score
+	d.computeScore()
 
 	if r.PublishDate.After(time.Now().Add(24 * time.Hour)) {
 		d.Warnings = append(d.Warnings, i18n.T("Publication date in the future"))
 	}
+}
+
+// ScoreParts details the score of a release.
+type ScoreParts struct {
+	Quality   int `json:"quality"`   // 50 per step in the allowed qualities of the profile
+	Revision  int `json:"revision"`  // 40 per PROPER, REPACK or REAL, at most 2
+	Languages int `json:"languages"` // preferred languages: 20, 15, 10…
+	Terms     int `json:"terms"`     // preferred terms of the profile
+	Freeleech int `json:"freeleech"` // 1 on a private tracker
+	Seeds     int `json:"seeds"`     // 2 × round(log10(seeds))
+}
+
+// Weights of the score: a quality step outweighs a revision, which
+// outweighs the preferences and the seeds of usual releases.
+const (
+	pointsPerQuality  = 50
+	pointsPerRevision = 40
+	maxRevisions      = 2
+)
+
+// computeScore adds the parts of the score; the preferences (languages,
+// terms, freeleech) must be set before. Sort orders the releases by it.
+func (d *Decision) computeScore() {
+	sp := &d.ScoreParts
+	sp.Quality = 0
+	if d.QualityRank >= 0 {
+		sp.Quality = pointsPerQuality * (d.QualityRank + 1)
+	}
+	// d.rev is version×10 + real; a release without PROPER/REPACK is v1
+	extra := d.rev/10 - 1 + d.rev%10
+	if extra < 0 {
+		extra = 0
+	}
+	sp.Revision = pointsPerRevision * min(extra, maxRevisions)
+	sp.Seeds = 2 * int(seedBucket(d.Release.Seeders))
+	d.PreferenceScore = sp.Languages + sp.Terms + sp.Freeleech
+	d.Score = sp.Quality + sp.Revision + d.PreferenceScore + sp.Seeds
 }
 
 // antiFakeMinMBPerMinute returns conservative lower bounds: a 2h 1080p
@@ -408,21 +449,15 @@ func termMatches(term, title string) bool {
 	return strings.Contains(strings.ToLower(title), strings.ToLower(term))
 }
 
-// Sort ranks decisions like Radarr's DownloadDecisionComparer: approved
-// first, then quality (profile order), revision, score, seeders (log10),
-// indexer priority and size.
+// Sort ranks decisions: approved first, then by score (quality, revision,
+// preferences and seeds, see computeScore: the order of Radarr's
+// DownloadDecisionComparer folded into one number), then season packs
+// first for series, indexer priority and size.
 func Sort(ds []Decision) {
 	sort.SliceStable(ds, func(i, j int) bool {
 		a, b := ds[i], ds[j]
 		if a.Approved != b.Approved {
 			return a.Approved
-		}
-		if a.QualityRank != b.QualityRank {
-			return a.QualityRank > b.QualityRank
-		}
-		av, bv := revision(a), revision(b)
-		if av != bv {
-			return av > bv
 		}
 		if a.Score != b.Score {
 			return a.Score > b.Score
@@ -430,17 +465,12 @@ func Sort(ds []Decision) {
 		if a.PackRank != b.PackRank {
 			return a.PackRank > b.PackRank
 		}
-		if la, lb := seedBucket(a.Release.Seeders), seedBucket(b.Release.Seeders); la != lb {
-			return la > lb
-		}
 		if a.Release.IndexerPriority != b.Release.IndexerPriority {
 			return a.Release.IndexerPriority < b.Release.IndexerPriority
 		}
 		return a.Release.Size > b.Release.Size
 	})
 }
-
-func revision(d Decision) int { return d.rev }
 
 func seedBucket(s int) float64 {
 	if s <= 0 {

@@ -4,6 +4,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+- The manual search shows a global score (quality, revision, languages, preferred terms, seeds) in the *Score* column, and the releases are ranked by it; the detail of each score is shown on hover and the calculation is explained in the guide.
 - The welcome screen of the first launch and the first page of the Windows installer carry the motto of Cinearr: *« Pour que la culture soit accessible au plus grand nombre »*.
 
 ## [0.4.2]
