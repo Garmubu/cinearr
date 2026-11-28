@@ -4,6 +4,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+- Discover shows rows of ten numbered posters: in *Trending*, the top 10 of the week and then the most popular new titles genre by genre; in *Popular*, the most popular titles of all time genre by genre. A title appears in one genre row only.
 - The manual search shows a global score (quality, revision, languages, preferred terms, seeds) in the *Score* column, and the releases are ranked by it; the detail of each score is shown on hover and the calculation is explained in the guide.
 - A subtitle downloaded or added appears at once in the list next to *Play*; a subtitle file put by hand next to the video appears when the page of the film or series opens.
 - Changing the language of the interface puts it first in the subtitle languages (`en` becomes `fr, en`).

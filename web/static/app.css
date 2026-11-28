@@ -337,3 +337,12 @@ select.sub-pick, .row > select.sub-pick { width: auto; flex: 0 1 auto; max-width
 .unsaved.shake { animation: shake .45s ease; }
 @keyframes shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
 @media (prefers-reduced-motion: reduce) { .unsaved, .unsaved.shake { animation: none; } }
+/* Discover: rows of ten titles, numbered */
+.drow { margin: 0 0 26px; }
+.drow h2 { font-size: 17px; margin: 0 0 12px; }
+.drow-items { display: flex; gap: 16px; overflow-x: auto; padding: 4px 2px 12px; scroll-snap-type: x proximity; }
+.drow-items .poster { flex: 0 0 clamp(140px, 9vw, 190px); min-width: 0; scroll-snap-align: start; }
+.drow-error { padding: 8px 0; }
+.poster .rank { position: absolute; left: 8px; bottom: 8px; min-width: 30px; padding: 4px 8px; border-radius: 8px; text-align: center;
+  background: rgba(10, 12, 18, .82); border: 1px solid rgba(255, 255, 255, .14); font-size: 20px; font-weight: 800; line-height: 1;
+  color: #fff; pointer-events: none; }

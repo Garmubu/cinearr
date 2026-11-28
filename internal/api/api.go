@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -195,6 +196,7 @@ func (s *Server) Handler() http.Handler {
 
 	// discovery / metadata
 	h("GET /api/discover", s.discover)
+	h("GET /api/discover/rows", s.discoverRows)
 	h("GET /api/lookup", s.lookup)
 	h("GET /api/tmdb/{id}", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		return s.App.TMDB().Movie(ctx, id)
@@ -794,6 +796,39 @@ func (s *Server) annotate(ctx context.Context, list []tmdb.Summary, tv bool) []s
 		out = append(out, summaryOut{Summary: x, InLibrary: ok, Status: st, Upcoming: !x.Released(now), Kind: map[bool]string{true: "tv", false: "movie"}[tv]})
 	}
 	return out
+}
+
+// discoverRows returns the rows of a tab of Discover (top 10 per genre),
+// marked like the other lists; when TMDB gave no row at all, its error.
+func (s *Server) discoverRows(w http.ResponseWriter, r *http.Request) (any, error) {
+	tv := r.URL.Query().Get("kind") == "tv"
+	mode := "popular"
+	if r.URL.Query().Get("type") != "popular" {
+		mode = "trending"
+	}
+	type rowOut struct {
+		Key   string       `json:"key"`
+		Title string       `json:"title"`
+		Items []summaryOut `json:"items"`
+		Error string       `json:"error,omitempty"`
+	}
+	rows := s.App.TMDB().DiscoverRows(r.Context(), tv, mode, time.Now())
+	out := make([]rowOut, 0, len(rows))
+	var firstErr string
+	ok := false
+	for _, row := range rows {
+		if row.Error != "" && firstErr == "" {
+			firstErr = row.Error
+		}
+		if row.Error == "" {
+			ok = true
+		}
+		out = append(out, rowOut{Key: row.Key, Title: row.Title, Items: s.annotate(r.Context(), row.Items, tv), Error: row.Error})
+	}
+	if !ok && firstErr != "" {
+		return nil, errors.New(firstErr)
+	}
+	return map[string]any{"rows": out}, nil
 }
 
 func (s *Server) discover(w http.ResponseWriter, r *http.Request) (any, error) {
