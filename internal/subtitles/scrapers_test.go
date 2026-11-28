@@ -158,3 +158,21 @@ func TestBuildCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestPreferLanguage(t *testing.T) {
+	for _, c := range []struct {
+		list []string
+		code string
+		want string
+	}{
+		{[]string{"en"}, "fr", "fr,en"},
+		{[]string{"en", "fr"}, "fr", "fr,en"},
+		{[]string{"fr", "en"}, "fr", "fr,en"},
+		{nil, "de", "de"},
+		{[]string{"en", "es", "it"}, "es", "es,en,it"},
+	} {
+		if got := strings.Join(PreferLanguage(c.list, c.code), ","); got != c.want {
+			t.Errorf("%v + %s = %s, want %s", c.list, c.code, got, c.want)
+		}
+	}
+}

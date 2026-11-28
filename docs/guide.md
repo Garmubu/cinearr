@@ -126,7 +126,7 @@ When the wizard ends, the films and series folders are read and their videos are
 
 ### Files added by hand and folder changes
 
-- Cinearr reads the films and series folders **at each launch**, and when you click **Update the library** (*Library*, or *Settings › Library*). Films in a `Title (Year)` folder or directly in the films folder, and series in one folder per series (`Twin Peaks (1990)/…S02E01…`), are identified with TMDB and added to the library with their file; subtitle files next to a video (`Film.fr.srt`) are picked up too. Files that disappeared are detached (the film goes back to *Wanted*), unless their disk is not reachable. Videos that cannot be identified are listed: naming them `Title (Year)` helps.
+- Cinearr reads the films and series folders **at each launch**, and when you click **Update the library** (*Library*, or *Settings › Library*). Films in a `Title (Year)` folder or directly in the films folder, and series in one folder per series (`Twin Peaks (1990)/…S02E01…`), are identified with TMDB and added to the library with their file; subtitle files next to a video (`Film.fr.srt`) are picked up too, and again each time the page of the film or series opens. A subtitle downloaded or added from Cinearr appears at once in the list next to **Play**. Files that disappeared are detached (the film goes back to *Wanted*), unless their disk is not reachable. Videos that cannot be identified are listed: naming them `Title (Year)` helps.
 - The scan skips what is not part of the library: hidden folders, recycle bins (`$RECYCLE.BIN`, `#recycle`, `@Recycle`), system folders (`System Volume Information`, `lost+found`), NAS thumbnails (`@eaDir`, `.@__thumb`), bonus folders inside a film or series folder (`Extras`, `Featurettes`, `Trailers`, `Behind The Scenes`…), bonus videos named the Plex way (`Film-trailer.mkv`) and samples.
 - What makes a film part of the library is its entry in `library.json` (series: `series.json`), created when you add it or when the scan finds it; the entry keeps the path of its file once there is one.
 - When you change the films or series folder in the settings, the paths stored in the library are rewritten to the new folder. Files are not moved: move them yourself, the next update finds them.
@@ -158,7 +158,7 @@ Cinearr uses the client selected last. The address, account and folder of each c
 
 ### Languages
 
-*Settings › General* has two languages: the one of the interface and the one of the film and series pages (titles, summaries, episode names, from TMDB). When you change the language of the interface, the pages follow it if they were in the same language. When the language of the pages changes, every film and series of your library is reloaded in the background in the new language, with no restart; the *Library* page shows the progress.
+*Settings › General* has two languages: the one of the interface and the one of the film and series pages (titles, summaries, episode names, from TMDB). When you change the language of the interface, the pages follow it if they were in the same language, and the new language comes first in the subtitle languages (*Settings › Subtitles*), the others staying after it: `en` becomes `fr, en` when you switch to French. When the language of the pages changes, every film and series of your library is reloaded in the background in the new language, with no restart; the *Library* page shows the progress.
 
 ### Proxy (VPN)
 

@@ -263,6 +263,9 @@ func (s *Server) Handler() http.Handler {
 		cs, errs, err := s.App.SearchSubtitles(ctx, id)
 		return s.subtitleResult(cs, errs, err, s.App.MovieSubtitleLinks(id))
 	}))
+	h("POST /api/movies/{id}/subtitles/sync", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
+		return map[string]bool{"changed": s.App.SyncMovieSubtitles(id)}, nil
+	}))
 	h("POST /api/movies/{id}/subtitles/import", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		data, err := readUpload(r)
 		if err != nil {
@@ -512,6 +515,13 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) (any, erro
 			return nil, err
 		}
 		v.Subtitles.Languages[i] = code
+	}
+	// a new language of the interface comes first in the subtitle languages
+	// (the others are kept after it, in their order)
+	if v.UILanguage != cur.UILanguage && v.UILanguage != "" {
+		if code, err := subtitles.NormalizeLanguage(v.UILanguage); err == nil {
+			v.Subtitles.Languages = subtitles.PreferLanguage(v.Subtitles.Languages, code)
+		}
 	}
 	exts, err := quality.NormalizeExtensions(v.RejectedExtensions)
 	if err != nil {
