@@ -2,7 +2,7 @@
 
 All notable changes for users are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.5.0]
 
 - Discover shows rows of ten numbered posters: in *Trending*, the top 10 of the week and then the most popular new titles genre by genre; in *Popular*, the most popular titles of all time genre by genre. A title appears in one genre row only.
 - The manual search shows a global score (quality, revision, languages, preferred terms, seeds) in the *Score* column, and the releases are ranked by it; the detail of each score is shown on hover and the calculation is explained in the guide.
