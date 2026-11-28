@@ -87,3 +87,33 @@ func TestEpisodeLanguages(t *testing.T) {
 		}
 	}
 }
+
+// Series releases are ordered by score too; at equal score, the season
+// pack comes first.
+func TestEpisodeScoreOrder(t *testing.T) {
+	p := DefaultProfile()
+	p.RequiredLanguages = nil
+	s := twinPeaks()
+	var wanted []model.EpisodeKey
+	for e := 1; e <= 22; e++ {
+		wanted = append(wanted, model.EpisodeKey{Season: 2, Episode: e})
+	}
+	ds := EvaluateEpisodes([]model.Release{
+		rel("Twin.Peaks.S02E01.720p.HDTV.x264-GRP", 2),
+		rel("Twin.Peaks.S02E01.1080p.BluRay.x264-GRP", 2),
+		rel("Twin.Peaks.S02.1080p.BluRay.x264-GRP", 40),
+	}, p, EpisodeContext{Series: s, Wanted: wanted})
+	last := 1 << 30
+	for _, d := range ds {
+		if !d.Approved {
+			continue
+		}
+		if d.Score > last {
+			t.Errorf("score not decreasing: %s", d.Release.Title)
+		}
+		last = d.Score
+	}
+	if ds[0].Release.Title != "Twin.Peaks.S02.1080p.BluRay.x264-GRP" {
+		t.Errorf("at equal score the season pack comes first, got %s", ds[0].Release.Title)
+	}
+}

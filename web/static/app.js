@@ -780,6 +780,15 @@ async function loadHistory(boxId, keep) {
   } catch (e) { /* ignore */ }
 }
 
+// scoreDetail explains the score of a release (tooltip of the Score column).
+function scoreDetail(d) {
+  const p = d.scoreParts || {};
+  const parts = [t('quality {n}', { n: p.quality || 0 }), t('revision {n}', { n: p.revision || 0 }), t('languages {n}', { n: p.languages || 0 }),
+    t('preferred terms {n}', { n: p.terms || 0 }), t('seeds {n}', { n: p.seeds || 0 })];
+  if (p.freeleech) parts.push(t('freeleech {n}', { n: p.freeleech }));
+  return parts.join(' + ') + ' = ' + (d.score || 0);
+}
+
 let lastDecisions = [];
 async function manualSearch(id) {
   const m = modal({ title: t('Manual search'), body: `<div class="loading"><span class="spinner"></span>${esc(t('Querying the indexers… (up to a minute)'))}</div>`, wide: true });
@@ -1070,14 +1079,14 @@ function decisionTable(r, grabAttrs, series) {
   const ok = lastDecisions.filter((d) => d.approved).length;
   return `<div class="row" style="flex-wrap:wrap;margin-bottom:12px">${idx}<span class="spacer"></span>
       <span class="muted">${esc(plural(lastDecisions.length, '{n} result', '{n} results'))} · <b class="ok-text">${esc(plural(ok, '{n} accepted', '{n} accepted'))}</b>${hidden ? ` · ${esc(plural(hidden, '{n} result for another title left out', '{n} results for other titles left out'))}` : ''}</span></div>
-      ${lastDecisions.length ? `<div class="scroll"><table><thead><tr><th>Release</th>${series ? `<th>${esc(t('Episodes'))}</th>` : ''}<th>${esc(t('Quality'))}</th><th>${esc(t('Size'))}</th><th>${esc(t('Seeds'))}</th><th>${esc(t('Age'))}</th><th>${esc(t('Indexer'))}</th><th title="${esc(t('Bonus of your preferences: +20 for your first language (5 less for each next one), the preferred terms of the profile (MULTi +10, VFF +5, HDR +2 by default) and +1 for freeleech. Quality, seeds and size are compared apart.'))}">${esc(t('Bonus'))}</th><th></th></tr></thead><tbody>
+      ${lastDecisions.length ? `<div class="scroll"><table><thead><tr><th>Release</th>${series ? `<th>${esc(t('Episodes'))}</th>` : ''}<th>${esc(t('Quality'))}</th><th>${esc(t('Size'))}</th><th>${esc(t('Seeds'))}</th><th>${esc(t('Age'))}</th><th>${esc(t('Indexer'))}</th><th title="${esc(t('The higher, the better ranked: quality, revision, languages, preferred terms and seeds (guide, “Release score”). Hover a score for its detail.'))}">${esc(t('Score'))}</th><th></th></tr></thead><tbody>
       ${lastDecisions.map((d, i) => `<tr class="${d.approved ? '' : 'rejected'}">
         <td><div class="rel-title">${safeUrl(d.release.infoUrl) ? `<a href="${esc(safeUrl(d.release.infoUrl))}" target="_blank" rel="noopener">${esc(d.release.title)}</a>` : esc(d.release.title)}</div>
           <div>${(d.languages || []).map((l) => `<span class="tag l">${esc(l)}</span>`).join('')}${(d.parsed?.releaseGroup || d.episode?.releaseGroup) ? `<span class="tag">${esc(d.parsed?.releaseGroup || d.episode?.releaseGroup)}</span>` : ''}${d.release.downloadVolumeFactor === 0 ? '<span class="tag g">freeleech</span>' : ''}</div>
           ${(d.rejections || []).map((x) => `<div class="why">✕ ${esc(x)}</div>`).join('')}${(d.warnings || []).map((x) => `<div class="warn">⚠ ${esc(x)}</div>`).join('')}</td>
         ${series ? `<td class="nowrap">${d.label ? `<span class="tag">${esc(d.label === 'Complete' ? t('Complete series') : d.label)}</span>` : ''}</td>` : ''}
         <td><span class="tag q">${esc(d.quality.name)}</span></td><td>${size(d.release.size)}</td>
-        <td>${d.release.seeders}</td><td>${ago(d.release.publishDate)}</td><td>${esc(d.release.indexer)}</td><td>${d.score}</td>
+        <td>${d.release.seeders}</td><td>${ago(d.release.publishDate)}</td><td>${esc(d.release.indexer)}</td><td title="${esc(scoreDetail(d))}">${d.score}</td>
         <td><button class="${d.approved ? 'primary' : ''} small nowrap" ${grabAttrs} data-i="${i}" title="${esc(d.approved ? '' : t('Download despite the reasons above'))}">${ICON.downloads}${esc(d.approved ? t('Download') : t('Download anyway'))}</button></td></tr>`).join('')}
       </tbody></table></div>` : `<div class="empty"><h2>${esc(t('No release found'))}</h2><p>${esc(hidden ? (series ? t('Your sites only returned releases of other titles: this series is probably not on them.') : t('Your sites only returned releases of other titles: this film is probably not on them.')) :
         (series ? t('Check your indexers, or the series title on the sites.') : t('Check your indexers, or the film title on the sites.')))}</p></div>`}`;
