@@ -61,11 +61,7 @@ func seriesFromDetails(d *tmdb.TVDetails) model.Series {
 	if len(d.Networks) > 0 {
 		s.Network = d.Networks[0].Name
 	}
-	for _, t := range d.AllTitles() {
-		if t != d.Name && t != d.OriginalName {
-			s.AlternativeTitles = append(s.AlternativeTitles, t)
-		}
-	}
+	s.AlternativeTitles = otherTitles(d.AllTitles(), d.Name, d.OriginalName)
 	return s
 }
 
@@ -467,29 +463,12 @@ func (a *App) GrabEpisodes(ctx context.Context, id int, rel model.Release, keys 
 	return a.grabSeries(ctx, id, rel, covered, d.Label, decision.Decision{})
 }
 
-func (a *App) isSeriesBlocklisted(id int, hash string) bool {
-	if hash == "" {
-		return false
-	}
-	for _, b := range a.Store.Blocklist() {
-		if strings.EqualFold(b.Hash, hash) && (b.SeriesID == id || (b.SeriesID == 0 && b.TmdbID == 0)) {
-			return true
-		}
-	}
-	return false
-}
-
 func (a *App) grabSeries(ctx context.Context, id int, rel model.Release, covered []model.EpisodeKey, label string, d decision.Decision) error {
 	s, ok := a.Store.Series(id)
 	if !ok {
 		return i18n.New("series not found")
 	}
-	dl, err := a.send(ctx, rel, fmt.Sprintf("cinearr-tv-%d", id), func(hash string) bool { return a.isSeriesBlocklisted(id, hash) },
-		func(hash, problems string) {
-			_ = a.Store.AddBlocklist(model.BlocklistEntry{SeriesID: id, Title: rel.Title, Hash: hash, Indexer: rel.Indexer, Reason: problems})
-			a.seriesHistory(id, "blocked", "Release refused before download (%s): %s", rel.Title, problems)
-		},
-		func(format string, args ...any) { a.seriesHistory(id, "warning", format, args...) })
+	dl, err := a.send(ctx, SeriesRef(id), rel)
 	if err != nil {
 		return err
 	}
@@ -507,11 +486,7 @@ func (a *App) grabSeries(ctx context.Context, id int, rel model.Release, covered
 			}
 		}
 	})
-	extra := ""
-	if d.Release.Title != "" {
-		extra = fmt.Sprintf(" — %s, %d sources", d.Quality.Name, d.Release.Seeders)
-	}
-	a.seriesHistory(id, "grabbed", "%s (%s) sent to %s from %s%s", rel.Title, s.Title+" "+label, a.Downloader().Name(), rel.Indexer, extra)
+	a.seriesHistory(id, "grabbed", "%s (%s) sent to %s from %s%s", rel.Title, s.Title+" "+label, a.Downloader().Name(), rel.Indexer, grabDetail(d))
 	return nil
 }
 
@@ -551,12 +526,7 @@ func (a *App) CancelSeriesDownload(ctx context.Context, id int, hash string, blo
 	if d == nil {
 		return i18n.New("no download in progress")
 	}
-	_ = a.Downloader().Remove(ctx, d.Hash, true)
-	if blocklist {
-		_ = a.Store.AddBlocklist(model.BlocklistEntry{SeriesID: id, Title: d.ReleaseTitle, Hash: d.Hash, Indexer: d.Indexer, Reason: i18n.T("removed manually")})
-	}
-	a.dropSeriesDownload(id, d.Hash, model.StatusWanted, "")
-	a.seriesHistory(id, "cancelled", "Download of %s cancelled", d.ReleaseTitle)
+	a.cancelDownload(ctx, SeriesRef(id), d.Download, blocklist)
 	return nil
 }
 
@@ -593,26 +563,4 @@ func withoutDownload(list []model.SeriesDownload, hash string) []model.SeriesDow
 		}
 	}
 	return keep
-}
-
-// failSeriesDownload blocklists the release and, with auto-grab on, looks
-// for another release for the same episodes.
-func (a *App) failSeriesDownload(id int, d model.SeriesDownload, reason string, dangerous bool) {
-	_ = a.Store.AddBlocklist(model.BlocklistEntry{SeriesID: id, Title: d.ReleaseTitle, Hash: d.Hash, Indexer: d.Indexer, Reason: reason})
-	a.dropSeriesDownload(id, d.Hash, model.StatusFailed, reason)
-	kind := "failed"
-	if dangerous {
-		kind = "blocked"
-	}
-	a.seriesHistory(id, kind, "%s: %s", d.ReleaseTitle, reason)
-	if a.Store.Settings().AutoGrab {
-		keys := d.Episodes
-		diag.Go("new series search after a failure", func() {
-			c, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-			defer cancel()
-			if err := a.AutoSearchEpisodes(c, id, keys); err != nil {
-				a.Log.Printf("new search after a failure (series %d): %v", id, err)
-			}
-		})
-	}
 }

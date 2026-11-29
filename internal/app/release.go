@@ -38,11 +38,11 @@ func (a *App) searcherFor(ctx context.Context, rel model.Release) (indexer.Searc
 	return nil, i18n.Errorf("indexer %q not found (deleted?)", rel.Indexer)
 }
 
-// send fetches the .torrent (or magnet) of a release, inspects its file
-// list and adds it to the torrent client. blocked tells whether a hash is
-// on the blocklist; refuse records a release refused for its content.
-func (a *App) send(ctx context.Context, rel model.Release, tag string, blocked func(string) bool, refuse func(hash, problems string),
-	warn func(format string, args ...any)) (*model.Download, error) {
+// send fetches the .torrent (or magnet) of a release for the film or the
+// series r, inspects its file list and adds it to the torrent client. A
+// release on the blocklist is refused; one refused for its content goes on
+// the blocklist.
+func (a *App) send(ctx context.Context, r Ref, rel model.Release) (*model.Download, error) {
 	dc := a.Downloader()
 	var res *cardigann.DownloadResult
 	var dlErr error
@@ -75,24 +75,25 @@ func (a *App) send(ctx context.Context, rel model.Release, tag string, blocked f
 		if err != nil {
 			return nil, i18n.Errorf("invalid .torrent file: %w", err)
 		}
-		if blocked(info.InfoHash) {
+		if a.blocklisted(r, info.InfoHash) {
 			return nil, i18n.New("release already on the blocklist")
 		}
 		rep := torrent.Inspect(info.Files, a.Store.Settings().RejectedExtensions)
 		if !rep.OK {
 			problems := strings.Join(rep.Problems, " ; ")
-			refuse(info.InfoHash, problems)
+			_ = a.Store.AddBlocklist(r.blockEntry(rel.Title, info.InfoHash, rel.Indexer, problems))
+			a.recordFor(r, "blocked", "Release refused before download (%s): %s", rel.Title, problems)
 			return nil, i18n.Errorf("dangerous or suspicious content: %s", problems)
 		}
 		if rel.Size > 0 && info.Size > 0 && absDiff(rel.Size, info.Size) > rel.Size/5 {
-			warn("Announced size (%s) differs from the real content (%s) for %s",
+			a.recordFor(r, "warning", "Announced size (%s) differs from the real content (%s) for %s",
 				decision.HumanSize(rel.Size), decision.HumanSize(info.Size), rel.Title)
 		}
 		dl.Hash = info.InfoHash
 		dl.Size = info.Size
 		dl.Checked = true
 		name := cleanFileName(rel.Title) + ".torrent"
-		if err := dc.Add(ctx, dlclient.AddRequest{File: res.Torrent, FileName: name, Hash: info.InfoHash, Tag: tag}); err != nil {
+		if err := dc.Add(ctx, dlclient.AddRequest{File: res.Torrent, FileName: name, Hash: info.InfoHash, Tag: r.tag()}); err != nil {
 			return nil, err
 		}
 	} else {
@@ -100,11 +101,11 @@ func (a *App) send(ctx context.Context, rel model.Release, tag string, blocked f
 		if err != nil {
 			return nil, err
 		}
-		if blocked(mg.InfoHash) {
+		if a.blocklisted(r, mg.InfoHash) {
 			return nil, i18n.New("release already on the blocklist")
 		}
 		dl.Hash = mg.InfoHash
-		if err := dc.Add(ctx, dlclient.AddRequest{Magnet: res.Magnet, Hash: mg.InfoHash, Tag: tag}); err != nil {
+		if err := dc.Add(ctx, dlclient.AddRequest{Magnet: res.Magnet, Hash: mg.InfoHash, Tag: r.tag()}); err != nil {
 			return nil, err
 		}
 	}

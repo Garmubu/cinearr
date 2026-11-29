@@ -14,7 +14,6 @@ import (
 	"cinearr/internal/i18n"
 	"cinearr/internal/model"
 	"cinearr/internal/proxy"
-	"cinearr/internal/subtitles"
 )
 
 type handle func(pattern string, fn func(w http.ResponseWriter, r *http.Request) (any, error))
@@ -75,6 +74,10 @@ func episodeArgs(r *http.Request) (int, int) {
 }
 
 func (s *Server) seriesRoutes(h handle) {
+	s.mediaRoutes(h, "series", func(id int, r *http.Request) app.Ref {
+		season, episode := episodeArgs(r)
+		return app.EpisodeRef(id, season, episode)
+	})
 	h("GET /api/series", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		list := s.App.Store.AllSeries()
 		out := make([]seriesSummary, 0, len(list))
@@ -164,14 +167,6 @@ func (s *Server) seriesRoutes(h handle) {
 	h("POST /api/series/{id}/cancel", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		return nil, s.App.CancelSeriesDownload(ctx, id, r.URL.Query().Get("hash"), r.URL.Query().Get("blocklist") == "1")
 	}))
-	h("POST /api/series/{id}/play", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
-		season, episode := episodeArgs(r)
-		choice, err := app.ParseSubtitleChoice(r.URL.Query().Get("sub"))
-		if err != nil {
-			return nil, err
-		}
-		return nil, s.App.PlayEpisode(id, season, episode, r.URL.Query().Get("live") == "1", choice)
-	}))
 	h("POST /api/series/{id}/open-folder", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		x, ok := s.App.Store.Series(id)
 		if !ok {
@@ -190,29 +185,14 @@ func (s *Server) seriesRoutes(h handle) {
 		}
 		return nil, i18n.New("no file")
 	}))
-	h("GET /api/series/{id}/subtitles", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
-		season, episode := episodeArgs(r)
-		ctx, cancel := context.WithTimeout(ctx, time.Minute)
-		defer cancel()
-		cs, errs, err := s.App.SearchEpisodeSubtitles(ctx, id, season, episode)
-		return s.subtitleResult(cs, errs, err, s.App.EpisodeSubtitleLinks(id, season, episode))
-	}))
 	h("POST /api/series/{id}/subtitles/sync", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		return map[string]bool{"changed": s.App.SyncSeriesSubtitles(id)}, nil
-	}))
-	h("POST /api/series/{id}/subtitles/import", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
-		season, episode := episodeArgs(r)
-		data, err := readUpload(r)
-		if err != nil {
-			return nil, err
-		}
-		return nil, s.App.ImportEpisodeSubtitle(id, season, episode, data, r.URL.Query().Get("name"), r.URL.Query().Get("lang"))
 	}))
 	// details shown when an episode is unfolded: cast and crew (TMDB) and
 	// the search pages of the sites added by the user
 	h("GET /api/series/{id}/episode", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		season, episode := episodeArgs(r)
-		out := map[string]any{"links": s.App.EpisodeSubtitleLinks(id, season, episode)}
+		out := map[string]any{"links": s.App.SubtitleLinks(app.EpisodeRef(id, season, episode))}
 		cr, err := s.App.TMDB().EpisodeCredits(ctx, id, season, episode)
 		if err == nil {
 			out["credits"] = cr
@@ -220,16 +200,6 @@ func (s *Server) seriesRoutes(h handle) {
 			out["creditsError"] = err.Error()
 		}
 		return out, nil
-	}))
-	h("POST /api/series/{id}/subtitles", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
-		season, episode := episodeArgs(r)
-		var c subtitles.Candidate
-		if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
-			return nil, err
-		}
-		ctx, cancel := context.WithTimeout(ctx, time.Minute)
-		defer cancel()
-		return nil, s.App.DownloadEpisodeSubtitle(ctx, id, season, episode, c)
 	}))
 	// library scan (also run at each launch)
 	h("GET /api/library/scan", func(w http.ResponseWriter, r *http.Request) (any, error) { return s.App.LastScan(), nil })

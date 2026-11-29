@@ -133,7 +133,7 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 	fail := func(msg string, block bool) {
 		if block {
 			_ = a.Downloader().Remove(ctx, t.Hash, true)
-			a.failDownload(m, msg, true)
+			a.failDownload(MovieRef(id), *m.Download, nil, msg, true)
 			return
 		}
 		a.Store.UpdateMovie(id, func(mv *model.Movie) {
@@ -208,7 +208,7 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 		diag.Go("automatic subtitles", func() {
 			c, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
-			if err := a.AutoSubtitles(c, id); err != nil {
+			if err := a.AutoSubtitles(c, MovieRef(id)); err != nil {
 				a.Log.Printf("automatic subtitles (%d): %v", id, err)
 			}
 		})
@@ -373,7 +373,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 	fail := func(msg string, block bool) {
 		if block {
 			_ = a.Downloader().Remove(ctx, t.Hash, true)
-			a.failSeriesDownload(id, dl, msg, true)
+			a.failDownload(SeriesRef(id), dl.Download, dl.Episodes, msg, true)
 			return
 		}
 		a.Store.UpdateSeries(id, func(x *model.Series) {
@@ -521,7 +521,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		diag.Go("automatic episode subtitles", func() {
 			for _, k := range keys {
 				c, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-				if err := a.AutoEpisodeSubtitles(c, id, k.Season, k.Episode); err != nil {
+				if err := a.AutoSubtitles(c, EpisodeRef(id, k.Season, k.Episode)); err != nil {
 					a.Log.Printf("automatic subtitles (series %d %v): %v", id, k, err)
 				}
 				cancel()

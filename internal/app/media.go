@@ -21,58 +21,108 @@ import (
 
 // Subtitles (Bazarr) and playback, for films and episodes.
 
-func (a *App) movieVideo(id int) (subtitles.Video, error) {
-	m, ok := a.Store.Movie(id)
-	if !ok {
-		return subtitles.Video{}, i18n.New("film not found")
+// media is what the subtitles and the playback read of a film or an
+// episode.
+type media struct {
+	ref       Ref
+	file      *model.MovieFile
+	subtitles []model.SubtitleFile
+	hash      string          // download in progress
+	video     subtitles.Video // the title, for the providers (no file yet)
+	links     subtitles.LinkParams
+	player    string // window title of the player
+	name      string // the film or the episode in the history
+	series    string // title of the series of an episode
+	label     string // S01E02, for an episode
+}
+
+// media reads a film or an episode of the library.
+func (a *App) media(r Ref) (media, error) {
+	if !r.isSeries() {
+		m, ok := a.Store.Movie(r.Movie)
+		if !ok {
+			return media{}, i18n.New("film not found")
+		}
+		md := media{ref: r, file: m.File, subtitles: m.Subtitles, name: m.Title, player: fmt.Sprintf("%s (%d)", m.Title, m.Year),
+			video: subtitles.Video{ImdbID: m.ImdbID, TmdbID: m.TmdbID, Title: m.Title, Year: m.Year, AltTitles: []string{m.Title, m.EnglishTitle}},
+			links: subtitles.LinkParams{Title: m.Title, Original: m.OriginalTitle, Query: fmt.Sprintf("%s %d", m.Title, m.Year), Year: m.Year,
+				ImdbID: m.ImdbID, TmdbID: m.TmdbID}}
+		if m.OriginalTitle != "" {
+			md.video.Title = m.OriginalTitle
+		}
+		if m.Download != nil {
+			md.hash = m.Download.Hash
+		}
+		return md, nil
 	}
-	if m.File == nil {
+	s, ok := a.Store.Series(r.Series)
+	if !ok {
+		return media{}, i18n.New("series not found")
+	}
+	e := s.Episode(r.Season, r.Episode)
+	if e == nil {
+		return media{}, i18n.New("episode not found")
+	}
+	label := episodeLabel([]model.EpisodeKey{{Season: e.Season, Episode: e.Number}})
+	md := media{ref: r, file: e.File, subtitles: e.Subtitles, hash: e.DownloadHash, series: s.Title, label: label,
+		name: s.Title + " " + label, player: s.Title + " - " + label,
+		video: subtitles.Video{ImdbID: s.ImdbID, TmdbID: s.TmdbID, Title: s.Title, Year: s.Year, AltTitles: []string{s.Title, s.EnglishTitle},
+			Season: e.Season, Episode: e.Number, TvdbID: s.TvdbID},
+		links: subtitles.LinkParams{Title: s.Title, Original: s.OriginalTitle, Query: fmt.Sprintf("%s S%02dE%02d", s.Title, e.Season, e.Number),
+			Year: s.Year, ImdbID: s.ImdbID, TmdbID: s.TmdbID, TvdbID: s.TvdbID, Season: e.Season, Episode: e.Number}}
+	if e.Title != "" {
+		md.player += " - " + e.Title
+	}
+	if s.OriginalTitle != "" {
+		md.video.Title = s.OriginalTitle
+	}
+	return md, nil
+}
+
+// videoFile returns the video of the file of md, for the subtitle
+// providers.
+func (md media) videoFile() (subtitles.Video, error) {
+	if md.file == nil {
+		if md.ref.isSeries() {
+			return subtitles.Video{}, i18n.New("the episode has no file yet")
+		}
 		return subtitles.Video{}, i18n.New("the film has no file yet")
 	}
-	v := subtitles.Video{Path: m.File.Path, ImdbID: m.ImdbID, TmdbID: m.TmdbID, Title: m.Title, Year: m.Year,
-		ReleaseName: m.File.ReleaseTitle, AltTitles: []string{m.Title, m.EnglishTitle}}
-	if v.ReleaseName == "" {
-		v.ReleaseName = filepath.Base(m.File.Path)
-	}
-	if m.OriginalTitle != "" {
-		v.Title = m.OriginalTitle
+	v := md.video
+	v.Path, v.ReleaseName = md.file.Path, md.file.ReleaseTitle
+	if md.ref.isSeries() {
+		// the release of a season pack does not name the episode: the file does
+		if pe := parser.ParseEpisodeTitle(v.ReleaseName); pe == nil || len(pe.Episodes) == 0 {
+			v.ReleaseName = filepath.Base(v.Path)
+		}
+	} else if v.ReleaseName == "" {
+		v.ReleaseName = filepath.Base(v.Path)
 	}
 	hashVideo(&v)
 	return v, nil
 }
 
-func (a *App) episode(id, season, number int) (model.Series, model.Episode, error) {
-	s, ok := a.Store.Series(id)
-	if !ok {
-		return s, model.Episode{}, i18n.New("series not found")
+// mediaHistory records an event of a film (filmFormat) or of an episode
+// (episodeFormat, which starts with the series and the episode).
+func (a *App) mediaHistory(md media, kind, filmFormat, episodeFormat string, args ...any) {
+	if md.ref.isSeries() {
+		a.recordFor(md.ref, kind, episodeFormat, append([]any{md.series, md.label}, args...)...)
+		return
 	}
-	e := s.Episode(season, number)
-	if e == nil {
-		return s, model.Episode{}, i18n.New("episode not found")
-	}
-	return s, *e, nil
+	a.recordFor(md.ref, kind, filmFormat, args...)
 }
 
-func (a *App) episodeVideo(id, season, number int) (model.Series, subtitles.Video, error) {
-	s, e, err := a.episode(id, season, number)
-	if err != nil {
-		return s, subtitles.Video{}, err
+// setSubtitles changes the subtitles of a film or an episode.
+func (a *App) setSubtitles(r Ref, fn func([]model.SubtitleFile) []model.SubtitleFile) {
+	if !r.isSeries() {
+		a.Store.UpdateMovie(r.Movie, func(m *model.Movie) { m.Subtitles = fn(m.Subtitles) })
+		return
 	}
-	if e.File == nil {
-		return s, subtitles.Video{}, i18n.New("the episode has no file yet")
-	}
-	v := subtitles.Video{Path: e.File.Path, ImdbID: s.ImdbID, TmdbID: s.TmdbID, Title: s.Title, Year: s.Year,
-		ReleaseName: e.File.ReleaseTitle, AltTitles: []string{s.Title, s.EnglishTitle}, Season: e.Season, Episode: e.Number,
-		TvdbID: s.TvdbID}
-	// the release of a season pack does not name the episode: the file does
-	if pe := parser.ParseEpisodeTitle(v.ReleaseName); pe == nil || len(pe.Episodes) == 0 {
-		v.ReleaseName = filepath.Base(e.File.Path)
-	}
-	if s.OriginalTitle != "" {
-		v.Title = s.OriginalTitle
-	}
-	hashVideo(&v)
-	return s, v, nil
+	a.Store.UpdateSeries(r.Series, func(x *model.Series) {
+		if e := x.Episode(r.Season, r.Episode); e != nil {
+			e.Subtitles = fn(e.Subtitles)
+		}
+	})
 }
 
 // hashVideo sets the OpenSubtitles hash of the video, when it can be read.
@@ -167,9 +217,13 @@ func writeSubtitle(v subtitles.Video, data []byte, name, lang string, hi, forced
 }
 
 // ImportSubtitle adds a subtitle file chosen by the user (downloaded from
-// any site) to a film.
-func (a *App) ImportSubtitle(id int, data []byte, name, lang string) error {
-	v, err := a.movieVideo(id)
+// any site) to a film or an episode.
+func (a *App) ImportSubtitle(r Ref, data []byte, name, lang string) error {
+	md, err := a.media(r)
+	if err != nil {
+		return err
+	}
+	v, err := md.videoFile()
 	if err != nil {
 		return err
 	}
@@ -178,30 +232,9 @@ func (a *App) ImportSubtitle(id int, data []byte, name, lang string) error {
 		return err
 	}
 	sf.Provider = "manual"
-	a.Store.UpdateMovie(id, func(m *model.Movie) { m.Subtitles = withSubtitle(m.Subtitles, sf) })
-	a.history(id, "subtitle", "%s subtitles added from a file (%s)", strings.ToUpper(sf.Language), filepath.Base(name))
-	return nil
-}
-
-// ImportEpisodeSubtitle adds a subtitle file chosen by the user to an
-// episode.
-func (a *App) ImportEpisodeSubtitle(id, season, number int, data []byte, name, lang string) error {
-	s, v, err := a.episodeVideo(id, season, number)
-	if err != nil {
-		return err
-	}
-	sf, err := writeSubtitle(v, data, name, lang, false, false)
-	if err != nil {
-		return err
-	}
-	sf.Provider = "manual"
-	a.Store.UpdateSeries(id, func(x *model.Series) {
-		if e := x.Episode(season, number); e != nil {
-			e.Subtitles = withSubtitle(e.Subtitles, sf)
-		}
-	})
-	a.seriesHistory(id, "subtitle", "%s %s: %s subtitles added from a file (%s)", s.Title,
-		episodeLabel([]model.EpisodeKey{{Season: season, Episode: number}}), strings.ToUpper(sf.Language), filepath.Base(name))
+	a.setSubtitles(r, func(list []model.SubtitleFile) []model.SubtitleFile { return withSubtitle(list, sf) })
+	a.mediaHistory(md, "subtitle", "%s subtitles added from a file (%s)", "%s %s: %s subtitles added from a file (%s)",
+		strings.ToUpper(sf.Language), filepath.Base(name))
 	return nil
 }
 
@@ -213,28 +246,16 @@ func (a *App) subtitleLang() string {
 	return ""
 }
 
-// MovieSubtitleLinks returns the search pages of the sites added by the
-// user, for a film.
-func (a *App) MovieSubtitleLinks(id int) []subtitles.Link {
-	m, ok := a.Store.Movie(id)
-	if !ok {
+// SubtitleLinks returns the search pages of the sites added by the user,
+// for a film or an episode.
+func (a *App) SubtitleLinks(r Ref) []subtitles.Link {
+	md, err := a.media(r)
+	if err != nil {
 		return []subtitles.Link{}
 	}
-	return subtitles.Links(a.Store.Settings().Subtitles.Providers, subtitles.LinkParams{
-		Title: m.Title, Original: m.OriginalTitle, Query: fmt.Sprintf("%s %d", m.Title, m.Year), Year: m.Year,
-		ImdbID: m.ImdbID, TmdbID: m.TmdbID, Lang: a.subtitleLang()})
-}
-
-// EpisodeSubtitleLinks returns the search pages of the sites added by the
-// user, for an episode.
-func (a *App) EpisodeSubtitleLinks(id, season, number int) []subtitles.Link {
-	s, ok := a.Store.Series(id)
-	if !ok {
-		return []subtitles.Link{}
-	}
-	return subtitles.Links(a.Store.Settings().Subtitles.Providers, subtitles.LinkParams{
-		Title: s.Title, Original: s.OriginalTitle, Query: fmt.Sprintf("%s S%02dE%02d", s.Title, season, number), Year: s.Year,
-		ImdbID: s.ImdbID, TmdbID: s.TmdbID, TvdbID: s.TvdbID, Season: season, Episode: number, Lang: a.subtitleLang()})
+	p := md.links
+	p.Lang = a.subtitleLang()
+	return subtitles.Links(a.Store.Settings().Subtitles.Providers, p)
 }
 
 // withSubtitle adds sf to list, replacing a subtitle saved at the same path.
@@ -276,9 +297,13 @@ func (a *App) autoSubtitles(have []model.SubtitleFile, cands []subtitles.Candida
 	}
 }
 
-// SearchSubtitles lists subtitle candidates for a film.
-func (a *App) SearchSubtitles(ctx context.Context, id int) ([]subtitles.Candidate, []string, error) {
-	v, err := a.movieVideo(id)
+// SearchSubtitles lists the subtitle candidates of a film or an episode.
+func (a *App) SearchSubtitles(ctx context.Context, r Ref) ([]subtitles.Candidate, []string, error) {
+	md, err := a.media(r)
+	if err != nil {
+		return nil, nil, err
+	}
+	v, err := md.videoFile()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -297,7 +322,7 @@ func (a *App) SyncMovieSubtitles(id int) bool {
 	if sameSubtitles(subs, m.Subtitles) {
 		return false
 	}
-	a.Store.UpdateMovie(id, func(x *model.Movie) { x.Subtitles = subs })
+	a.setSubtitles(MovieRef(id), func([]model.SubtitleFile) []model.SubtitleFile { return subs })
 	return true
 }
 
@@ -318,12 +343,7 @@ func (a *App) SyncSeriesSubtitles(id int) bool {
 				continue
 			}
 			changed = true
-			season, number := e.Season, e.Number
-			a.Store.UpdateSeries(id, func(x *model.Series) {
-				if ep := x.Episode(season, number); ep != nil {
-					ep.Subtitles = subs
-				}
-			})
+			a.setSubtitles(EpisodeRef(id, e.Season, e.Number), func([]model.SubtitleFile) []model.SubtitleFile { return subs })
 		}
 	}
 	return changed
@@ -341,9 +361,13 @@ func sameSubtitles(a, b []model.SubtitleFile) bool {
 	return true
 }
 
-// DownloadSubtitle saves a candidate next to the film.
-func (a *App) DownloadSubtitle(ctx context.Context, id int, c subtitles.Candidate) error {
-	v, err := a.movieVideo(id)
+// DownloadSubtitle saves a candidate next to a film or an episode.
+func (a *App) DownloadSubtitle(ctx context.Context, r Ref, c subtitles.Candidate) error {
+	md, err := a.media(r)
+	if err != nil {
+		return err
+	}
+	v, err := md.videoFile()
 	if err != nil {
 		return err
 	}
@@ -351,67 +375,24 @@ func (a *App) DownloadSubtitle(ctx context.Context, id int, c subtitles.Candidat
 	if err != nil {
 		return err
 	}
-	a.Store.UpdateMovie(id, func(m *model.Movie) { m.Subtitles = withSubtitle(m.Subtitles, sf) })
-	a.history(id, "subtitle", "%s subtitles downloaded (%s, %d %%)", strings.ToUpper(sf.Language), c.Provider, c.Percent)
+	a.setSubtitles(r, func(list []model.SubtitleFile) []model.SubtitleFile { return withSubtitle(list, sf) })
+	a.mediaHistory(md, "subtitle", "%s subtitles downloaded (%s, %d %%)", "%s %s: %s subtitles downloaded (%s, %d %%)",
+		strings.ToUpper(sf.Language), c.Provider, c.Percent)
 	return nil
 }
 
-// AutoSubtitles fetches the missing subtitles of a film.
-func (a *App) AutoSubtitles(ctx context.Context, id int) error {
-	m, ok := a.Store.Movie(id)
-	if !ok || m.File == nil || len(a.SubtitleProviders()) == 0 {
-		return nil
+// AutoSubtitles fetches the missing subtitles of a film or an episode.
+func (a *App) AutoSubtitles(ctx context.Context, r Ref) error {
+	md, err := a.media(r)
+	if err != nil || md.file == nil || len(a.SubtitleProviders()) == 0 {
+		return err
 	}
 	ctx = backoff.Automatic(ctx) // providers that keep failing are left alone
-	cands, _, err := a.SearchSubtitles(ctx, id)
+	cands, _, err := a.SearchSubtitles(ctx, r)
 	if err != nil {
 		return err
 	}
-	a.autoSubtitles(m.Subtitles, cands, func(c subtitles.Candidate) error { return a.DownloadSubtitle(ctx, id, c) })
-	return nil
-}
-
-// SearchEpisodeSubtitles lists subtitle candidates for an episode.
-func (a *App) SearchEpisodeSubtitles(ctx context.Context, id, season, number int) ([]subtitles.Candidate, []string, error) {
-	_, v, err := a.episodeVideo(id, season, number)
-	if err != nil {
-		return nil, nil, err
-	}
-	return a.searchSubtitles(ctx, v)
-}
-
-// DownloadEpisodeSubtitle saves a candidate next to the episode.
-func (a *App) DownloadEpisodeSubtitle(ctx context.Context, id, season, number int, c subtitles.Candidate) error {
-	s, v, err := a.episodeVideo(id, season, number)
-	if err != nil {
-		return err
-	}
-	sf, err := a.saveSubtitle(ctx, c, v)
-	if err != nil {
-		return err
-	}
-	a.Store.UpdateSeries(id, func(x *model.Series) {
-		if e := x.Episode(season, number); e != nil {
-			e.Subtitles = withSubtitle(e.Subtitles, sf)
-		}
-	})
-	a.seriesHistory(id, "subtitle", "%s %s: %s subtitles downloaded (%s, %d %%)", s.Title,
-		episodeLabel([]model.EpisodeKey{{Season: season, Episode: number}}), strings.ToUpper(sf.Language), c.Provider, c.Percent)
-	return nil
-}
-
-// AutoEpisodeSubtitles fetches the missing subtitles of an episode.
-func (a *App) AutoEpisodeSubtitles(ctx context.Context, id, season, number int) error {
-	_, e, err := a.episode(id, season, number)
-	if err != nil || e.File == nil || len(a.SubtitleProviders()) == 0 {
-		return err
-	}
-	ctx = backoff.Automatic(ctx)
-	cands, _, err := a.SearchEpisodeSubtitles(ctx, id, season, number)
-	if err != nil {
-		return err
-	}
-	a.autoSubtitles(e.Subtitles, cands, func(c subtitles.Candidate) error { return a.DownloadEpisodeSubtitle(ctx, id, season, number, c) })
+	a.autoSubtitles(md.subtitles, cands, func(c subtitles.Candidate) error { return a.DownloadSubtitle(ctx, r, c) })
 	return nil
 }
 
@@ -442,57 +423,32 @@ func ParseSubtitleChoice(v string) (SubtitleChoice, error) {
 	return SubtitleChoice{Set: true, Index: i}, nil
 }
 
-// Play opens the film (or the file being downloaded) in the chosen player.
-func (a *App) Play(id int, whileDownloading bool, choice SubtitleChoice) error {
-	m, ok := a.Store.Movie(id)
-	if !ok {
-		return i18n.New("film not found")
-	}
-	file, subs := "", []string(nil)
-	switch {
-	case m.File != nil && !whileDownloading:
-		file, subs = m.File.Path, subtitlePaths(m.Subtitles)
-	case m.Download != nil:
-		content, err := a.liveContent(m.Download.Hash)
-		if err != nil {
-			return err
-		}
-		file = largestVideo(content)
-	}
-	if err := a.launch(file, subs, fmt.Sprintf("%s (%d)", m.Title, m.Year), choice); err != nil {
-		return err
-	}
-	a.history(id, "played", "Playing %s", m.Title)
-	return nil
-}
-
-// PlayEpisode opens an episode (or the file being downloaded) in the
-// player.
-func (a *App) PlayEpisode(id, season, number int, whileDownloading bool, choice SubtitleChoice) error {
-	s, e, err := a.episode(id, season, number)
+// Play opens a film or an episode (or the file being downloaded) in the
+// chosen player.
+func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice) error {
+	md, err := a.media(r)
 	if err != nil {
 		return err
 	}
 	file, subs := "", []string(nil)
 	switch {
-	case e.File != nil && !whileDownloading:
-		file, subs = e.File.Path, subtitlePaths(e.Subtitles)
-	case e.DownloadHash != "":
-		content, err := a.liveContent(e.DownloadHash)
+	case md.file != nil && !whileDownloading:
+		file, subs = md.file.Path, subtitlePaths(md.subtitles)
+	case md.hash != "":
+		content, err := a.liveContent(md.hash)
 		if err != nil {
 			return err
 		}
-		file = episodeFile(content, season, number)
+		if r.isSeries() {
+			file = episodeFile(content, r.Season, r.Episode)
+		} else {
+			file = largestVideo(content)
+		}
 	}
-	label := episodeLabel([]model.EpisodeKey{{Season: season, Episode: number}})
-	title := s.Title + " - " + label
-	if e.Title != "" {
-		title += " - " + e.Title
-	}
-	if err := a.launch(file, subs, title, choice); err != nil {
+	if err := a.launch(file, subs, md.player, choice); err != nil {
 		return err
 	}
-	a.seriesHistory(id, "played", "Playing %s", s.Title+" "+label)
+	a.recordFor(r, "played", "Playing %s", md.name)
 	return nil
 }
 

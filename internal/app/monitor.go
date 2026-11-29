@@ -15,14 +15,13 @@ import (
 // Monitoring of the torrent client, shared by films and series (Radarr's
 // and Sonarr's download client polling).
 
-// seriesDL is a download of a series being followed.
-type seriesDL struct {
-	id int
-	d  model.SeriesDownload
+// followed is a download of a film or a series being followed.
+type followed struct {
+	ref       Ref
+	dl        model.Download
+	episodes  []model.EpisodeKey // those a download of a series covers
+	importing bool
 }
-
-// seedOwner tells which film or series an imported torrent belongs to.
-type seedOwner struct{ movie, series int }
 
 // syncDownloads polls the torrent client: progress, safety check of magnet
 // content once its metadata is known, errors, torrents removed by the user,
@@ -32,21 +31,20 @@ func (a *App) syncDownloads(ctx context.Context) {
 	if !s.SetupDone {
 		return
 	}
-	var movies []model.Movie
-	var series []seriesDL
-	seeding := map[string]seedOwner{}
+	var list []followed
+	seeding := map[string]Ref{} // imported torrents still seeding
 	for _, m := range a.Store.Movies() {
 		if m.Download != nil && m.Download.Hash != "" {
-			movies = append(movies, m)
+			list = append(list, followed{ref: MovieRef(m.TmdbID), dl: *m.Download, importing: m.Status == model.StatusImporting})
 		}
 		if s.RemoveAfterImport && m.File != nil && m.File.TorrentHash != "" {
-			seeding[strings.ToUpper(m.File.TorrentHash)] = seedOwner{movie: m.TmdbID}
+			seeding[strings.ToUpper(m.File.TorrentHash)] = MovieRef(m.TmdbID)
 		}
 	}
 	for _, x := range a.Store.AllSeries() {
 		for _, d := range x.Downloads {
 			if d.Hash != "" {
-				series = append(series, seriesDL{id: x.TmdbID, d: d})
+				list = append(list, followed{ref: SeriesRef(x.TmdbID), dl: d.Download, episodes: d.Episodes, importing: d.Importing})
 			}
 		}
 		if !s.RemoveAfterImport {
@@ -55,30 +53,27 @@ func (a *App) syncDownloads(ctx context.Context) {
 		for _, se := range x.Seasons {
 			for _, e := range se.Episodes {
 				if e.File != nil && e.File.TorrentHash != "" {
-					seeding[strings.ToUpper(e.File.TorrentHash)] = seedOwner{series: x.TmdbID}
+					seeding[strings.ToUpper(e.File.TorrentHash)] = SeriesRef(x.TmdbID)
 				}
 			}
 		}
 	}
 	dc := a.Downloader()
-	if len(movies)+len(series)+len(seeding) == 0 {
+	if len(list)+len(seeding) == 0 {
 		a.probe(ctx, dc)
 		return
 	}
 
 	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	hashes := make([]string, 0, len(movies)+len(series)+len(seeding))
-	for _, m := range movies {
-		hashes = append(hashes, m.Download.Hash)
-	}
-	for _, x := range series {
-		hashes = append(hashes, x.d.Hash)
+	hashes := make([]string, 0, len(list)+len(seeding))
+	for _, f := range list {
+		hashes = append(hashes, f.dl.Hash)
 	}
 	for h := range seeding {
 		hashes = append(hashes, h)
 	}
-	list, err := dc.Torrents(cctx, hashes)
+	torrents, err := dc.Torrents(cctx, hashes)
 	a.mu.Lock()
 	a.lastSync, a.syncError = time.Now(), errString(err)
 	a.mu.Unlock()
@@ -86,14 +81,11 @@ func (a *App) syncDownloads(ctx context.Context) {
 		return
 	}
 	byHash := map[string]dlclient.Torrent{}
-	for _, t := range list {
+	for _, t := range torrents {
 		byHash[strings.ToUpper(t.Hash)] = t
 	}
-	for _, m := range movies {
-		a.syncMovie(cctx, dc, byHash, m)
-	}
-	for _, x := range series {
-		a.syncSeries(cctx, dc, byHash, x)
+	for _, f := range list {
+		a.syncDownload(cctx, dc, byHash, f)
 	}
 	a.cleanSeeding(cctx, dc, byHash, seeding)
 }
@@ -179,88 +171,83 @@ func progress(d *model.Download, t dlclient.Torrent) {
 	}
 }
 
-func (a *App) syncMovie(ctx context.Context, dc dlclient.Client, byHash map[string]dlclient.Torrent, m model.Movie) {
-	h := strings.ToUpper(m.Download.Hash)
+// syncDownload follows one download: progress, content check, error,
+// removal by the user, and the import once it is complete.
+func (a *App) syncDownload(ctx context.Context, dc dlclient.Client, byHash map[string]dlclient.Torrent, f followed) {
+	h := strings.ToUpper(f.dl.Hash)
 	t, ok := byHash[h]
 	if a.gone(h, ok) {
-		a.forgetDownload(m, dc.Name())
+		a.forgetDownload(f.ref, f.dl, dc.Name())
 		return
 	}
 	if !ok {
 		return
 	}
-	checked := m.Download.Checked
+	checked := f.dl.Checked
 	if !checked && t.Status != "metadata" {
 		var problems string
 		if checked, problems = checkContent(ctx, dc, h, a.Store.Settings().RejectedExtensions); problems != "" {
 			_ = dc.Remove(ctx, h, true)
-			a.failDownload(m, i18n.Tf("dangerous or suspicious content: %s", problems), true)
+			a.failDownload(f.ref, f.dl, f.episodes, i18n.Tf("dangerous or suspicious content: %s", problems), true)
 			return
 		}
 	}
-	a.Store.UpdateMovie(m.TmdbID, func(mv *model.Movie) {
-		if mv.Download != nil {
-			progress(mv.Download, t)
-			mv.Download.Checked = mv.Download.Checked || checked
-		}
+	a.updateDownload(f.ref, h, func(d *model.Download) {
+		progress(d, t)
+		d.Checked = d.Checked || checked
 	})
 	switch {
 	case t.Status == "error":
-		a.failDownload(m, clientError(dc, t), false)
-	case t.Completed && checked && m.Status != model.StatusImporting && a.importDue(h):
-		a.Store.UpdateMovie(m.TmdbID, func(mv *model.Movie) { mv.Status = model.StatusImporting })
-		diag.Go("import", func() { a.importDownload(context.Background(), m.TmdbID, t) })
+		a.failDownload(f.ref, f.dl, f.episodes, clientError(dc, t), false)
+	case t.Completed && checked && !f.importing && a.importDue(h):
+		a.startImport(f, h, t)
 	}
 }
 
-func (a *App) syncSeries(ctx context.Context, dc dlclient.Client, byHash map[string]dlclient.Torrent, x seriesDL) {
-	h := strings.ToUpper(x.d.Hash)
-	t, ok := byHash[h]
-	if a.gone(h, ok) {
-		a.dropSeriesDownload(x.id, x.d.Hash, model.StatusWanted, "")
-		a.seriesHistory(x.id, "removed", "%s: torrent deleted from %s, download dropped", x.d.ReleaseTitle, dc.Name())
-		return
-	}
-	if !ok {
-		return
-	}
-	checked := x.d.Checked
-	if !checked && t.Status != "metadata" {
-		var problems string
-		if checked, problems = checkContent(ctx, dc, h, a.Store.Settings().RejectedExtensions); problems != "" {
-			_ = dc.Remove(ctx, h, true)
-			a.failSeriesDownload(x.id, x.d, i18n.Tf("dangerous or suspicious content: %s", problems), true)
-			return
-		}
-	}
-	a.Store.UpdateSeries(x.id, func(s *model.Series) {
-		if d := s.DownloadByHash(h); d != nil {
-			progress(&d.Download, t)
-			d.Checked = d.Checked || checked
-		}
-	})
-	switch {
-	case t.Status == "error":
-		a.failSeriesDownload(x.id, x.d, clientError(dc, t), false)
-	case t.Completed && checked && !x.d.Importing && a.importDue(h):
-		a.Store.UpdateSeries(x.id, func(s *model.Series) {
-			if d := s.DownloadByHash(h); d != nil {
-				d.Importing = true
-			}
-			for _, k := range x.d.Episodes {
-				if e := s.Episode(k.Season, k.Episode); e != nil && strings.EqualFold(e.DownloadHash, h) {
-					e.Status = model.StatusImporting
-				}
+// updateDownload changes the download hash of a film or a series.
+func (a *App) updateDownload(r Ref, hash string, fn func(*model.Download)) {
+	if r.isSeries() {
+		a.Store.UpdateSeries(r.Series, func(s *model.Series) {
+			if d := s.DownloadByHash(hash); d != nil {
+				fn(&d.Download)
 			}
 		})
-		diag.Go("series import", func() { a.importSeriesDownload(context.Background(), x.id, h, t) })
+		return
 	}
+	a.Store.UpdateMovie(r.Movie, func(m *model.Movie) {
+		if m.Download != nil {
+			fn(m.Download)
+		}
+	})
+}
+
+// startImport marks a complete download as being imported and imports it
+// in the background.
+func (a *App) startImport(f followed, hash string, t dlclient.Torrent) {
+	if !f.ref.isSeries() {
+		id := f.ref.Movie
+		a.Store.UpdateMovie(id, func(mv *model.Movie) { mv.Status = model.StatusImporting })
+		diag.Go("import", func() { a.importDownload(context.Background(), id, t) })
+		return
+	}
+	id := f.ref.Series
+	a.Store.UpdateSeries(id, func(s *model.Series) {
+		if d := s.DownloadByHash(hash); d != nil {
+			d.Importing = true
+		}
+		for _, k := range f.episodes {
+			if e := s.Episode(k.Season, k.Episode); e != nil && strings.EqualFold(e.DownloadHash, hash) {
+				e.Status = model.StatusImporting
+			}
+		}
+	})
+	diag.Go("series import", func() { a.importSeriesDownload(context.Background(), id, hash, t) })
 }
 
 // cleanSeeding removes from the client the imported torrents that finished
 // seeding, when "remove after seeding" is on. The library files are hard
 // links or copies: removing the torrent data does not touch them.
-func (a *App) cleanSeeding(ctx context.Context, dc dlclient.Client, byHash map[string]dlclient.Torrent, seeding map[string]seedOwner) {
+func (a *App) cleanSeeding(ctx context.Context, dc dlclient.Client, byHash map[string]dlclient.Torrent, seeding map[string]Ref) {
 	for h, owner := range seeding {
 		t, ok := byHash[h]
 		if ok && !t.SeedingDone {
@@ -270,22 +257,18 @@ func (a *App) cleanSeeding(ctx context.Context, dc dlclient.Client, byHash map[s
 			if err := dc.Remove(ctx, t.Hash, true); err != nil {
 				continue
 			}
-			if owner.movie != 0 {
-				a.history(owner.movie, "cleanup", "Torrent removed from %s after seeding", dc.Name())
-			} else {
-				a.seriesHistory(owner.series, "cleanup", "Torrent removed from %s after seeding", dc.Name())
-			}
+			a.recordFor(owner, "cleanup", "Torrent removed from %s after seeding", dc.Name())
 		}
 		// removed (by us, or by the user): the files no longer seed
-		if owner.movie != 0 {
-			a.Store.UpdateMovie(owner.movie, func(m *model.Movie) {
+		if !owner.isSeries() {
+			a.Store.UpdateMovie(owner.Movie, func(m *model.Movie) {
 				if m.File != nil {
 					m.File.TorrentHash = ""
 				}
 			})
 			continue
 		}
-		a.Store.UpdateSeries(owner.series, func(s *model.Series) {
+		a.Store.UpdateSeries(owner.Series, func(s *model.Series) {
 			for si := range s.Seasons {
 				for ei := range s.Seasons[si].Episodes {
 					if f := s.Seasons[si].Episodes[ei].File; f != nil && strings.EqualFold(f.TorrentHash, h) {
