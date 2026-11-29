@@ -89,6 +89,9 @@ func OpenWindow(url, profileDir string) (*Window, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	// started by a program (the installer after an update, for instance),
+	// the window would open behind the others
+	BringToFront(cmd.Process.Pid)
 	return &Window{cmd: cmd}, nil
 }
 

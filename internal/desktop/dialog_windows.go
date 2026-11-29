@@ -24,6 +24,7 @@ const (
 )
 
 func box(title, msg string, flags uintptr) int {
+	ownDialogInFront()
 	t, _ := syscall.UTF16PtrFromString(title)
 	m, _ := syscall.UTF16PtrFromString(msg)
 	r, _, _ := messageBox.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), flags|mbForeground|mbTopMost)

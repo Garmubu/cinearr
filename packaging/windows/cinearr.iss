@@ -226,6 +226,18 @@ begin
   Result := False;
 end;
 
+{ PrepareToInstall: an update ends every Cinearr still running (update.exe
+  asked them to stop; one may not have answered), so that its files can be
+  replaced and only the new version is open afterwards. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Result := '';
+  if IsUpdate() then
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM cinearr.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
 function InitializeUninstall(): Boolean;
 var
   Value: String;

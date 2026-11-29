@@ -2,6 +2,11 @@
 
 All notable changes for users are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- The update started from the settings (or with `update.exe`) closes every running Cinearr with its window before installing: only the new version is open afterwards. A Cinearr window left open by a Cinearr that stopped is closed at the next launch.
+- The windows of the update (its questions, then the progress of the installation), those of the uninstallation and the window of Cinearr started again after an update open in front of the other windows.
+
 ## [0.5.1]
 
 - Discover: each genre row is its own search on TMDB and always holds ten titles, completed with older or less voted titles of the genre when there are too few recent ones; a title of several genres appears in each of their rows.

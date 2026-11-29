@@ -11,6 +11,7 @@ var messageBox = user32.NewProc("MessageBoxW")
 
 // Alert shows a blocking error dialog (the GUI build has no console).
 func Alert(title, msg string) {
+	ownDialogInFront()
 	t, _ := syscall.UTF16PtrFromString(title)
 	m, _ := syscall.UTF16PtrFromString(msg)
 	const mbIconError, mbSetForeground = 0x10, 0x10000

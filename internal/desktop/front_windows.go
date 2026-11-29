@@ -89,13 +89,13 @@ func windowClass(h uintptr) string {
 	return syscall.UTF16ToString(buf[:n])
 }
 
-// mainWindow returns the window of the process to bring forward: an
-// enabled one (a modal dialog rather than the window it disables), not
-// owned if possible.
-func mainWindow(pid uint32) uintptr {
+// mainWindow returns the window to bring forward among those of the
+// processes pids: an enabled one (a modal dialog rather than the window it
+// disables), not owned if possible.
+func mainWindow(pids map[uint32]bool) uintptr {
 	var owned uintptr
 	for _, h := range topWindows() {
-		if windowPID(h) != pid {
+		if !pids[windowPID(h)] {
 			continue
 		}
 		if e, _, _ := procIsWindowEnabled.Call(h); e == 0 {
@@ -151,24 +151,38 @@ func foreground(hwnd uintptr) bool {
 }
 
 // BringToFront waits, in the background, for the window of the process
-// pid (started by an action of the user) and brings it to the foreground.
+// pid (started by an action of the user) or of a process it started, and
+// brings it to the foreground.
 func BringToFront(pid int) {
 	if pid <= 0 {
 		return
 	}
 	procAllowSetForeground.Call(uintptr(pid))
-	go func() {
-		deadline := time.Now().Add(20 * time.Second)
-		for time.Now().Before(deadline) {
-			if h := mainWindow(uint32(pid)); h != 0 {
-				// the window may still be setting itself up
-				time.Sleep(150 * time.Millisecond)
-				foreground(h)
-				return
-			}
+	go WaitInFront(pid, 20*time.Second)
+}
+
+// WaitInFront waits up to timeout for the window of the process pid, or of
+// a process it started, and brings it to the foreground. It reports
+// whether a window was found.
+func WaitInFront(pid int, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if h := mainWindow(processTree(uint32(pid))); h != 0 {
+			// the window may still be setting itself up
 			time.Sleep(150 * time.Millisecond)
+			foreground(h)
+			return true
 		}
-	}()
+		time.Sleep(150 * time.Millisecond)
+	}
+	return false
+}
+
+// ownDialogInFront brings forward the dialog this process is about to
+// show: a program started in the background (update.exe, uninstall.exe)
+// would open it behind the other windows.
+func ownDialogInFront() {
+	go WaitInFront(os.Getpid(), 10*time.Second)
 }
 
 // bringNewWindowToFront brings forward the first window of class that
