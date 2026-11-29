@@ -2,6 +2,11 @@
 
 All notable changes for users are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- Discover: each genre row is its own search on TMDB and always holds ten titles, completed with older or less voted titles of the genre when there are too few recent ones; a title of several genres appears in each of their rows.
+- The *Quit* button of the side bar is gone: closing the window stops Cinearr, as before.
+
 ## [0.5.0]
 
 - Discover shows rows of ten numbered posters: in *Trending*, the top 10 of the week and then the most popular new titles genre by genre; in *Popular*, the most popular titles of all time genre by genre. A title appears in one genre row only.

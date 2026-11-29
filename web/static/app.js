@@ -112,7 +112,6 @@ const ICON = {
   shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>',
   film: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/></svg>',
   tv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M8 2.5l4 3.5 4-3.5M8 22h8"/></svg>',
-  power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
   globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9S14.5 18.3 12 21c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>',
 };
@@ -234,8 +233,7 @@ function renderNav() {
     <div><span class="dot ${s.playerFound ? 'ok' : 'bad'}"></span>${esc(s.playerFound ? t('Player ready') : t('Player not found'))}</div>
     <div><span class="dot ${s.indexers ? 'ok' : 'bad'}"></span>${esc(plural(s.indexers, '{n} indexer', '{n} indexers'))}</div>
     ${(s.keyProblems || []).map((p) => `<a href="#/settings/${esc(p.tab)}" title="${esc(p.message)}"><span class="dot bad"></span>${esc(t('{name}: key to replace', { name: p.service }))}</a>`).join('')}
-    <div class="row" style="justify-content:space-between;margin-top:6px"><span class="muted">v${esc(s.version)}</span>
-    <button class="ghost small" data-act="quit" title="${esc(t('Quit Cinearr'))}">${ICON.power}${esc(t('Quit'))}</button></div>`;
+    <div class="muted" style="margin-top:6px">v${esc(s.version)}</div>`;
 }
 
 async function refreshStatus() {
@@ -2195,12 +2193,6 @@ async function setupNext() {
 
 /* ------------------------------------------------------------------ actions */
 const actions = {
-  quit: async () => {
-    if (!(await confirmBox(t('Quit Cinearr'), te('Downloads continue in {client}; they will be imported at the next launch.', { client: clientName() }), t('Quit')))) return;
-    try { await api('POST', '/quit'); } catch (e) { /* closing */ }
-    document.body.innerHTML = `<div class="empty" style="padding-top:30vh"><h2>${esc(t('Cinearr is stopped'))}</h2><p>${esc(t('You can close this window.'))}</p></div>`;
-    setTimeout(() => window.close(), 400);
-  },
   'disc-more': () => loadMoreDiscover(),
   'disc-retry': () => loadRows(),
   'disc-mode': (el) => { discoverMode = el.dataset.mode; $$('#disc-mode .chip').forEach((c) => c.classList.toggle('active', c === el)); if ($('#lookup')) $('#lookup').value = ''; loadDiscover(''); },

@@ -24,13 +24,12 @@ type tvSummary struct {
 	VoteAverage      float64 `json:"vote_average"`
 	VoteCount        int     `json:"vote_count"`
 	Popularity       float64 `json:"popularity"`
-	GenreIDs         []int   `json:"genre_ids"`
 }
 
 func (t tvSummary) summary() Summary {
 	s := Summary{ID: t.ID, Title: t.Name, OriginalTitle: t.OriginalName, OriginalLanguage: t.OriginalLanguage, Overview: t.Overview,
 		ReleaseDate: t.FirstAirDate, PosterPath: t.PosterPath, BackdropPath: t.BackdropPath, VoteAverage: t.VoteAverage,
-		VoteCount: t.VoteCount, Popularity: t.Popularity, GenreIDs: t.GenreIDs}
+		VoteCount: t.VoteCount, Popularity: t.Popularity}
 	s.fill()
 	return s
 }

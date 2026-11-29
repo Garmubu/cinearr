@@ -100,7 +100,7 @@ When the wizard ends, the films and series folders are read and their videos are
 - Without a search, **Discover** shows rows of ten posters, numbered 1 to 10, for films or for series.
   - **Trending**: the top 10 of the week, then one row per genre (films: action and adventure, animation, comedy, fantasy, horror, thriller; series: action and adventure, animation, comedy, science fiction and fantasy, family) made of the most popular titles released in the last two months.
   - **Popular**: the same genre rows, made of the most popular titles of all time that have enough votes.
-  - A title appears in one genre row only, the row of its first genre on TMDB; titles not yet released are left out. Scroll a row sideways to see all of it.
+  - Each genre row is its own search on TMDB, so a title of several genres appears in each of their rows. Every row has ten titles: when a genre has fewer recent (or well-voted) titles, its row is completed with titles of the last six months, then of the last year, then the most popular of the genre. Titles not yet released are left out. Scroll a row sideways to see all of it.
   - The rows are kept six hours; a row that could not be loaded shows its error and a *Retry* button.
 - Type a title to search instead; clearing the search brings the rows back.
 
@@ -280,7 +280,7 @@ cinearr [-data FOLDER] [-browser] [-no-window] [-debug] [-listen ADDRESS:PORT]
 | `-debug` | Detailed log from the start |
 | `-listen ADDRESS:PORT` | Advanced: listen on another address. Cinearr is made for use on your own computer and has no login, so never expose it beyond a network you fully trust |
 
-Closing the window stops Cinearr; downloads continue in the torrent client and are imported at the next launch.
+Closing the window stops Cinearr (there is no *Quit* button); downloads continue in the torrent client and are imported at the next launch.
 
 ## Safety
 

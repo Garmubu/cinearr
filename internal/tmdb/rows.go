@@ -12,19 +12,21 @@ import (
 	"cinearr/internal/i18n"
 )
 
-// The Discover page shows, when nothing is searched, rows of exactly ten
-// titles: the top 10 of the week (Trending tab only) and one row per genre.
+// The Discover page shows, when nothing is searched, rows of ten titles:
+// the top 10 of the week (Trending tab only) and one row per genre. Each
+// genre row is its own search on TMDB, so a title can be in several rows.
 // The Trending tab holds recent titles (released or on the air in the last
-// two months), the Popular tab well-known ones (many votes, any date). A
-// title appears in a single genre row of a tab.
+// two months), the Popular tab well-known ones (many votes, any date); a
+// genre with too few of them is completed with wider searches, so that
+// every row has ten titles.
 
 // RowSize is the number of titles of a row.
 const RowSize = 10
 
 const (
-	rowMaxPages = 3             // pages read to fill a row after deduplication
+	rowMaxPages = 3             // pages read per search to fill a row
 	rowsTTL     = 6 * time.Hour // rows kept per tab, kind and language
-	rowsWorkers = 6             // requests to TMDB at the same time
+	rowsWorkers = 6             // rows asked to TMDB at the same time
 )
 
 // rowDef is a row of the Discover page.
@@ -79,74 +81,61 @@ func rowDefs(tv bool, mode string) []rowDef {
 	return defs[1:] // the top 10 of the week is in Trending only
 }
 
-// discoverQuery builds the parameters of /discover for a genre row.
-func discoverQuery(def rowDef, tv bool, mode string, now time.Time) url.Values {
+// discoverSteps returns the searches of a genre row on /discover, from
+// the strictest to the widest: when the first ones give fewer than ten
+// titles (a genre with few new films, say), the next ones complete the row.
+// The last one has no date and no vote limit, so it always has enough.
+func discoverSteps(def rowDef, tv bool, mode string, now time.Time) []url.Values {
 	ids := make([]string, len(def.genres))
 	for i, g := range def.genres {
 		ids[i] = strconv.Itoa(g)
 	}
-	q := url.Values{"sort_by": {"popularity.desc"}, "include_adult": {"false"}, "with_genres": {strings.Join(ids, "|")}}
-	// animation and documentaries only in the Animation row
-	if !(len(def.genres) == 1 && def.genres[0] == 16) {
-		q.Set("without_genres", "16,99")
+	base := func() url.Values {
+		q := url.Values{"sort_by": {"popularity.desc"}, "include_adult": {"false"}, "with_genres": {strings.Join(ids, "|")}}
+		// animation and documentaries only in the Animation row
+		if !(len(def.genres) == 1 && def.genres[0] == 16) {
+			q.Set("without_genres", "16,99")
+		}
+		return q
 	}
+	day := func(t time.Time) string { return t.Format("2006-01-02") }
+	var steps []url.Values
 	if mode == "trending" {
-		from, to := now.AddDate(0, -2, 0).Format("2006-01-02"), now.Format("2006-01-02")
-		if tv {
-			// series on the air, not only the new ones
-			q.Set("air_date.gte", from)
-			q.Set("air_date.lte", to)
-		} else {
-			q.Set("primary_release_date.gte", from)
-			q.Set("primary_release_date.lte", to)
+		for _, w := range []struct{ months, votes int }{{2, 20}, {6, 10}, {12, 0}} {
+			q := base()
+			from := day(now.AddDate(0, -w.months, 0))
+			if tv {
+				// series on the air, not only the new ones
+				q.Set("air_date.gte", from)
+				q.Set("air_date.lte", day(now))
+			} else {
+				q.Set("primary_release_date.gte", from)
+				q.Set("primary_release_date.lte", day(now))
+			}
+			if w.votes > 0 {
+				q.Set("vote_count.gte", strconv.Itoa(w.votes))
+			}
+			steps = append(steps, q)
 		}
-		q.Set("vote_count.gte", "20")
-	} else if tv {
-		q.Set("vote_count.gte", "200")
 	} else {
-		q.Set("vote_count.gte", "500")
-	}
-	return q
-}
-
-// assignRows keeps each title in a single genre row: the row of its first
-// genre when that row lists it, else the first row (in display order) that
-// lists it. It returns the titles each row keeps, in their order, at most
-// RowSize.
-func assignRows(defs []rowDef, results [][]Summary) [][]Summary {
-	owner := map[int]int{} // title id -> row
-	for i := range defs {
-		for _, s := range results[i] {
-			cur, seen := owner[s.ID]
-			if !seen {
-				owner[s.ID] = i
-				continue
-			}
-			if len(s.GenreIDs) > 0 && containsInt(defs[i].genres, s.GenreIDs[0]) && !containsInt(defs[cur].genres, s.GenreIDs[0]) {
-				owner[s.ID] = i
-			}
+		votes := []int{500, 100}
+		if tv {
+			votes = []int{200, 50}
+		}
+		for _, v := range votes {
+			q := base()
+			q.Set("vote_count.gte", strconv.Itoa(v))
+			steps = append(steps, q)
 		}
 	}
-	out := make([][]Summary, len(defs))
-	for i := range defs {
-		kept := map[int]bool{}
-		for _, s := range results[i] {
-			if owner[s.ID] == i && !kept[s.ID] && len(out[i]) < RowSize {
-				kept[s.ID] = true
-				out[i] = append(out[i], s)
-			}
-		}
+	// the most popular titles of the genre, already released
+	last := base()
+	if tv {
+		last.Set("first_air_date.lte", day(now))
+	} else {
+		last.Set("primary_release_date.lte", day(now))
 	}
-	return out
-}
-
-func containsInt(list []int, v int) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
+	return append(steps, last)
 }
 
 // genreNames returns the names of the genres in the language of the pages.
@@ -170,6 +159,52 @@ func (c *Client) genreNames(ctx context.Context, tv bool) map[int]string {
 	return out
 }
 
+// fillRow returns the ten titles of a row, released, without duplicates:
+// page after page of each search, until the row is full.
+func (c *Client) fillRow(ctx context.Context, def rowDef, tv bool, mode string, now time.Time) ([]Summary, error) {
+	out := []Summary{}
+	seen := map[int]bool{}
+	read := func(fetch func(page int) ([]Summary, bool, error)) error {
+		for page := 1; page <= rowMaxPages && len(out) < RowSize; page++ {
+			list, more, err := fetch(page)
+			if err != nil {
+				return err
+			}
+			for _, s := range list {
+				if len(out) < RowSize && !seen[s.ID] && s.Released(now) {
+					seen[s.ID] = true
+					out = append(out, s)
+				}
+			}
+			if !more {
+				break
+			}
+		}
+		return nil
+	}
+	if def.top {
+		fetch := c.Trending
+		if tv {
+			fetch = c.TrendingTV
+		}
+		err := read(func(page int) ([]Summary, bool, error) { return fetch(ctx, page) })
+		return out, err
+	}
+	path, list := "/discover/movie", c.list
+	if tv {
+		path, list = "/discover/tv", c.tvList
+	}
+	for _, q := range discoverSteps(def, tv, mode, now) {
+		if len(out) >= RowSize {
+			break
+		}
+		if err := read(func(page int) ([]Summary, bool, error) { return list(ctx, path, q, page) }); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
 // DiscoverRows returns the rows of a tab of the Discover page ("trending"
 // or "popular"), kept six hours. A row that TMDB could not give carries
 // its error; the others are shown anyway (and the tab is not kept).
@@ -185,16 +220,8 @@ func (c *Client) DiscoverRows(ctx context.Context, tv bool, mode string, now tim
 	defs := rowDefs(tv, mode)
 	rows := make([]Row, len(defs))
 	names := c.genreNames(ctx, tv)
-	released := func(list []Summary) []Summary {
-		out := list[:0:0]
-		for _, s := range list {
-			if s.Released(now) {
-				out = append(out, s)
-			}
-		}
-		return out
-	}
-	var genreRows []int // indexes of the genre rows in defs
+	sem := make(chan struct{}, rowsWorkers)
+	var wg sync.WaitGroup
 	for i, d := range defs {
 		// the name TMDB gives in the language of the pages, except for the
 		// composed labels (top 10, action and adventure)
@@ -202,100 +229,24 @@ func (c *Client) DiscoverRows(ctx context.Context, tv bool, mode string, now tim
 		if len(d.genres) == 1 && d.key != "action" && names[d.genres[0]] != "" {
 			rows[i].Title = names[d.genres[0]]
 		}
-		if !d.top {
-			genreRows = append(genreRows, i)
-		}
-	}
-
-	var mu sync.Mutex
-	sem := make(chan struct{}, rowsWorkers)
-	var wg sync.WaitGroup
-	run := func(fn func()) {
 		wg.Add(1)
-		sem <- struct{}{}
-		go func() { defer func() { <-sem; wg.Done() }(); fn() }()
-	}
-	// the top 10 of the week, all genres (not deduplicated)
-	if defs[0].top {
-		run(func() {
-			fetch := c.Trending
-			if tv {
-				fetch = c.TrendingTV
-			}
-			list, _, err := fetch(ctx, 1)
-			mu.Lock()
-			defer mu.Unlock()
+		go func(i int, d rowDef) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			items, err := c.fillRow(ctx, d, tv, mode, now)
 			if err != nil {
-				rows[0].Error = err.Error()
-				return
+				rows[i].Error = err.Error()
+				items = []Summary{}
 			}
-			list = released(list)
-			if len(list) > RowSize {
-				list = list[:RowSize]
-			}
-			rows[0].Items = list
-		})
-	}
-	// genre rows: page after page until each has ten titles of its own
-	results := make([][]Summary, len(defs))
-	pages := make([]int, len(defs))
-	more := make([]bool, len(defs))
-	for _, i := range genreRows {
-		more[i] = true
-	}
-	path := "/discover/movie"
-	if tv {
-		path = "/discover/tv"
-	}
-	var kept [][]Summary
-	for round := 0; round < rowMaxPages; round++ {
-		kept = assignRows(defs, results)
-		var need []int
-		for _, i := range genreRows {
-			if more[i] && rows[i].Error == "" && (pages[i] == 0 || len(kept[i]) < RowSize) {
-				need = append(need, i)
-			}
-		}
-		if len(need) == 0 {
-			break
-		}
-		for _, i := range need {
-			i := i
-			run(func() {
-				q := discoverQuery(defs[i], tv, mode, now)
-				var list []Summary
-				var hasMore bool
-				var err error
-				if tv {
-					list, hasMore, err = c.tvList(ctx, path, q, pages[i]+1)
-				} else {
-					list, hasMore, err = c.list(ctx, path, q, pages[i]+1)
-				}
-				mu.Lock()
-				defer mu.Unlock()
-				if err != nil {
-					rows[i].Error = err.Error()
-					return
-				}
-				pages[i]++
-				more[i] = hasMore
-				results[i] = append(results[i], released(list)...)
-			})
-		}
-		wg.Wait()
+			rows[i].Items = items
+		}(i, d)
 	}
 	wg.Wait()
-	kept = assignRows(defs, results)
 	failed := false
-	for i := range rows {
-		if !defs[i].top {
-			rows[i].Items = kept[i]
-		}
-		if rows[i].Error != "" {
+	for _, r := range rows {
+		if r.Error != "" {
 			failed = true
-		}
-		if rows[i].Items == nil {
-			rows[i].Items = []Summary{}
 		}
 	}
 	if !failed {

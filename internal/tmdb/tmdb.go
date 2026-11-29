@@ -165,7 +165,6 @@ type Summary struct {
 	VoteCount        int     `json:"vote_count"`
 	Popularity       float64 `json:"popularity"`
 	Year             int     `json:"year"`
-	GenreIDs         []int   `json:"genre_ids,omitempty"`
 }
 
 func (s *Summary) fill() {
