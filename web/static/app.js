@@ -503,8 +503,8 @@ async function loadMoreDiscover() {
 
 // loadRows shows, when nothing is searched, the rows of the tab: the top 10
 // of the week (Trending) and the top 10 of each genre, numbered. The rows
-// come ready from the server (one title in a single genre row); the
-// posters load as they come into view.
+// come ready from the server (one search per genre); the posters load as
+// they come into view.
 async function loadRows() {
   const box = $('#disc');
   if (!box) return;

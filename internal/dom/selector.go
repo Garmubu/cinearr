@@ -37,15 +37,6 @@ func Compile(sel string) (*Selector, error) {
 	return &Selector{src: sel, groups: groups}, nil
 }
 
-// MustCompile panics on error.
-func MustCompile(sel string) *Selector {
-	s, err := Compile(sel)
-	if err != nil {
-		panic(err)
-	}
-	return s
-}
-
 func (s *Selector) String() string { return s.src }
 
 // Match reports whether n matches the selector.

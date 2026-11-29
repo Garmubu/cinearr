@@ -63,9 +63,6 @@ func Setup(dir string, debugMode bool) (*log.Logger, func()) {
 	return logger, closeFn
 }
 
-// Logger returns the application logger.
-func Logger() *log.Logger { return logger }
-
 // SetDebug toggles verbose logging at runtime.
 func SetDebug(on bool) {
 	if verbose.Swap(on) != on {

@@ -69,7 +69,7 @@ func TestDiscoverSteps(t *testing.T) {
 // search): 6 per page on 2 pages for action, 3 in all for horror (too few),
 // 20 for the other genres; without a date, 20 per page. Page 1 of comedy
 // holds a title not released yet.
-func fakeDiscover(t *testing.T, calls *[]string, mu *sync.Mutex) *httptest.Server {
+func fakeDiscover(calls *[]string, mu *sync.Mutex) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		*calls = append(*calls, r.URL.Path+"?"+r.URL.RawQuery)
@@ -130,7 +130,7 @@ func fakeDiscover(t *testing.T, calls *[]string, mu *sync.Mutex) *httptest.Serve
 func TestDiscoverRows(t *testing.T) {
 	var calls []string
 	var mu sync.Mutex
-	srv := fakeDiscover(t, &calls, &mu)
+	srv := fakeDiscover(&calls, &mu)
 	defer srv.Close()
 	old := APIBase
 	APIBase = srv.URL
