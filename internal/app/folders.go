@@ -215,12 +215,9 @@ func (a *App) MoveLibrary(old, new string, series bool) int {
 	}
 	for _, s := range a.Store.AllSeries() {
 		a.Store.UpdateSeries(s.TmdbID, func(x *model.Series) {
-			for si := range x.Seasons {
-				for ei := range x.Seasons[si].Episodes {
-					e := &x.Seasons[si].Episodes[ei]
-					if moveFile(e.File, e.Subtitles) {
-						n++
-					}
+			for e := range x.AllEpisodes() {
+				if moveFile(e.File, e.Subtitles) {
+					n++
 				}
 			}
 		})

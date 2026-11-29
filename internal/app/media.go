@@ -333,18 +333,16 @@ func (a *App) SyncSeriesSubtitles(id int) bool {
 		return false
 	}
 	changed := false
-	for _, se := range s.Seasons {
-		for _, e := range se.Episodes {
-			if e.File == nil {
-				continue
-			}
-			subs, _ := sideSubtitles(e.File.Path, e.Subtitles)
-			if sameSubtitles(subs, e.Subtitles) {
-				continue
-			}
-			changed = true
-			a.setSubtitles(EpisodeRef(id, e.Season, e.Number), func([]model.SubtitleFile) []model.SubtitleFile { return subs })
+	for e := range s.AllEpisodes() {
+		if e.File == nil {
+			continue
 		}
+		subs, _ := sideSubtitles(e.File.Path, e.Subtitles)
+		if sameSubtitles(subs, e.Subtitles) {
+			continue
+		}
+		changed = true
+		a.setSubtitles(EpisodeRef(id, e.Season, e.Number), func([]model.SubtitleFile) []model.SubtitleFile { return subs })
 	}
 	return changed
 }

@@ -226,11 +226,9 @@ func (a *App) GrabEpisodes(ctx context.Context, id int, rel model.Release, keys 
 	covered := d.Covered
 	if len(covered) == 0 && d.Episode != nil {
 		// forced: take every episode of the series the release contains
-		for _, se := range s.Seasons {
-			for _, e := range se.Episodes {
-				if d.Episode.Covers(se.Number, e.Number) && (se.Number > 0 || d.Episode.Special) {
-					covered = append(covered, model.EpisodeKey{Season: se.Number, Episode: e.Number})
-				}
+		for e := range s.AllEpisodes() {
+			if d.Episode.Covers(e.Season, e.Number) && (e.Season > 0 || d.Episode.Special) {
+				covered = append(covered, model.EpisodeKey{Season: e.Season, Episode: e.Number})
 			}
 		}
 	}
@@ -312,20 +310,17 @@ func (a *App) CancelSeriesDownload(ctx context.Context, id int, hash string, blo
 func (a *App) dropSeriesDownload(id int, hash, status, msg string) {
 	a.Store.UpdateSeries(id, func(x *model.Series) {
 		x.Downloads = withoutDownload(x.Downloads, hash)
-		for si := range x.Seasons {
-			for ei := range x.Seasons[si].Episodes {
-				e := &x.Seasons[si].Episodes[ei]
-				if !strings.EqualFold(e.DownloadHash, hash) {
-					continue
-				}
-				e.DownloadHash = ""
-				if e.File != nil {
-					e.Status = model.StatusAvailable
-					e.StatusMessage = ""
-				} else {
-					e.Status = status
-					e.StatusMessage = msg
-				}
+		for e := range x.AllEpisodes() {
+			if !strings.EqualFold(e.DownloadHash, hash) {
+				continue
+			}
+			e.DownloadHash = ""
+			if e.File != nil {
+				e.Status = model.StatusAvailable
+				e.StatusMessage = ""
+			} else {
+				e.Status = status
+				e.StatusMessage = msg
 			}
 		}
 	})

@@ -167,11 +167,9 @@ func (s *Server) diagnostic(w http.ResponseWriter, r *http.Request) {
 	for _, x := range s.App.Store.AllSeries() {
 		d := seriesDiag{Summary: summarize(x), Downloads: len(x.Downloads)}
 		d.Summary.Downloads = x.Downloads
-		for _, se := range x.Seasons {
-			for _, e := range se.Episodes {
-				if e.StatusMessage != "" {
-					d.Problems = append(d.Problems, map[string]any{"season": e.Season, "episode": e.Number, "status": e.Status, "message": e.StatusMessage})
-				}
+		for e := range x.AllEpisodes() {
+			if e.StatusMessage != "" {
+				d.Problems = append(d.Problems, map[string]any{"season": e.Season, "episode": e.Number, "status": e.Status, "message": e.StatusMessage})
 			}
 		}
 		series = append(series, d)

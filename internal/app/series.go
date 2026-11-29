@@ -212,16 +212,14 @@ func (a *App) DeleteSeries(ctx context.Context, id int, deleteFiles bool) error 
 	if deleteFiles {
 		hashes := map[string]bool{}
 		dir := ""
-		for _, se := range s.Seasons {
-			for _, e := range se.Episodes {
-				if e.File == nil {
-					continue
-				}
-				a.removeFile(e.File, e.Subtitles)
-				dir = filepath.Dir(filepath.Dir(e.File.Path))
-				if e.File.TorrentHash != "" {
-					hashes[e.File.TorrentHash] = true
-				}
+		for e := range s.AllEpisodes() {
+			if e.File == nil {
+				continue
+			}
+			a.removeFile(e.File, e.Subtitles)
+			dir = filepath.Dir(filepath.Dir(e.File.Path))
+			if e.File.TorrentHash != "" {
+				hashes[e.File.TorrentHash] = true
 			}
 		}
 		if dir != "" {
