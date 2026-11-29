@@ -47,7 +47,7 @@ func Pick(dir bool, title string) (string, error) {
 			return "", ErrNoPicker
 		}
 	}
-	hide(cmd)
+	HideConsole(cmd)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Start(); err != nil {

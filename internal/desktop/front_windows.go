@@ -19,7 +19,6 @@ import (
 // others.
 
 var (
-	user32                   = syscall.NewLazyDLL("user32.dll")
 	procEnumWindows          = user32.NewProc("EnumWindows")
 	procGetWindowThreadPID   = user32.NewProc("GetWindowThreadProcessId")
 	procIsWindowVisible      = user32.NewProc("IsWindowVisible")
@@ -35,7 +34,7 @@ var (
 	procSwitchToThisWindow   = user32.NewProc("SwitchToThisWindow")
 	procPeekMessage          = user32.NewProc("PeekMessageW")
 	procGetClassName         = user32.NewProc("GetClassNameW")
-	procGetCurrentThreadID   = syscall.NewLazyDLL("kernel32.dll").NewProc("GetCurrentThreadId")
+	procGetCurrentThreadID   = kernel32.NewProc("GetCurrentThreadId")
 	procAllowSetForeground   = user32.NewProc("AllowSetForegroundWindow")
 	enumWindowsCallbackOnce  = syscall.NewCallback(enumWindowsCallback)
 	enumWindowsCallbackFound func(hwnd uintptr) bool

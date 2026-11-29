@@ -4,4 +4,6 @@ package desktop
 
 import "os/exec"
 
-func hide(cmd *exec.Cmd) {}
+// HideConsole keeps a console window from flashing when the GUI build
+// starts a console program (Windows only).
+func HideConsole(cmd *exec.Cmd) {}

@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 
+	"cinearr/internal/desktop"
 	"cinearr/internal/i18n"
 )
 
@@ -446,7 +447,7 @@ func command(exe, file string, o Options) *exec.Cmd {
 func Play(exe, file string, o Options) (*exec.Cmd, error) {
 	cmd := command(exe, file, o)
 	cmd.Dir = filepath.Dir(file)
-	hideConsole(cmd)
+	desktop.HideConsole(cmd)
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}

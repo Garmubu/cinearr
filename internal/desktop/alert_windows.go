@@ -7,7 +7,7 @@ import (
 	"unsafe"
 )
 
-var messageBox = syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW")
+var messageBox = user32.NewProc("MessageBoxW")
 
 // Alert shows a blocking error dialog (the GUI build has no console).
 func Alert(title, msg string) {

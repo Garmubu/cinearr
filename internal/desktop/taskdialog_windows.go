@@ -37,7 +37,7 @@ const (
 var (
 	comctl32       = syscall.NewLazyDLL("comctl32.dll")
 	taskDialogProc = comctl32.NewProc("TaskDialogIndirect")
-	sendMessage    = syscall.NewLazyDLL("user32.dll").NewProc("SendMessageW")
+	sendMessage    = user32.NewProc("SendMessageW")
 )
 
 // Show displays the dialog. An error means the task dialog is not

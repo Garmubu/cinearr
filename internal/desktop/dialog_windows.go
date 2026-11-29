@@ -42,7 +42,7 @@ func Ask(title, msg string, withCancel bool) int {
 	return box(title, msg, mbYesNo|mbIconQuest)
 }
 
-var userUILanguage = syscall.NewLazyDLL("kernel32.dll").NewProc("GetUserDefaultUILanguage")
+var userUILanguage = kernel32.NewProc("GetUserDefaultUILanguage")
 
 // SystemLanguage returns the language of Windows among those of the
 // interface ("fr", "es", "it", "de", or "en").

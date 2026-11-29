@@ -359,27 +359,38 @@ func installVLCWindows(ctx context.Context, root, tmp string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	archive := filepath.Join(tmp, "vlc.zip")
-	if err := download(ctx, VLC, url, archive, sha); err != nil {
-		return "", err
-	}
-	setProgress(VLC, func(p *Progress) { p.Step = "Unpacking" })
-	out := filepath.Join(tmp, "unpacked")
-	if err := unzip(archive, out); err != nil {
-		return "", err
-	}
-	exe := findFile(out, "vlc.exe")
-	if exe == "" {
-		return "", i18n.New("vlc.exe missing from the archive")
-	}
 	dest := filepath.Join(root, "vlc")
-	if err := replaceDir(filepath.Dir(exe), dest); err != nil {
+	exe, err := installZip(ctx, VLC, url, sha, tmp, dest, "vlc.exe")
+	if err != nil {
 		return "", err
 	}
 	// portable mode: VLC keeps its settings next to it and leaves an
 	// installed VLC alone
 	_ = os.MkdirAll(filepath.Join(dest, "portable"), 0o755)
-	return filepath.Join(dest, "vlc.exe"), nil
+	return exe, nil
+}
+
+// installZip downloads a zip archive, unpacks it and puts the folder of the
+// executable (the first of names it holds) in place of dest. It returns
+// the executable in dest.
+func installZip(ctx context.Context, id, url, sha, tmp, dest string, names ...string) (string, error) {
+	archive := filepath.Join(tmp, id+".zip")
+	if err := download(ctx, id, url, archive, sha); err != nil {
+		return "", err
+	}
+	setProgress(id, func(p *Progress) { p.Step = "Unpacking" })
+	out := filepath.Join(tmp, "unpacked")
+	if err := unzip(archive, out); err != nil {
+		return "", err
+	}
+	exe := findFile(out, names...)
+	if exe == "" {
+		return "", i18n.Errorf("%s missing from the archive", names[0])
+	}
+	if err := replaceDir(filepath.Dir(exe), dest); err != nil {
+		return "", err
+	}
+	return filepath.Join(dest, filepath.Base(exe)), nil
 }
 
 func installVLCMac(ctx context.Context, root, tmp string) (string, error) {
@@ -450,28 +461,14 @@ func installMPCHC(ctx context.Context, root, tmp string) (string, error) {
 	if url == "" {
 		return "", i18n.Errorf("MPC-HC %s archive not found in version %s", arch, rel.TagName)
 	}
-	archive := filepath.Join(tmp, "mpc-hc.zip")
-	if err := download(ctx, MPCHC, url, archive, sha); err != nil {
-		return "", err
-	}
-	setProgress(MPCHC, func(p *Progress) { p.Step = "Unpacking" })
-	out := filepath.Join(tmp, "unpacked")
-	if err := unzip(archive, out); err != nil {
-		return "", err
-	}
-	exe := findFile(out, "mpc-hc64.exe", "mpc-hc.exe")
-	if exe == "" {
-		return "", i18n.New("mpc-hc64.exe missing from the archive")
-	}
-	name := filepath.Base(exe)
-	dest := filepath.Join(root, "mpc-hc")
-	if err := replaceDir(filepath.Dir(exe), dest); err != nil {
+	exe, err := installZip(ctx, MPCHC, url, sha, tmp, filepath.Join(root, "mpc-hc"), "mpc-hc64.exe", "mpc-hc.exe")
+	if err != nil {
 		return "", err
 	}
 	// an .ini next to the executable makes MPC-HC portable (no registry)
-	ini := filepath.Join(dest, strings.TrimSuffix(name, filepath.Ext(name))+".ini")
+	ini := strings.TrimSuffix(exe, filepath.Ext(exe)) + ".ini"
 	if _, err := os.Stat(ini); err != nil {
 		_ = os.WriteFile(ini, nil, 0o644)
 	}
-	return filepath.Join(dest, name), nil
+	return exe, nil
 }
