@@ -16,8 +16,6 @@ import (
 	"cinearr/internal/proxy"
 )
 
-type handle func(pattern string, fn func(w http.ResponseWriter, r *http.Request) (any, error))
-
 // seriesSummary is the light view of a series polled by the interface.
 type seriesSummary struct {
 	TmdbID        int                    `json:"tmdbId"`

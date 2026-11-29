@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"cinearr/internal/i18n"
+	"cinearr/internal/model"
 	"cinearr/internal/store"
 )
 
@@ -158,4 +159,74 @@ func example() string {
 		return filepath.Join(h, "Videos", "Films")
 	}
 	return "/media/films"
+}
+
+// ---------------------------------------------------------------------------
+// Moving the library folders
+
+// rebase replaces the root old of a path by new.
+func rebase(p, old, new string) (string, bool) {
+	cp, co := filepath.Clean(p), filepath.Clean(old)
+	if !samePath(cp, co) {
+		prefix := co + string(filepath.Separator)
+		if len(cp) <= len(prefix) || !samePath(cp[:len(prefix)], prefix) {
+			return p, false
+		}
+	}
+	return filepath.Join(new, cp[len(co):]), true
+}
+
+// MoveLibrary rewrites the paths of the films (series when series is true)
+// stored under the folder old so they point to new: the files themselves
+// are not moved. It returns the number of entries changed.
+func (a *App) MoveLibrary(old, new string, series bool) int {
+	if old == "" || new == "" || samePath(old, new) {
+		return 0
+	}
+	moveFile := func(f *model.MovieFile, subs []model.SubtitleFile) bool {
+		if f == nil {
+			return false
+		}
+		np, ok := rebase(f.Path, old, new)
+		if !ok {
+			return false
+		}
+		f.Path = np
+		for i := range subs {
+			if sp, ok := rebase(subs[i].Path, old, new); ok {
+				subs[i].Path = sp
+			}
+		}
+		return true
+	}
+	n := 0
+	if !series {
+		for _, m := range a.Store.Movies() {
+			a.Store.UpdateMovie(m.TmdbID, func(x *model.Movie) {
+				if moveFile(x.File, x.Subtitles) {
+					n++
+				}
+			})
+		}
+		if n > 0 {
+			a.record(model.HistoryEvent{Kind: "moved"}, "Films folder changed to %s: paths of %d films updated", new, n)
+		}
+		return n
+	}
+	for _, s := range a.Store.AllSeries() {
+		a.Store.UpdateSeries(s.TmdbID, func(x *model.Series) {
+			for si := range x.Seasons {
+				for ei := range x.Seasons[si].Episodes {
+					e := &x.Seasons[si].Episodes[ei]
+					if moveFile(e.File, e.Subtitles) {
+						n++
+					}
+				}
+			}
+		})
+	}
+	if n > 0 {
+		a.record(model.HistoryEvent{Kind: "moved"}, "Series folder changed to %s: paths of %d episodes updated", new, n)
+	}
+	return n
 }
