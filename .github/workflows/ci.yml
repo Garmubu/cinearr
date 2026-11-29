@@ -16,7 +16,6 @@ jobs:
           go-version: stable
       - run: go vet ./...
       - run: go test ./...
-      - run: go test -v -count=1 -run 'TestCloseProfileWindows|TestFrontWindow|TestProcessTree' ./internal/desktop
   # which application keys a release would build in (never shown); pull
   # requests from forks have no access to the secrets and report none
   keys:
