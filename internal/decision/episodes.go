@@ -1,6 +1,8 @@
 package decision
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -123,7 +125,7 @@ func evaluateEpisode(r model.Release, p Profile, ctx EpisodeContext) Decision {
 			worst = nil
 			break
 		}
-		if worst == nil || indexOf(p.Allowed, f.QualityID) < indexOf(p.Allowed, worst.QualityID) {
+		if worst == nil || slices.Index(p.Allowed, f.QualityID) < slices.Index(p.Allowed, worst.QualityID) {
 			worst = f
 		}
 	}
@@ -153,7 +155,7 @@ func seriesTitleMatches(pe *parser.ParsedEpisode, r model.Release, se model.Seri
 	}
 	if pe.Year != 0 && se.Year != 0 && abs(pe.Year-se.Year) > 1 {
 		// "Title 2017" can be a remake: only an exact "title year" matches
-		key := parser.CleanMovieTitle(pe.SeriesTitle + " " + itoa(pe.Year))
+		key := parser.CleanMovieTitle(pe.SeriesTitle + " " + strconv.Itoa(pe.Year))
 		for _, c := range append([]string{se.Title, se.OriginalTitle, se.EnglishTitle}, se.AlternativeTitles...) {
 			if c != "" && parser.CleanMovieTitle(c) == key {
 				return true
@@ -168,16 +170,4 @@ func seriesTitleMatches(pe *parser.ParsedEpisode, r model.Release, se model.Seri
 		}
 	}
 	return false
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b []byte
-	for n > 0 {
-		b = append([]byte{byte('0' + n%10)}, b...)
-		n /= 10
-	}
-	return string(b)
 }
