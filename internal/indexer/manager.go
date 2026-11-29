@@ -97,7 +97,7 @@ func (m *Manager) Get(ctx context.Context, cfg Config) (Searcher, error) {
 		ix.SetTransport(proxy.Transport(proxy.Indexers, !cfg.NoProxy))
 		s = ix
 	default:
-		return nil, fmt.Errorf("unknown indexer type: %s", cfg.Kind)
+		return nil, i18n.Errorf("unknown indexer type: %s", cfg.Kind)
 	}
 	m.mu.Lock()
 	m.inst[cfg.ID] = cachedInstance{cfg, s}

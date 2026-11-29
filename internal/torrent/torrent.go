@@ -150,7 +150,7 @@ func Parse(data []byte) (*Info, error) {
 	info, ok := root["info"].(map[string]any)
 	raw, _ := root["\x00info-raw"].([]byte)
 	if !ok || raw == nil {
-		return nil, errors.New("dictionnaire info absent")
+		return nil, errors.New("info dictionary missing")
 	}
 	sum := sha1.Sum(raw)
 	ti := &Info{InfoHash: strings.ToUpper(hex.EncodeToString(sum[:]))}

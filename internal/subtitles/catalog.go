@@ -2,7 +2,6 @@ package subtitles
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"cinearr/internal/i18n"
@@ -215,7 +214,7 @@ func Build(cfgs []Config) ([]Provider, []error) {
 func BuildOne(c Config) (Provider, error) {
 	info, ok := Lookup(c.ID)
 	if !ok || info.build == nil {
-		return nil, errors.New("unknown provider " + c.ID)
+		return nil, i18n.Errorf("unknown subtitle provider: %s", c.ID)
 	}
 	return info.build(c.Settings)
 }

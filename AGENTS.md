@@ -108,7 +108,7 @@ tools/release/          package.sh: every file of a release
 
 ### Translations
 
-- English strings are written directly in the code: Go uses `i18n.T`, `i18n.Tf` (printf-style), `i18n.New`, `i18n.Errorf`; history messages are format strings translated by `a.history` / `a.seriesHistory`; the interface uses `t()`, `te()`, `plural()`.
+- English strings are written directly in the code: Go uses `i18n.T`, `i18n.Tf` (printf-style), `i18n.New`, `i18n.Errorf`; history messages are format strings translated by `a.history`, `a.seriesHistory` and `a.recordFor`; the interface uses `t()`, `te()`, `plural()`.
 - Each new string must be added to the four catalogs `internal/i18n/locales/{fr,es,it,de}.json` (key = the English text). Missing keys fall back to English. `go test ./internal/i18n` checks that every translation keeps the placeholders (`%s`, `%d`, `{name}`).
 - Product names, quality names (Bluray-1080p) and release titles are not translated.
 
@@ -133,5 +133,5 @@ tools/release/          package.sh: every file of a release
 - `gofmt`, comments and identifiers in English, short doc comments on exported identifiers and on non-obvious functions.
 - Errors: lowercase messages (product names excepted), wrapped with `%w` when they carry a cause.
 - JSON fields in camelCase. API handlers return `(any, error)`; the error message is shown to the user, so it must be translated and understandable.
-- Prefer small shared helpers over copies: films and series share the monitoring, import, subtitle and playback helpers in `internal/app`.
+- Prefer small shared helpers over copies: films and series share the downloads, monitoring, import, subtitle and playback code in `internal/app` through `Ref` (`ref.go`), and the playback and subtitle routes in `internal/api/media.go`.
 - Keep the binary small and the interface fast: no heavy assets, lazy loading of posters, no polling faster than the existing loops.

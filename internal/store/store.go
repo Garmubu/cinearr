@@ -17,6 +17,7 @@ import (
 
 	"cinearr/internal/decision"
 	"cinearr/internal/dlclient"
+	"cinearr/internal/i18n"
 	"cinearr/internal/indexer"
 	"cinearr/internal/model"
 	"cinearr/internal/proxy"
@@ -584,7 +585,7 @@ func (s *Store) RemoveBlocklist(i int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if i < 0 || i >= len(s.blocklist) {
-		return errors.New("entry not found")
+		return i18n.New("blocklist entry not found")
 	}
 	s.blocklist = append(s.blocklist[:i], s.blocklist[i+1:]...)
 	return writeJSON(filepath.Join(s.dir, "blocklist.json"), s.blocklist)
