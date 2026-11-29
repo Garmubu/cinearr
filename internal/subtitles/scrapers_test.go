@@ -54,7 +54,7 @@ Inception.2010.720p.BluRay</a></td><td><span class="hi-subtitle"></span></td><td
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b, _, err := ExtractSubtitle(data); err != nil || string(b) != srt {
+	if b, _, err := ExtractSubtitleFor(data, 0, 0); err != nil || string(b) != srt {
 		t.Fatalf("extract: %v %q", err, b)
 	}
 	none, err := y.Search(context.Background(), Video{ImdbID: "tt0000001"}, []string{"fr"})

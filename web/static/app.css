@@ -144,8 +144,6 @@ label { display: block; font-weight: 600; margin-bottom: 6px; }
 .kv dd { margin: 0; word-break: break-word; }
 .progress { height: 9px; background: var(--bg); border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
 .progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); transition: width .4s ease; }
-.cast { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); }
-.cast b { color: var(--text); font-weight: 550; }
 
 /* tables */
 table { width: 100%; border-collapse: collapse; }

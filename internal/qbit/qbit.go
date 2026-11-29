@@ -85,9 +85,6 @@ func New(s Settings) *Client {
 	return &Client{s: s, http: &http.Client{Jar: jar, Timeout: 30 * time.Second}}
 }
 
-// Settings returns the current settings.
-func (c *Client) Settings() Settings { return c.s }
-
 func (c *Client) base() string { return strings.TrimRight(c.s.URL, "/") }
 
 func (c *Client) login(ctx context.Context) error {
@@ -326,16 +323,6 @@ func (c *Client) Files(ctx context.Context, hash string) ([]File, error) {
 // Delete removes a torrent, optionally with its data.
 func (c *Client) Delete(ctx context.Context, hash string, deleteFiles bool) error {
 	_, err := c.postForm(ctx, "/api/v2/torrents/delete", url.Values{"hashes": {strings.ToLower(hash)}, "deleteFiles": {fmt.Sprint(deleteFiles)}})
-	return err
-}
-
-// Resume starts a torrent.
-func (c *Client) Resume(ctx context.Context, hash string) error {
-	path := "/api/v2/torrents/resume"
-	if apiAtLeast(c.webAPIVersion(ctx), 2, 11) {
-		path = "/api/v2/torrents/start"
-	}
-	_, err := c.postForm(ctx, path, url.Values{"hashes": {strings.ToLower(hash)}})
 	return err
 }
 

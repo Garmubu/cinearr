@@ -401,12 +401,9 @@ func ToUTF8(b []byte) []byte {
 	return []byte(sb.String())
 }
 
-// ExtractSubtitle returns the subtitle file inside a zip archive (or the
-// data itself if it is not an archive).
-func ExtractSubtitle(data []byte) ([]byte, string, error) { return ExtractSubtitleFor(data, 0, 0) }
-
-// ExtractSubtitleFor is ExtractSubtitle for an episode: in a season archive
-// the file named after the episode is taken.
+// ExtractSubtitleFor returns the subtitle file inside a zip archive (or the
+// data itself if it is not an archive). For an episode (season and episode
+// above 0), the file named after the episode is taken in a season archive.
 func ExtractSubtitleFor(data []byte, season, episode int) ([]byte, string, error) {
 	if !bytes.HasPrefix(data, []byte("PK")) {
 		return data, ".srt", nil

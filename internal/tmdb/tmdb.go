@@ -24,9 +24,6 @@ import (
 // APIBase is the TMDB endpoint (a variable so tests can point it elsewhere).
 var APIBase = "https://api.themoviedb.org/3"
 
-// ImageBase is the CDN prefix for posters and backdrops.
-const ImageBase = "https://image.tmdb.org/t/p/"
-
 // BuiltinKey is the application key given at build time
 // (-ldflags "-X cinearr/internal/tmdb.BuiltinKey=…", from the TMDB_API_KEY
 // secret of the release workflow). It is used when the user has not entered

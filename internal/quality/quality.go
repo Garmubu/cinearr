@@ -137,16 +137,6 @@ func All() []Quality {
 	return out
 }
 
-// Weight returns the ranking weight of q.
-func Weight(q Quality) int {
-	for _, d := range Definitions {
-		if d.Quality.ID == q.ID {
-			return d.Weight
-		}
-	}
-	return 0
-}
-
 // DefinitionFor returns the definition of q.
 func DefinitionFor(q Quality) Definition {
 	for _, d := range Definitions {

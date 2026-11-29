@@ -149,7 +149,6 @@ func (s *Server) Handler() http.Handler {
 	h("GET /api/download-clients", func(w http.ResponseWriter, r *http.Request) (any, error) { return dlclient.Clients, nil })
 	h("POST /api/settings/test-tmdb", s.testTMDB)
 	h("GET /api/subtitles/providers", s.subtitleCatalog)
-	h("GET /api/languages", func(w http.ResponseWriter, r *http.Request) (any, error) { return i18n.Languages, nil })
 	h("GET /api/i18n/{code}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return i18n.Catalog(r.PathValue("code")), nil
 	})
@@ -174,24 +173,6 @@ func (s *Server) Handler() http.Handler {
 			return nil, err
 		}
 		return map[string]string{"path": p}, nil
-	})
-	h("GET /api/fs/check", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		p := r.URL.Query().Get("path")
-		st, err := os.Stat(p)
-		if err != nil {
-			return map[string]any{"exists": false}, nil
-		}
-		writable := false
-		if st.IsDir() {
-			f, err := os.CreateTemp(p, ".cinearr-test-*")
-			if err == nil {
-				writable = true
-				name := f.Name()
-				f.Close()
-				os.Remove(name)
-			}
-		}
-		return map[string]any{"exists": true, "dir": st.IsDir(), "writable": writable}, nil
 	})
 
 	// discovery / metadata
