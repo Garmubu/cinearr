@@ -60,7 +60,7 @@ The detailed documentation for users is [docs/guide.md](docs/guide.md); keep the
 ## Ground rules
 
 - **Standard library only**, `CGO_ENABLED=0`, and the six targets must keep building. Put OS-specific code in files with build constraints.
-- **Interface**: plain JavaScript, HTML and CSS in `web/static/`, no framework or build step. The content security policy forbids inline handlers: use `data-act` attributes and the `actions` object.
+- **Interface**: plain JavaScript, HTML and CSS in `web/static/`, no framework or build step. The content security policy forbids inline handlers: use `data-act` attributes and the `actions` object (`web/static/js/`, one script per view).
 - **Safety**: never execute a downloaded file; keep the content checks; never log secrets.
 - **Faithful ports**: logic taken from Radarr, Sonarr, Prowlarr or Bazarr keeps its behaviour and its regular expressions (they run on `internal/rx`, a .NET-compatible engine). Mention the source in a comment and in [CREDITS.md](CREDITS.md).
 - **Tests without network**: use `httptest` servers for every remote service.
@@ -76,7 +76,7 @@ The interface and the messages are written in English in the code and translated
 
 - Keep the placeholders exactly (`{name}`, `%s`, `%d`, `%%`): `go test ./internal/i18n` checks them.
 - A missing key falls back to English, so partial catalogs are fine.
-- To add a language: copy `fr.json`, translate the values, then add the language to `i18n.Languages` (`internal/i18n/i18n.go`) and to `UI_LANGUAGES` and `LOCALES` in `web/static/app.js`.
+- To add a language: copy `fr.json`, translate the values, then add the language to `i18n.Languages` (`internal/i18n/i18n.go`) and to `UI_LANGUAGES` and `LOCALES` in `web/static/js/core.js`.
 
 ## Where things live
 
@@ -87,9 +87,9 @@ The interface and the messages are written in English in the code and translated
 | Support a new torrent client | `internal/dlclient` (implement `Client`, register it in `Clients` and `New`) |
 | Add a subtitle provider | `internal/subtitles` (`catalog.go` + a provider) |
 | Support another player | `internal/player` |
-| Change searches, downloads or imports | `internal/app` (`movies.go`, `series.go`, `release.go`, `monitor.go`, `importer.go`) |
-| Change the interface | `web/static/app.js`, `app.css` |
-| Add an API route | `internal/api` (`api.go`, `series.go`) |
+| Change searches, downloads or imports | `internal/app` (`movies.go`, `series_search.go`, `ref.go`, `release.go`, `monitor.go`, `importer.go`) |
+| Change the interface | `web/static/js/` (one script per view), `app.css` |
+| Add an API route | `internal/api` (one file per part of the interface: `movies.go`, `series.go`, `media.go`, `settings.go`…) |
 
 ## Releases
 
