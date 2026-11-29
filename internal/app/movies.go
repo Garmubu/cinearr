@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
-	"strings"
 	"time"
 
 	"cinearr/internal/backoff"
@@ -55,12 +53,20 @@ func movieFromDetails(d *tmdb.Details) model.Movie {
 	for _, g := range d.Genres {
 		m.Genres = append(m.Genres, g.Name)
 	}
-	for _, t := range d.AllTitles() {
-		if t != d.Title && t != d.OriginalTitle {
-			m.AlternativeTitles = append(m.AlternativeTitles, t)
+	m.AlternativeTitles = otherTitles(d.AllTitles(), d.Title, d.OriginalTitle)
+	return m
+}
+
+// otherTitles returns the titles of a film or a series other than its
+// title and its original title.
+func otherTitles(all []string, title, original string) []string {
+	var out []string
+	for _, t := range all {
+		if t != title && t != original {
+			out = append(out, t)
 		}
 	}
-	return m
+	return out
 }
 
 // RefreshMovie reloads metadata from TMDB.
@@ -160,12 +166,7 @@ func (a *App) grab(ctx context.Context, id int, rel model.Release, d decision.De
 	if _, ok := a.Store.Movie(id); !ok {
 		return i18n.New("film not found")
 	}
-	dl, err := a.send(ctx, rel, fmt.Sprintf("cinearr-%d", id), func(hash string) bool { return a.isBlocklisted(id, hash) },
-		func(hash string, problems string) {
-			_ = a.Store.AddBlocklist(model.BlocklistEntry{TmdbID: id, Title: rel.Title, Hash: hash, Indexer: rel.Indexer, Reason: problems})
-			a.history(id, "blocked", "Release refused before download (%s): %s", rel.Title, problems)
-		},
-		func(format string, args ...any) { a.history(id, "warning", format, args...) })
+	dl, err := a.send(ctx, MovieRef(id), rel)
 	if err != nil {
 		return err
 	}
@@ -174,74 +175,8 @@ func (a *App) grab(ctx context.Context, id int, rel model.Release, d decision.De
 		mv.Status = model.StatusDownloading
 		mv.StatusMessage = ""
 	})
-	extra := ""
-	if d.Release.Title != "" {
-		extra = fmt.Sprintf(" — %s, %d sources", d.Quality.Name, d.Release.Seeders)
-	}
-	a.history(id, "grabbed", "%s sent to %s from %s%s", rel.Title, a.Downloader().Name(), rel.Indexer, extra)
+	a.history(id, "grabbed", "%s sent to %s from %s%s", rel.Title, a.Downloader().Name(), rel.Indexer, grabDetail(d))
 	return nil
-}
-
-func (a *App) isBlocklisted(id int, hash string) bool {
-	if hash == "" {
-		return false
-	}
-	for _, b := range a.Store.Blocklist() {
-		if strings.EqualFold(b.Hash, hash) && b.SeriesID == 0 && (b.TmdbID == 0 || b.TmdbID == id) {
-			return true
-		}
-	}
-	return false
-}
-
-// forgetDownload drops a download that vanished from the torrent client.
-func (a *App) forgetDownload(m model.Movie, client string) {
-	a.mu.Lock()
-	delete(a.missing, strings.ToUpper(m.Download.Hash))
-	a.mu.Unlock()
-	a.Store.UpdateMovie(m.TmdbID, func(mv *model.Movie) {
-		mv.Download = nil
-		if mv.File != nil {
-			mv.Status = model.StatusAvailable
-		} else {
-			mv.Status = model.StatusWanted
-		}
-		mv.StatusMessage = ""
-	})
-	a.history(m.TmdbID, "removed", "%s: torrent deleted from %s, download dropped", m.Download.ReleaseTitle, client)
-}
-
-// failDownload marks the download as failed, blocklists the release and,
-// with auto-grab on, looks for another release (failed download handling).
-func (a *App) failDownload(m model.Movie, reason string, dangerous bool) {
-	if m.Download == nil {
-		return
-	}
-	_ = a.Store.AddBlocklist(model.BlocklistEntry{TmdbID: m.TmdbID, Title: m.Download.ReleaseTitle, Hash: m.Download.Hash,
-		Indexer: m.Download.Indexer, Reason: reason})
-	a.Store.UpdateMovie(m.TmdbID, func(mv *model.Movie) {
-		mv.Download = nil
-		if mv.File != nil {
-			mv.Status = model.StatusAvailable
-		} else {
-			mv.Status = model.StatusFailed
-		}
-		mv.StatusMessage = reason
-	})
-	kind := "failed"
-	if dangerous {
-		kind = "blocked"
-	}
-	a.history(m.TmdbID, kind, "%s: %s", m.Download.ReleaseTitle, reason)
-	if a.Store.Settings().AutoGrab {
-		diag.Go("new search after a failure", func() {
-			c, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-			defer cancel()
-			if err := a.AutoSearch(c, m.TmdbID); err != nil {
-				a.Log.Printf("new search after a failure (%d): %v", m.TmdbID, err)
-			}
-		})
-	}
 }
 
 // DeleteMovie removes a film (and optionally its files and torrent).
@@ -269,19 +204,6 @@ func (a *App) CancelDownload(ctx context.Context, id int, blocklist bool) error 
 	if !ok || m.Download == nil {
 		return i18n.New("no download in progress")
 	}
-	_ = a.Downloader().Remove(ctx, m.Download.Hash, true)
-	if blocklist {
-		_ = a.Store.AddBlocklist(model.BlocklistEntry{TmdbID: id, Title: m.Download.ReleaseTitle, Hash: m.Download.Hash,
-			Indexer: m.Download.Indexer, Reason: i18n.T("removed manually")})
-	}
-	a.Store.UpdateMovie(id, func(mv *model.Movie) {
-		mv.Download = nil
-		if mv.File != nil {
-			mv.Status = model.StatusAvailable
-		} else {
-			mv.Status = model.StatusWanted
-		}
-	})
-	a.history(id, "cancelled", "Download of %s cancelled", m.Download.ReleaseTitle)
+	a.cancelDownload(ctx, MovieRef(id), *m.Download, blocklist)
 	return nil
 }

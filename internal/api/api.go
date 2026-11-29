@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -226,13 +225,6 @@ func (s *Server) Handler() http.Handler {
 	h("POST /api/movies/{id}/cancel", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		return nil, s.App.CancelDownload(ctx, id, r.URL.Query().Get("blocklist") == "1")
 	}))
-	h("POST /api/movies/{id}/play", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
-		choice, err := app.ParseSubtitleChoice(r.URL.Query().Get("sub"))
-		if err != nil {
-			return nil, err
-		}
-		return nil, s.App.Play(id, r.URL.Query().Get("live") == "1", choice)
-	}))
 	h("POST /api/movies/{id}/open-folder", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		m, ok := s.App.Store.Movie(id)
 		if !ok || m.File == nil {
@@ -240,32 +232,11 @@ func (s *Server) Handler() http.Handler {
 		}
 		return nil, openFolder(filepath.Dir(m.File.Path))
 	}))
-	h("GET /api/movies/{id}/subtitles", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
-		ctx, cancel := context.WithTimeout(ctx, time.Minute)
-		defer cancel()
-		cs, errs, err := s.App.SearchSubtitles(ctx, id)
-		return s.subtitleResult(cs, errs, err, s.App.MovieSubtitleLinks(id))
-	}))
 	h("POST /api/movies/{id}/subtitles/sync", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		return map[string]bool{"changed": s.App.SyncMovieSubtitles(id)}, nil
 	}))
-	h("POST /api/movies/{id}/subtitles/import", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
-		data, err := readUpload(r)
-		if err != nil {
-			return nil, err
-		}
-		return nil, s.App.ImportSubtitle(id, data, r.URL.Query().Get("name"), r.URL.Query().Get("lang"))
-	}))
-	h("POST /api/movies/{id}/subtitles", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
-		var c subtitles.Candidate
-		if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
-			return nil, err
-		}
-		ctx, cancel := context.WithTimeout(ctx, time.Minute)
-		defer cancel()
-		return nil, s.App.DownloadSubtitle(ctx, id, c)
-	}))
 
+	s.mediaRoutes(h, "movies", func(id int, r *http.Request) app.Ref { return app.MovieRef(id) })
 	s.seriesRoutes(h)
 
 	// indexers
@@ -652,39 +623,6 @@ func (s *Server) installPlayer(w http.ResponseWriter, r *http.Request) (any, err
 		}
 	})
 	return map[string]any{"running": true}, nil
-}
-
-// subtitleResult is the answer of a subtitle search: candidates, provider
-// errors, and the search pages of the sites added by the user. Without
-// automatic provider, the sites alone are a valid answer.
-func (s *Server) subtitleResult(cs []subtitles.Candidate, errs []string, err error, links []subtitles.Link) (any, error) {
-	if err != nil {
-		if len(links) == 0 {
-			return nil, err
-		}
-		if len(s.App.SubtitleProviders()) > 0 {
-			errs = append(errs, err.Error())
-		}
-	}
-	if cs == nil {
-		cs = []subtitles.Candidate{}
-	}
-	if errs == nil {
-		errs = []string{}
-	}
-	return map[string]any{"candidates": cs, "errors": errs, "links": links}, nil
-}
-
-// readUpload reads a subtitle file sent by the interface (raw body).
-func readUpload(r *http.Request) ([]byte, error) {
-	data, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 20<<20))
-	if err != nil {
-		return nil, i18n.New("file too large (20 MB at most)")
-	}
-	if len(data) == 0 {
-		return nil, i18n.New("empty file")
-	}
-	return data, nil
 }
 
 // subtitleCatalog lists the subtitle providers that can be added, with
