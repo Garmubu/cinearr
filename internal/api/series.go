@@ -104,6 +104,7 @@ func (s *Server) seriesRoutes(h handle) {
 		if !ok {
 			return nil, i18n.New("series not found")
 		}
+		x.AlternativeTitles = nil // not shown (see movies.go)
 		return x, nil
 	}))
 	h("DELETE /api/series/{id}", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
