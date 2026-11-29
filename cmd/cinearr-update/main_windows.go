@@ -73,12 +73,18 @@ func main() {
 		desktop.Alert(title, err.Error())
 		return
 	}
+	// every Cinearr goes, with its window, so that only the new version is
+	// open afterwards (the installer ends the ones that did not stop)
 	update.QuitRunning(data)
+	desktop.CloseProfileWindows(filepath.Join(data, "window"), 5*time.Second)
 	// silent update: progress window only, Cinearr is started again at the end
 	cmd := exec.Command(setup, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/UPDATE", "/DIR="+installDir)
 	if err := cmd.Start(); err != nil {
 		desktop.Alert(title, i18n.Tf("The installer could not be started: %v", err))
+		return
 	}
+	// its progress window (opened by the setup.tmp it extracts) in front
+	desktop.WaitInFront(cmd.Process.Pid, 2*time.Minute)
 }
 
 func copyFile(src, dst string) error {

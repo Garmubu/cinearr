@@ -43,6 +43,7 @@ var (
 // Show displays the dialog. An error means the task dialog is not
 // available (common controls 6 not loaded): the caller asks otherwise.
 func (c Confirm) Show() (ok, checked bool, err error) {
+	ownDialogInFront()
 	return c.show(0)
 }
 

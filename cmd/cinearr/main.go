@@ -91,6 +91,13 @@ func main() {
 		openUI(url, dir, *browser, logger)
 		return
 	}
+	// a window left open by a Cinearr that stopped (for an update, for
+	// instance) shows an interface that no longer answers: it is closed, so
+	// that only the new one is shown
+	ownWindow := !*noWindow && !*browser
+	if ownWindow && desktop.CloseProfileWindows(windowProfile(dir), 5*time.Second) {
+		logger.Printf("window: closed a window left by a previous run")
+	}
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -143,6 +150,11 @@ func main() {
 	case <-sig:
 	case <-ctx.Done():
 	}
+	// the window goes with the server (stopped by an update, for instance);
+	// the API keeps answering meanwhile, so the updater waits for both
+	if ownWindow && desktop.CloseProfileWindows(windowProfile(dir), 5*time.Second) {
+		logger.Printf("window closed")
+	}
 	shutdown, done := context.WithTimeout(context.Background(), 5*time.Second)
 	defer done()
 	_ = srv.Shutdown(shutdown)
@@ -178,11 +190,15 @@ func alreadyRunning(url string) bool {
 	return strings.Contains(string(b), `"cinearr"`)
 }
 
+// windowProfile is the browser profile of the window of Cinearr, which
+// belongs to it alone.
+func windowProfile(dir string) string { return filepath.Join(dir, "window") }
+
 // openUI opens the dedicated window, or the default browser as a fallback.
 // It returns the window when one was created.
 func openUI(url, dir string, useBrowser bool, logger *log.Logger) *desktop.Window {
 	if !useBrowser {
-		w, err := desktop.OpenWindow(url, filepath.Join(dir, "window"))
+		w, err := desktop.OpenWindow(url, windowProfile(dir))
 		if err == nil {
 			return w
 		}
