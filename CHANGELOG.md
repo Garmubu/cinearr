@@ -4,6 +4,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+- Internal cleanup of the code (unused code removed, code shared by films and series, long files split): no visible change.
 - Discover: each genre row is its own search on TMDB and always holds ten titles, completed with older or less voted titles of the genre when there are too few recent ones; a title of several genres appears in each of their rows.
 - The *Quit* button of the side bar is gone: closing the window stops Cinearr, as before.
 

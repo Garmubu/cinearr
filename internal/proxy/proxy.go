@@ -10,7 +10,6 @@ package proxy
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -244,7 +243,7 @@ func trace(ctx context.Context, rt http.RoundTripper) (Exit, error) {
 		}
 	}
 	if e.IP == "" {
-		return e, errors.New("unexpected answer")
+		return e, i18n.New("unexpected answer from the address test")
 	}
 	return e, nil
 }
