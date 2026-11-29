@@ -269,3 +269,47 @@ func (s *Server) clientLog(w http.ResponseWriter, r *http.Request) (any, error) 
 	}
 	return nil, nil
 }
+
+// diagnosticRoutes adds the routes of the log, the crash report, the
+// detailed mode and the diagnostic zip.
+func (s *Server) diagnosticRoutes(h handle, mux *http.ServeMux) {
+	h("POST /api/client-log", s.clientLog)
+	mux.HandleFunc("GET /api/diagnostic", s.diagnostic)
+	h("GET /api/logs", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		n, _ := strconv.Atoi(r.URL.Query().Get("lines"))
+		if n <= 0 || n > 2000 {
+			n = 400
+		}
+		lines := s.tailLog(n)
+		if lines == nil {
+			lines = []string{}
+		}
+		return map[string]any{"lines": lines, "debug": diag.Debug(), "file": filepath.Join(s.App.Store.Dir(), diag.LogFile)}, nil
+	})
+	h("POST /api/logs/open", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return nil, openFolder(s.App.Store.Dir())
+	})
+	h("GET /api/crash", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		report, when := diag.CrashReport()
+		if len(report) > 20000 {
+			report = report[len(report)-20000:]
+		}
+		return map[string]any{"report": diag.RedactText(report), "date": when}, nil
+	})
+	h("POST /api/crash/ack", func(w http.ResponseWriter, r *http.Request) (any, error) { return nil, diag.AckCrash() })
+	h("POST /api/debug", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var v struct {
+			On bool `json:"on"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+			return nil, err
+		}
+		st := s.App.Store.Settings()
+		st.Debug = v.On
+		if err := s.App.Store.SaveSettings(st); err != nil {
+			return nil, err
+		}
+		diag.SetDebug(v.On || s.ForceDebug)
+		return map[string]bool{"debug": diag.Debug()}, nil
+	})
+}
