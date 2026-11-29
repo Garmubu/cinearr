@@ -1,0 +1,199 @@
+'use strict';
+/* Discover: TMDB rows, search and preview of films and series. */
+
+let discoverMode = 'trending';
+let discoverKind = 'movie'; // movie or tv
+let lookupTimer = null;
+
+function summaryCard(s, rank) {
+  const kind = s.kind || 'movie';
+  return `<div class="poster" data-act="preview" data-id="${s.id}" data-kind="${kind}">
+    <div class="img">${posterImg(s.poster_path, s.title)}${rank ? `<span class="rank" aria-hidden="true">${rank}</span>` : ''}
+      ${s.inLibrary ? `<span class="badge lib">${esc((kind === 'movie' && STATUS()[s.status]) || t('In library'))}</span>` :
+        `${s.upcoming ? `<span class="badge wanted">${esc(kind === 'tv' ? t('Not aired yet') : t('Not released yet'))}</span>` : ''}<button class="primary small add" data-act="add" data-id="${s.id}" data-kind="${kind}">${ICON.plus}${esc(t('Add'))}</button>`}
+    </div>
+    <div class="t" title="${esc(s.title)}">${esc(s.title)}</div>
+    <div class="y">${s.year || ''}${s.vote_average ? ` <span>★ ${s.vote_average.toFixed(1)}</span>` : ''}</div>
+  </div>`;
+}
+
+function viewDiscover(v) {
+  v.innerHTML = `<div class="page">
+    <div class="page-head">
+      <h1>${esc(t('Discover'))}</h1>
+      <div class="tabs seg" id="disc-kind" role="tablist">
+        <button class="tab ${discoverKind === 'movie' ? 'active' : ''}" role="tab" aria-selected="${discoverKind === 'movie'}" data-act="disc-kind" data-kind="movie">${ICON.film}${esc(t('Films'))}</button>
+        <button class="tab ${discoverKind === 'tv' ? 'active' : ''}" role="tab" aria-selected="${discoverKind === 'tv'}" data-act="disc-kind" data-kind="tv">${ICON.tv}${esc(t('Series'))}</button></div>
+      <div class="searchbar">${ICON.discover}<input id="lookup" placeholder="${esc(discoverKind === 'tv' ? t('Search a series (title, title + year, or IMDb link / id)') : t('Search a film (title, title + year, or IMDb link / id)'))}" autocomplete="off"></div>
+      <div class="chips" id="disc-mode">
+        <span class="chip ${discoverMode === 'trending' ? 'active' : ''}" data-act="disc-mode" data-mode="trending">${esc(t('Trending'))}</span>
+        <span class="chip ${discoverMode === 'popular' ? 'active' : ''}" data-act="disc-mode" data-mode="popular">${esc(t('Popular'))}</span>
+      </div>
+    </div>
+    <div id="disc-title" class="muted" style="margin:-8px 0 16px"></div>
+    <div id="disc"></div></div>`;
+  const input = $('#lookup');
+  input.focus();
+  input.addEventListener('input', () => {
+    clearTimeout(lookupTimer);
+    lookupTimer = setTimeout(() => loadDiscover(input.value.trim()), 350);
+  });
+  loadDiscover('');
+}
+
+// Discover lists load page after page (20 films each) while the end of the
+// grid is visible, so a large window is filled and scrolling continues.
+const disc = { q: '', page: 0, loading: false, done: false, seen: new Set(), token: 0, observer: null };
+const DISC_MAX_PAGES = 25;
+
+async function loadDiscover(q) {
+  const box = $('#disc');
+  if (!box) return;
+  if (!q) { loadRows(); return; }
+  disc.q = q;
+  disc.page = 0;
+  disc.done = false;
+  disc.loading = false;
+  disc.seen = new Set();
+  disc.token++;
+  $('#disc-title').textContent = '';
+  box.innerHTML = '<div class="posters" id="disc-grid"></div><div id="disc-more" class="disc-more"></div>';
+  if (disc.observer) disc.observer.disconnect();
+  disc.observer = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) loadMoreDiscover(); },
+    { root: $('#view'), rootMargin: '0px 0px 900px 0px' });
+  disc.observer.observe($('#disc-more'));
+  await loadMoreDiscover();
+}
+
+async function loadMoreDiscover() {
+  const grid = $('#disc-grid');
+  const more = $('#disc-more');
+  if (!grid || !more || disc.loading || disc.done) return;
+  disc.loading = true;
+  const token = disc.token;
+  const q = disc.q;
+  const pageNum = disc.page + 1;
+  setLoading(more, pageNum === 1 ? t('Loading…') : t('Loading more…'));
+  try {
+    const r = q ? await api('GET', `/lookup?kind=${discoverKind}&q=${encodeURIComponent(q)}&page=${pageNum}`) : await api('GET', `/discover?kind=${discoverKind}&type=${discoverMode}&page=${pageNum}`);
+    if (token !== disc.token || !$('#disc-grid')) return;
+    const list = r.results || [];
+    const fresh = list.filter((x) => !disc.seen.has(x.id));
+    fresh.forEach((x) => disc.seen.add(x.id));
+    disc.page = pageNum;
+    grid.insertAdjacentHTML('beforeend', fresh.map(summaryCard).join(''));
+    if (!r.more || pageNum >= DISC_MAX_PAGES || (!fresh.length && q)) disc.done = true;
+    const n = disc.seen.size;
+    $('#disc-title').textContent = t(n === 1 ? '{n} result for “{q}”' : '{n} results for “{q}”', { n: n + (disc.done ? '' : '+'), q });
+    more.innerHTML = '';
+    if (!n && disc.done) {
+      $('#disc').innerHTML = `<div class="empty">${ICON.film}<h2>${esc(discoverKind === 'tv' ? t('No series found') : t('No film found'))}</h2><p>${esc(t('Try the original title, or add the year.'))}</p></div>`;
+      return;
+    }
+  } catch (e) {
+    if (token !== disc.token) return;
+    if (pageNum === 1) {
+      $('#disc').innerHTML = `<div class="empty">${ICON.film}<h2>${esc(t('Could not query TMDB'))}</h2><p>${esc(e.message)}</p><p><a href="#/settings/general">${esc(t('Check the TMDB key'))}</a></p></div>`;
+    } else {
+      more.innerHTML = `<div class="muted">${esc(e.message)} <button class="small" data-act="disc-more">${esc(t('Retry'))}</button></div>`;
+    }
+    disc.done = pageNum === 1;
+    return;
+  } finally {
+    if (token === disc.token) disc.loading = false;
+  }
+  // the window is not full yet: keep loading
+  requestAnimationFrame(() => {
+    const m = $('#disc-more');
+    const view = $('#view');
+    if (m && view && !disc.done && m.getBoundingClientRect().top < view.getBoundingClientRect().bottom + 900) loadMoreDiscover();
+  });
+}
+
+// loadRows shows, when nothing is searched, the rows of the tab: the top 10
+// of the week (Trending) and the top 10 of each genre, numbered. The rows
+// come ready from the server (one search per genre); the posters load as
+// they come into view.
+async function loadRows() {
+  const box = $('#disc');
+  if (!box) return;
+  disc.token++;
+  const token = disc.token;
+  disc.q = '';
+  if (disc.observer) disc.observer.disconnect();
+  $('#disc-title').textContent = discoverMode === 'trending' ? t('What is new, genre by genre') : t('The safe bets, genre by genre');
+  setLoading(box);
+  try {
+    const r = await api('GET', `/discover/rows?kind=${discoverKind}&type=${discoverMode}`);
+    if (token !== disc.token || !$('#disc')) return;
+    // a genre with nothing to show is left out
+    const rows = (r.rows || []).filter((row) => row.error || row.items.length);
+    box.innerHTML = rows.length ? rows.map((row) => `<section class="drow"><h2>${esc(row.title)}</h2>
+      ${row.error ? `<div class="drow-error muted">${esc(row.error)} <button class="small" data-act="disc-retry">${esc(t('Retry'))}</button></div>` :
+        `<div class="drow-items">${row.items.map((x, i) => summaryCard(x, i + 1)).join('')}</div>`}
+    </section>`).join('') : `<p class="muted">${esc(t('Nothing for now.'))}</p>`;
+  } catch (e) {
+    if (token !== disc.token) return;
+    box.innerHTML = `<div class="empty">${ICON.film}<h2>${esc(t('Could not query TMDB'))}</h2><p>${esc(e.message)}</p><p><a href="#/settings/general">${esc(t('Check the TMDB key'))}</a></p>
+      <p><button data-act="disc-retry">${esc(t('Retry'))}</button></p></div>`;
+  }
+}
+
+// addMovie adds the film to the library; the search starts only when the
+// user asks for it (or when "search on add" is enabled in the settings).
+async function addMovie(id, el) {
+  if (el) el.disabled = true;
+  try {
+    const m = await api('POST', '/movies', { tmdbId: +id, search: true });
+    toast(state.settings?.searchOnAdd ? t('{title} added, looking for the best release…', { title: m.title }) : t('{title} added to the library', { title: m.title }), 'ok');
+    markAdded('movie', m.tmdbId);
+    await refreshStatus();
+  } catch (e) { fail(e); if (el) el.disabled = false; }
+}
+
+// markAdded shows on the spot that a film or a series is in the library:
+// the user stays on the page to add other titles (a click on the poster
+// then opens its page).
+function markAdded(kind, id) {
+  document.querySelectorAll(`.poster[data-kind="${kind}"][data-id="${id}"] .add`).forEach((b) => {
+    b.outerHTML = `<span class="badge lib">${esc(t('In library'))}</span>`;
+  });
+}
+
+async function previewMovie(id) {
+  const inLib = state.movies.find((m) => m.tmdbId === +id);
+  if (inLib) { location.hash = '#/movie/' + id; return; }
+  const m = modal({ title: t('Film'), body: `<div class="loading"><span class="spinner"></span>${esc(t('Loading…'))}</div>`, wide: true });
+  try {
+    const d = await api('GET', '/tmdb/' + id);
+    const director = (d.credits?.crew || []).filter((c) => c.job === 'Director').map((c) => c.name).join(', ');
+    const cast = (d.credits?.cast || []).slice(0, 8).map((c) => c.name).join(', ');
+    const upcoming = !d.release_date || new Date(d.release_date) > new Date();
+    m.el.querySelector('h2').textContent = `${d.title} (${d.year || '?'})`;
+    m.body.innerHTML = `<div class="preview">
+      <div class="preview-poster">${posterImg(d.poster_path, d.title, 'w500')}</div>
+      <div class="grow">
+        <div class="muted" style="margin-bottom:10px">${esc([d.year, d.runtime ? d.runtime + ' min' : '', (d.genres || []).map((g) => g.name).join(', ')].filter(Boolean).join(' · '))}${d.vote_average ? ` · ★ ${d.vote_average.toFixed(1)}` : ''}</div>
+        ${upcoming ? `<div class="callout warn">${esc(t('This film is not released yet: no release can be found for now.'))}</div>` : ''}
+        ${d.original_title && d.original_title !== d.title ? `<p class="muted">${esc(t('Original title:'))} <b>${esc(d.original_title)}</b></p>` : ''}
+        <p>${esc(d.overview || t('No overview.'))}</p>
+        ${director ? `<p class="muted">${esc(t('Directed by:'))} <b style="color:var(--text)">${esc(director)}</b></p>` : ''}
+        ${cast ? `<p class="muted">${esc(t('Starring:'))} ${esc(cast)}</p>` : ''}
+        ${d.imdb_id ? `<p class="muted">IMDb : <span class="mono">${esc(d.imdb_id)}</span></p>` : ''}
+      </div></div>`;
+    const foot = document.createElement('footer');
+    foot.innerHTML = `<button data-close2>${esc(t('Close'))}</button><button class="primary" data-addnow>${ICON.plus}${esc(t('Add to the library'))}</button>`;
+    m.el.append(foot);
+    foot.querySelector('[data-close2]').onclick = m.close;
+    foot.querySelector('[data-addnow]').onclick = async (e) => { await addMovie(id, e.currentTarget); m.close(); };
+  } catch (e) { m.body.innerHTML = `<p class="bad-text">${esc(e.message)}</p>`; }
+}
+
+Object.assign(actions, {
+  'disc-more': () => loadMoreDiscover(),
+  'disc-retry': () => loadRows(),
+  'disc-mode': (el) => { discoverMode = el.dataset.mode; $$('#disc-mode .chip').forEach((c) => c.classList.toggle('active', c === el)); if ($('#lookup')) $('#lookup').value = ''; loadDiscover(''); },
+  'disc-kind': (el) => { if (discoverKind === el.dataset.kind) return; discoverKind = el.dataset.kind; viewDiscover($('#view')); },
+  add: (el, e) => { e.stopPropagation(); if (el.dataset.kind === 'tv') addSeries(el.dataset.id, el); else addMovie(el.dataset.id, el); },
+  preview: (el) => (el.dataset.kind === 'tv' ? previewSeries(el.dataset.id) : previewMovie(el.dataset.id)),
+});

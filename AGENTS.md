@@ -35,23 +35,30 @@ Before declaring a change done: `gofmt -l .` is empty, `make test` passes and, f
 
 ```
 cmd/cinearr/            entry point: flags, data folder, single instance, window, shutdown
-web/                    embedded interface (embed.go) — static/ = index.html, app.js, app.css
+web/                    embedded interface (embed.go) — static/ = index.html, app.css, js/ (one script per view)
 internal/
   api/                  HTTP JSON API under /api, used only by the interface
-    api.go              routes, guard, settings, discovery, films, indexers, activity
-    series.go           series routes, reset
-    diagnostic.go       diagnostic zip (secrets redacted)
+    api.go              server, guard, route table, status, activity
+    settings.go         settings and their tests, players, folder picker
+    discover.go         Discover (rows, search, lookup), TMDB details
+    movies.go           film routes
+    series.go           series routes, library scan, reset
+    media.go            playback and subtitle routes, shared by films and episodes
+    indexers.go         indexers, proxy test, paused sources
+    diagnostic.go       log, crash report, diagnostic zip (secrets redacted)
   app/                  orchestration (the "service" layer)
     app.go              App struct, cached clients, busy flags, history, background loop
+    ref.go              Ref (a film, a series or an episode): blocklist, history, and the cancel, failure and loss of a download, shared by films and series
     movies.go           films: add, refresh, search, automatic search, grab, cancel, delete
-    series.go           series: add (seasons from TMDB), refresh, searches, season packs, grab, cancel
+    series.go           series: add (seasons from TMDB), refresh, delete
+    series_search.go    series: searches, season packs, grab, cancel
     release.go          fetch .torrent / magnet, safety check, send to the torrent client
-    monitor.go          polling of the torrent client for films and series, cleanup after seeding
+    monitor.go          polling of the torrent client (one loop for films and series), cleanup after seeding
     importer.go         checks and import into the library (hard link, copy or move)
-    scan.go             reading of the films and series folders (at launch and on demand), folder change, rebuild of a damaged library
-    folders.go          checks of the films and series folders (system folders, nesting, download folder)
+    scan.go             reading of the library folders (at launch and on demand), rebuild of a damaged library; scan_movies.go and scan_series.go read each folder
+    folders.go          checks of the films and series folders (system folders, nesting, download folder), folder change
     recycle.go          recycle bin of the library folders
-    media.go            subtitles (search, save, automatic) and playback
+    media.go            subtitles (search, save, automatic) and playback of a film or an episode
   decision/             decision engine: decision.go (films, Radarr), episodes.go (series, Sonarr)
   parser/               release name parser: parser.go, quality.go, language.go, releasegroup.go (Radarr), episode.go (series)
   quality/              quality catalogue and definitions, file extension risks
@@ -91,10 +98,11 @@ tools/release/          package.sh: every file of a release
 - Old settings are migrated in `Settings.migrate()` (called on load and save); add migrations there when a field changes.
 - Film status: `wanted → downloading → importing → available` (or `failed`). Episode status: `""` (nothing asked) then the same values; a series download (`model.SeriesDownload`) lists the episodes it covers.
 
-### Interface (`web/static/app.js`)
+### Interface (`web/static/js/`)
 
-- One file, no build step. Views are functions `viewX(v, arg)` selected by the hash route (`#/discover`, `#/library/series`, `#/movie/27205`, `#/series/1920`, `#/settings/subtitles`…).
-- **Strict CSP**: no inline handlers or scripts. Clicks are delegated: elements carry `data-act="name"` and the handler lives in the `actions` object. Checkboxes keep their native behaviour.
+- No build step: one classic script per view (`discover.js`, `library.js`, `movie.js`, `series.js`, `settings.js`…), loaded in order by `index.html` after `core.js` (helpers, translation, navigation, the `actions` table) and before `main.js` (start). They share the global scope: declare a name in one file only, and run nothing at load time that needs a later file.
+- Views are functions `viewX(v, arg)` selected by the hash route (`#/discover`, `#/library/series`, `#/movie/27205`, `#/series/1920`, `#/settings/subtitles`…).
+- **Strict CSP**: no inline handlers or scripts. Clicks are delegated: elements carry `data-act="name"` and each view adds its handlers to the `actions` object with `Object.assign(actions, {…})`. Checkboxes keep their native behaviour.
 - Escape every dynamic value with `esc()`; translate with `t('English text', {params})` (or `te()` when the result goes into HTML and contains user data).
 - `refreshStatus()` polls `/api/status`, `/api/movies` and `/api/series` every 3 s and calls `state.refresh` to redraw the current view.
 
@@ -109,8 +117,8 @@ tools/release/          package.sh: every file of a release
 - **Add a torrent client**: implement `dlclient.Client` in `internal/dlclient/<name>.go`, add it to `Clients` and to `New` in `dlclient.go`, with tests on an `httptest` server. The interface lists clients from `/api/download-clients`.
 - **Add a subtitle provider**: implement `subtitles.Provider` (and `Tester`; `SupportsEpisodes()` if it has series), register it in `Catalog()` in `catalog.go` with its fields and its `Films` / `Series` flags, add a test with a fake server, credit the source in `CREDITS.md`. Users can also add sites themselves without code: `custom-api` (any OpenSubtitles-compatible API, reusing the `OpenSubtitles` client with another address) and `custom-link` (a search page opened in the browser, then *Add a subtitle file*).
 - **Add a player**: detection and arguments in `internal/player/player.go` (family, arguments for title, subtitles, languages, resume), optional installer in `install.go`.
-- **Add an interface language**: add it to `i18n.Languages`, create `locales/<code>.json` from `fr.json`, add it to `UI_LANGUAGES` and `LOCALES` in `app.js`.
-- **Add a setting**: field in `store.Settings` (with a default in `Defaults()` and a migration if needed), form field in the right tab of `drawSettingsTab()` using `field()` / `check()` / `select()` with a `data-bind` path, translations.
+- **Add an interface language**: add it to `i18n.Languages`, create `locales/<code>.json` from `fr.json`, add it to `UI_LANGUAGES` and `LOCALES` in `js/core.js`.
+- **Add a setting**: field in `store.Settings` (with a default in `Defaults()` and a migration if needed), form field in the right tab of `drawSettingsTab()` (`js/settings.js`) using `field()` / `check()` / `select()` with a `data-bind` path, translations.
 - **Change the decision rules**: `internal/decision`; keep the rejection messages translated and add a case to the tests.
 
 ## Testing notes
