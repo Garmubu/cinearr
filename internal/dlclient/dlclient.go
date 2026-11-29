@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
 )
 
@@ -177,12 +178,13 @@ func httpClient() *http.Client {
 	}
 }
 
-// unreachable wraps a connection error with the client name.
+// unreachable explains a connection error with the client name; the
+// technical cause goes to the log only.
 func unreachable(name, base string, err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return i18n.Errorf("%s does not answer (%s): %w", name, base, err)
+		return diag.Quiet(i18n.Tf("%s does not answer (%s)", name, base), err)
 	}
-	return i18n.Errorf("cannot reach %s (%s): check that it is running and that its web interface is enabled (%v)", name, base, err)
+	return diag.Quiet(i18n.Tf("cannot reach %s (%s): check that it is running and that its web interface is enabled", name, base), err)
 }
 
 // redirected explains a redirect answer.

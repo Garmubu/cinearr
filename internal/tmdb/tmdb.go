@@ -16,8 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
-
 	"cinearr/internal/proxy"
 )
 
@@ -115,7 +115,7 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return i18n.Errorf("TMDB unreachable: %w", err)
+		return diag.Quiet(i18n.T("TMDB unreachable"), err) // the address holds the key
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))

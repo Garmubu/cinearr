@@ -8,6 +8,14 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const IMG = (p, size = 'w342') => (p ? `https://image.tmdb.org/t/p/${size}${p}` : '');
+// cap starts a message with a capital letter: the messages of the server
+// (Go errors) are written in lower case. A name that starts with a small
+// letter followed by a capital (qBittorrent, µTorrent) is left as it is.
+const cap = (s) => {
+  s = String(s ?? '');
+  if (!/^\p{Ll}/u.test(s) || /^.\p{Lu}/u.test(s)) return s;
+  return s.charAt(0).toLocaleUpperCase() + s.slice(1);
+};
 
 // paint replaces the content of an element that is redrawn every few
 // seconds without moving the user: nothing is touched when the content is
@@ -74,7 +82,7 @@ async function api(method, path, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (!r.ok) throw new Error(cap(j.error || r.statusText));
   return j;
 }
 
@@ -122,7 +130,7 @@ const state = { status: null, settings: null, movies: [], series: [], qualities:
 function toast(msg, kind = '') {
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
-  el.textContent = msg;
+  el.textContent = cap(msg);
   $('#toasts').append(el);
   setTimeout(() => el.remove(), kind === 'bad' ? 7000 : 4000);
 }
@@ -173,7 +181,7 @@ function statusBadge(m) {
 }
 const KIND = () => ({ added: t('added'), grabbed: t('grabbed'), imported: t('imported'), upgraded: t('upgraded'), failed: t('failed'), blocked: t('blocked'),
   warning: t('warning'), scan: t('scan'), moved: t('folder'), refresh: t('pages'), cancelled: t('cancelled'), removed: t('removed'), deleted: t('deleted'), subtitle: t('subtitle'), played: t('played'), cleanup: t('cleanup') });
-const kindTag = (k) => `<span class="tag ${k === 'imported' || k === 'subtitle' ? 'g' : k === 'failed' || k === 'blocked' ? 'r' : ''}">${esc(KIND()[k] || k)}</span>`;
+const kindTag = (k) => `<span class="tag ${k === 'imported' || k === 'subtitle' ? 'g' : k === 'failed' || k === 'blocked' ? 'r' : ''}">${esc(cap(KIND()[k] || k))}</span>`;
 function posterImg(path, title, sz) {
   return path ? `<img loading="lazy" src="${esc(IMG(path, sz))}" alt="">` : `<div class="noimg">${esc(title)}</div>`;
 }
@@ -229,7 +237,7 @@ function renderNav() {
   if (!s) return;
   const qOk = !s.syncError;
   $('#side-status').innerHTML = `
-    ${s.setupDone ? `<div title="${esc(s.syncError || '')}"><span class="dot ${qOk ? 'ok' : 'bad'}"></span>${esc(qOk ? t('{name} connected', { name: clientName() }) : t('{name} unreachable', { name: clientName() }))}</div>` : ''}
+    ${s.setupDone ? `<div title="${esc(cap(s.syncError))}"><span class="dot ${qOk ? 'ok' : 'bad'}"></span>${esc(qOk ? t('{name} connected', { name: clientName() }) : t('{name} unreachable', { name: clientName() }))}</div>` : ''}
     <div><span class="dot ${s.playerFound ? 'ok' : 'bad'}"></span>${esc(s.playerFound ? t('Player ready') : t('Player not found'))}</div>
     <div><span class="dot ${s.indexers ? 'ok' : 'bad'}"></span>${esc(plural(s.indexers, '{n} indexer', '{n} indexers'))}</div>
     ${(s.keyProblems || []).map((p) => `<a href="#/settings/${esc(p.tab)}" title="${esc(p.message)}"><span class="dot bad"></span>${esc(t('{name}: key to replace', { name: p.service }))}</a>`).join('')}

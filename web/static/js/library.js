@@ -20,7 +20,7 @@ function viewLibrary(v, arg) {
     [['all', t('All')], ['available', t('Available')], ['active', t('In progress')], ['wanted', t('Wanted')], ['failed', t('Failed')]];
   if (!filters.some(([k]) => k === libFilter)) libFilter = 'all';
   v.innerHTML = `<div class="page">
-    <div class="page-head"><h1>${esc(t('Library'))}</h1><span class="sub" id="lib-count"></span><div class="spacer"></div>
+    <div class="page-head"><h1>${esc(t('Library'))}</h1><div class="spacer"></div>
       <button data-act="scan" id="scan-btn" title="${esc(t('Reads the films and series folders again: files added, moved or deleted by hand are taken into account'))}">${ICON.refresh}${esc(t('Update the library'))}</button>
       <div class="searchbar" style="max-width:300px">${ICON.discover}<input id="lib-text" placeholder="${esc(t('Filter'))}" value="${esc(libText)}"></div></div>
     <div id="meta-progress"></div><div id="scan-report"></div>
@@ -50,7 +50,6 @@ function drawLibrary() {
   if (libFilter === 'wanted') list = list.filter((m) => m.status === 'wanted');
   if (libFilter === 'failed') list = list.filter((m) => m.status === 'failed');
   if (libText) { const x = libText.toLowerCase(); list = list.filter((m) => (m.title + ' ' + (m.originalTitle || '')).toLowerCase().includes(x)); }
-  $('#lib-count').textContent = plural(state.movies.length, '{n} film', '{n} films');
   paint(box, list.length ? `<div class="posters">${list.map(movieCard).join('')}</div>` :
     `<div class="empty">${ICON.library}<h2>${esc(state.movies.length ? t('No film in this filter') : t('Your library is empty'))}</h2>
      <p>${state.movies.length ? '' : t('Search a film in <a href="#/discover">Discover</a> and add it, then start a search from its page.')}</p></div>`);
@@ -62,7 +61,6 @@ function drawSeriesLibrary(box) {
   if (libFilter === 'missing') list = list.filter((s) => s.available < s.episodes);
   if (libFilter === 'complete') list = list.filter((s) => s.episodes && s.available >= s.episodes);
   if (libText) { const x = libText.toLowerCase(); list = list.filter((s) => (s.title + ' ' + (s.originalTitle || '')).toLowerCase().includes(x)); }
-  $('#lib-count').textContent = plural(state.series.length, '{n} show', '{n} shows');
   paint(box, list.length ? `<div class="posters">${list.map(seriesCard).join('')}</div>` :
     `<div class="empty">${ICON.tv}<h2>${esc(state.series.length ? t('No series in this filter') : t('No series yet'))}</h2>
      <p>${state.series.length ? '' : t('Search a series in <a href="#/discover">Discover</a> and add it, then choose the seasons or episodes to download from its page.')}</p></div>`);
@@ -110,11 +108,11 @@ function drawScan() {
   // is, so a detail the user opened stays open
   if (box.dataset.at === r.finished && box.innerHTML) return;
   box.dataset.at = r.finished;
-  const list = (items) => `<ul class="mono scan-list">${items.slice(0, 50).map((x) => `<li>${esc(x)}</li>`).join('')}${items.length > 50 ? `<li>…</li>` : ''}</ul>`;
-  box.innerHTML = `${(r.notes || []).map((n) => `<div class="callout warn">${esc(n)}</div>`).join('')}<div class="callout">${esc(t('Last update of the library: {date}', { date: date(r.finished) }))}
+  const list = (items, f = (x) => x) => `<ul class="mono scan-list">${items.slice(0, 50).map((x) => `<li>${esc(f(x))}</li>`).join('')}${items.length > 50 ? `<li>…</li>` : ''}</ul>`;
+  box.innerHTML = `${(r.notes || []).map((n) => `<div class="callout warn">${esc(cap(n))}</div>`).join('')}<div class="callout">${esc(t('Last update of the library: {date}', { date: date(r.finished) }))}
     ${(r.unknown || []).length ? `<details><summary>${esc(plural(r.unknown.length, '{n} video not recognised (name it “Title (Year)” to help)', '{n} videos not recognised (name them “Title (Year)” to help)'))}</summary>${list(r.unknown)}</details>` : ''}
     ${(r.missing || []).length ? `<details><summary>${esc(plural(r.missing.length, '{n} file no longer found', '{n} files no longer found'))}</summary>${list(r.missing)}</details>` : ''}
-    ${(r.errors || []).length ? `<details><summary>${esc(t('Errors'))}</summary>${list(r.errors)}</details>` : ''}</div>`;
+    ${(r.errors || []).length ? `<details><summary>${esc(t('Errors'))}</summary>${list(r.errors, cap)}</details>` : ''}</div>`;
 }
 
 Object.assign(actions, {

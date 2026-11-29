@@ -88,7 +88,7 @@ The welcome screen opens on the motto of the project, *« Pour que la culture so
 2. the **torrent client** (with a *Test* button);
 3. the **films folder** and the **series folder** (ideally on the same disk as the downloads of the torrent client: imports are then instant hard links);
 4. the **video player** (detected, or installed for you);
-5. your **indexers** (search the list of sites, enter your credentials, *Test*, *Save*);
+5. your **indexers** (search the list of sites, enter your credentials, *Test* to check that the site answers, *Save*);
 6. the **subtitle providers** (optional).
 
 When the wizard ends, the films and series folders are read and their videos are added to the library. Everything can be changed later in *Settings*, including the language of the film pages and a TMDB key of your own (*Settings › General*). A Cinearr built without a TMDB key asks for one in the wizard.
@@ -129,7 +129,7 @@ When the wizard ends, the films and series folders are read and their videos are
 ### Library and downloads
 
 - **Library** has two tabs, *Films* and *Series*, with filters (available, in progress, wanted, failed, missing episodes, complete).
-- **Downloads** lists films and episodes together, with progress, speed, remaining time and state (*Paused*, *Stalled*, *Queued*…). **Cancel** removes the torrent; ticking *Also blocklist this release* prevents it from being downloaded again.
+- **Downloads** lists films and episodes together, with progress, speed, remaining time and state (*Paused*, *Stalled*, *Queued*…). **Cancel** removes the torrent; ticking *Also blocklist this release* prevents it from being downloaded again. A torrent client that does not answer is shown in the side bar; its error appears when a download is sent to it.
 - A torrent you delete directly in your client is noticed after about a minute: the film or the episodes go back to *Wanted*.
 
 

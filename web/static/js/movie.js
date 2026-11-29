@@ -18,7 +18,7 @@ function viewMovie(v, id) {
         <div class="progress"><i style="width:${p}%"></i></div>
         <dl class="kv" style="margin-top:14px"><dt>${esc(t('Speed'))}</dt><dd>${speed(d.dlSpeed)}</dd><dt>${esc(t('Remaining'))}</dt><dd>${eta(d.eta)}</dd>
           <dt>${esc(t('Seeds'))}</dt><dd>${d.seeds ?? '—'}</dd><dt>${esc(t('Size'))}</dt><dd>${size(d.size)}</dd><dt>${esc(t('Quality'))}</dt><dd>${esc(d.qualityName)}</dd>
-          <dt>${esc(t('Indexer'))}</dt><dd>${esc(d.indexer)}</dd><dt>${esc(t('Checked'))}</dt><dd>${d.checked ? `<span class="ok-text">${esc(t('safe content'))}</span>` : `<span class="warn-text">${esc(t('waiting for metadata'))}</span>`}</dd></dl>
+          <dt>${esc(t('Indexer'))}</dt><dd>${esc(d.indexer)}</dd><dt>${esc(t('Checked'))}</dt><dd>${d.checked ? `<span class="ok-text">${esc(cap(t('safe content')))}</span>` : `<span class="warn-text">${esc(cap(t('waiting for metadata')))}</span>`}</dd></dl>
         <div class="rel-title muted" style="margin-top:12px">${esc(d.releaseTitle)}</div>
         <div class="row" style="margin-top:14px;flex-wrap:wrap">
           ${p > 3 && d.checked ? `<button data-act="play-live">${ICON.play}${esc(t('Play while downloading'))}</button>` : ''}
@@ -31,7 +31,7 @@ function viewMovie(v, id) {
         <div class="row" style="margin-top:14px;flex-wrap:wrap"><button data-act="open-folder">${ICON.folder}${esc(t('Open the folder'))}</button></div></div>
       <div class="card"><h2>${esc(t('Subtitles'))}</h2>
         ${(m.subtitles || []).length ? `<div class="list">${m.subtitles.map((s) => `<div class="row"><span class="tag l">${esc(s.language.toUpperCase())}</span>
-          ${s.hi ? `<span class="tag">${esc(t('HI'))}</span>` : ''}${s.forced ? `<span class="tag">${esc(t('forced'))}</span>` : ''}<span class="muted grow">${esc(s.provider)} · ${s.score} %</span></div>`).join('')}</div>` :
+          ${s.hi ? `<span class="tag">${esc(t('HI'))}</span>` : ''}${s.forced ? `<span class="tag">${esc(cap(t('forced')))}</span>` : ''}<span class="muted grow">${esc(s.provider)} · ${s.score} %</span></div>`).join('')}</div>` :
           `<p class="muted">${esc(t('No subtitles yet.'))}</p>`}
         <div style="margin-top:12px"><button data-act="subs">${ICON.sub}${esc(t('Search subtitles'))}</button></div></div>` : '';
     paint(v, `
@@ -44,7 +44,7 @@ function viewMovie(v, id) {
               ${m.rating ? `<span>★ <b>${m.rating.toFixed(1)}</b></span>` : ''}${m.imdbId ? `<span class="mono">${esc(m.imdbId)}</span>` : ''}
               ${m.originalTitle && m.originalTitle !== m.title ? `<span>${esc(t('Original title:'))} <b>${esc(m.originalTitle)}</b></span>` : ''}</div>
             <div class="overview">${esc(m.overview || '')}</div>
-            ${m.statusMessage ? `<div class="callout warn" style="max-width:760px">${esc(m.statusMessage)}</div>` : ''}
+            ${m.statusMessage ? `<div class="callout warn" style="max-width:760px">${esc(cap(m.statusMessage))}</div>` : ''}
             <div class="actions">
               ${m.file ? `<button class="primary big" data-act="play">${ICON.play}${esc(t('Play'))}</button>${subtitlePick('play-sub', m.subtitles)}` : ''}
               <button class="${m.file || d ? '' : 'primary'}" data-act="autosearch" ${busy ? 'disabled' : ''}>${busy ? `<span class="spinner"></span>${esc(t('Searching…'))}` : ICON.bolt + esc(m.file ? t('Search a better release') : t('Automatic search'))}</button>
@@ -117,7 +117,7 @@ function scoreDetail(d) {
   const parts = [t('quality {n}', { n: p.quality || 0 }), t('revision {n}', { n: p.revision || 0 }), t('languages {n}', { n: p.languages || 0 }),
     t('preferred terms {n}', { n: p.terms || 0 }), t('seeds {n}', { n: p.seeds || 0 })];
   if (p.freeleech) parts.push(t('freeleech {n}', { n: p.freeleech }));
-  return parts.join(' + ') + ' = ' + (d.score || 0);
+  return cap(parts.join(' + ') + ' = ' + (d.score || 0));
 }
 
 let lastDecisions = [];
@@ -147,9 +147,9 @@ async function subtitleModal(path, title) {
     const r = await api('GET', path);
     lastSubs = r.candidates || [];
     const links = r.links || [];
-    m.body.innerHTML = `${(r.errors || []).map((e) => `<div class="callout warn">${esc(e)}</div>`).join('')}
+    m.body.innerHTML = `${(r.errors || []).map((e) => `<div class="callout warn">${esc(cap(e))}</div>`).join('')}
       ${lastSubs.length ? `<div class="scroll"><table><thead><tr><th>${esc(t('Language'))}</th><th>Release</th><th>Score</th><th>${esc(t('Matches'))}</th><th>${esc(t('Source'))}</th><th></th></tr></thead><tbody>
-      ${lastSubs.map((c, i) => `<tr><td><span class="tag l">${esc((c.language || '?').toUpperCase())}</span>${c.hi ? `<span class="tag">${esc(t('HI'))}</span>` : ''}${c.forced ? `<span class="tag">${esc(t('forced'))}</span>` : ''}</td>
+      ${lastSubs.map((c, i) => `<tr><td><span class="tag l">${esc((c.language || '?').toUpperCase())}</span>${c.hi ? `<span class="tag">${esc(t('HI'))}</span>` : ''}${c.forced ? `<span class="tag">${esc(cap(t('forced')))}</span>` : ''}</td>
         <td class="rel-title">${esc(c.release)}</td><td><b class="${c.percent >= 80 ? 'ok-text' : c.percent >= 50 ? 'warn-text' : 'bad-text'}">${c.percent} %</b></td>
         <td>${c.hashMatch ? '<span class="tag g">hash</span>' : ''}${(c.matches || []).filter((x) => x !== 'hash').map((x) => `<span class="tag">${esc(x)}</span>`).join('')}</td>
         <td>${esc(c.provider)}<div class="muted" style="font-size:12px">${c.downloads ? esc(plural(c.downloads, '{n} download', '{n} downloads')) : ''}</div></td>

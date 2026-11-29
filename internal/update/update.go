@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
 )
 
@@ -78,7 +79,7 @@ func Latest(ctx context.Context) (*Release, error) {
 	req.Header.Set("User-Agent", "Cinearr/"+Version)
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, i18n.Errorf("GitHub cannot be reached: %w", err)
+		return nil, diag.Quiet(i18n.T("GitHub cannot be reached"), err)
 	}
 	defer resp.Body.Close()
 	switch {
