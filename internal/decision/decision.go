@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -181,9 +182,9 @@ func (d *Decision) checkUpgrade(p Profile, file *model.MovieFile, already string
 	if file == nil {
 		return
 	}
-	rank := indexOf(p.Allowed, d.Quality.ID)
-	current := indexOf(p.Allowed, file.QualityID)
-	cutoff := indexOf(p.Allowed, p.Cutoff)
+	rank := slices.Index(p.Allowed, d.Quality.ID)
+	current := slices.Index(p.Allowed, file.QualityID)
+	cutoff := slices.Index(p.Allowed, p.Cutoff)
 	switch {
 	case !p.UpgradesAllowed:
 		d.reject(already)
@@ -207,7 +208,7 @@ func (d *Decision) checkRelease(r model.Release, p Profile, parsedLangs []string
 	}
 
 	// --- QualityAllowedByProfileSpecification ---------------------------
-	rank := indexOf(p.Allowed, d.Quality.ID)
+	rank := slices.Index(p.Allowed, d.Quality.ID)
 	d.QualityRank = rank
 	if rank < 0 {
 		d.reject("Quality %s not allowed by the profile", d.Quality.Name)
@@ -493,15 +494,6 @@ func HumanSize(n int64) string {
 		return fmt.Sprintf("%.0f %s", f/(1<<10), i18n.T("KB"))
 	}
 	return fmt.Sprintf("%d %s", n, i18n.T("B"))
-}
-
-func indexOf(list []int, v int) int {
-	for i, x := range list {
-		if x == v {
-			return i
-		}
-	}
-	return -1
 }
 
 func contains(list []string, v string) bool {

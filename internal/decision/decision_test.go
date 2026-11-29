@@ -1,6 +1,7 @@
 package decision
 
 import (
+	"slices"
 	"testing"
 
 	"cinearr/internal/model"
@@ -109,7 +110,7 @@ func TestScoreParts(t *testing.T) {
 		return Evaluate([]model.Release{r}, DefaultProfile(), Context{Movie: movie})[0]
 	}
 	p := DefaultProfile()
-	bluray1080 := indexOf(p.Allowed, quality.Bluray1080p.ID) + 1
+	bluray1080 := slices.Index(p.Allowed, quality.Bluray1080p.ID) + 1
 	cases := []struct {
 		title   string
 		seeds   int

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -445,7 +446,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 			q = parser.ParseQuality(filepath.Base(src)).Quality
 		}
 		// an existing better file is kept
-		if first.File != nil && indexOf(st.Profile.Allowed, first.File.QualityID) > indexOf(st.Profile.Allowed, q.ID) {
+		if first.File != nil && slices.Index(st.Profile.Allowed, first.File.QualityID) > slices.Index(st.Profile.Allowed, q.ID) {
 			continue
 		}
 		name := fmt.Sprintf("%s - %s", s.Title, episodeLabel(keys))
@@ -535,13 +536,4 @@ func seasonFolder(n int) string {
 		return "Specials"
 	}
 	return fmt.Sprintf("Season %02d", n)
-}
-
-func indexOf(list []int, v int) int {
-	for i, x := range list {
-		if x == v {
-			return i
-		}
-	}
-	return -1
 }
