@@ -103,43 +103,40 @@ func (a *App) scanSeries(ctx context.Context, root string, r *ScanReport) {
 		}
 		linked, missing, subsAdded := 0, []string{}, 0
 		a.Store.UpdateSeries(s.TmdbID, func(x *model.Series) {
-			for si := range x.Seasons {
-				for ei := range x.Seasons[si].Episodes {
-					e := &x.Seasons[si].Episodes[ei]
-					k := model.EpisodeKey{Season: e.Season, Episode: e.Number}
-					switch {
-					case e.File != nil:
-						if _, err := os.Stat(e.File.Path); err == nil {
-							break
-						}
-						if same := byName[strings.ToLower(filepath.Base(e.File.Path))]; len(same) == 1 {
-							e.File.Path, e.File.Size = same[0].path, same[0].size
-							linked++
-							break
-						}
-						if v, ok := byEpisode[k]; ok {
-							e.File = fileFor(v)
-							linked++
-							break
-						}
-						if reachable(e.File.Path, root) {
-							missing = append(missing, e.File.Path)
-							e.File, e.Subtitles, e.Status = nil, nil, ""
-							e.StatusMessage = i18n.T("The file is no longer in the series folder")
-						}
-					case e.DownloadHash == "" && e.Status != model.StatusImporting:
-						if v, ok := byEpisode[k]; ok {
-							e.File, e.Status, e.StatusMessage = fileFor(v), model.StatusAvailable, ""
-							linked++
-						}
+			for e := range x.AllEpisodes() {
+				k := model.EpisodeKey{Season: e.Season, Episode: e.Number}
+				switch {
+				case e.File != nil:
+					if _, err := os.Stat(e.File.Path); err == nil {
+						break
 					}
-					if e.File != nil {
-						var n int
-						e.Subtitles, n = sideSubtitles(e.File.Path, e.Subtitles)
-						subsAdded += n
-						if e.Status != model.StatusDownloading && e.Status != model.StatusImporting {
-							e.Status = model.StatusAvailable
-						}
+					if same := byName[strings.ToLower(filepath.Base(e.File.Path))]; len(same) == 1 {
+						e.File.Path, e.File.Size = same[0].path, same[0].size
+						linked++
+						break
+					}
+					if v, ok := byEpisode[k]; ok {
+						e.File = fileFor(v)
+						linked++
+						break
+					}
+					if reachable(e.File.Path, root) {
+						missing = append(missing, e.File.Path)
+						e.File, e.Subtitles, e.Status = nil, nil, ""
+						e.StatusMessage = i18n.T("The file is no longer in the series folder")
+					}
+				case e.DownloadHash == "" && e.Status != model.StatusImporting:
+					if v, ok := byEpisode[k]; ok {
+						e.File, e.Status, e.StatusMessage = fileFor(v), model.StatusAvailable, ""
+						linked++
+					}
+				}
+				if e.File != nil {
+					var n int
+					e.Subtitles, n = sideSubtitles(e.File.Path, e.Subtitles)
+					subsAdded += n
+					if e.Status != model.StatusDownloading && e.Status != model.StatusImporting {
+						e.Status = model.StatusAvailable
 					}
 				}
 			}

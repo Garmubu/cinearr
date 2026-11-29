@@ -175,11 +175,9 @@ func (s *Server) seriesRoutes(h handle) {
 		if e := x.Episode(season, episode); e != nil && e.File != nil {
 			return nil, openFolder(filepath.Dir(e.File.Path))
 		}
-		for _, se := range x.Seasons {
-			for _, e := range se.Episodes {
-				if e.File != nil {
-					return nil, openFolder(filepath.Dir(filepath.Dir(e.File.Path)))
-				}
+		for e := range x.AllEpisodes() {
+			if e.File != nil {
+				return nil, openFolder(filepath.Dir(filepath.Dir(e.File.Path)))
 			}
 		}
 		return nil, i18n.New("no file")

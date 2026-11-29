@@ -2,6 +2,7 @@
 package model
 
 import (
+	"iter"
 	"strings"
 	"time"
 )
@@ -200,6 +201,20 @@ type SeriesDownload struct {
 	Episodes  []EpisodeKey `json:"episodes"`
 	Label     string       `json:"label"` // S02E01, S02E01-E03, S02…
 	Importing bool         `json:"importing,omitempty"`
+}
+
+// AllEpisodes iterates over every episode of the series, season after
+// season; the pointers let the loop change them.
+func (s *Series) AllEpisodes() iter.Seq[*Episode] {
+	return func(yield func(*Episode) bool) {
+		for i := range s.Seasons {
+			for j := range s.Seasons[i].Episodes {
+				if !yield(&s.Seasons[i].Episodes[j]) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // Episode returns a pointer to an episode of the series, or nil.

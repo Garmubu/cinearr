@@ -50,11 +50,9 @@ func (a *App) syncDownloads(ctx context.Context) {
 		if !s.RemoveAfterImport {
 			continue
 		}
-		for _, se := range x.Seasons {
-			for _, e := range se.Episodes {
-				if e.File != nil && e.File.TorrentHash != "" {
-					seeding[strings.ToUpper(e.File.TorrentHash)] = SeriesRef(x.TmdbID)
-				}
+		for e := range x.AllEpisodes() {
+			if e.File != nil && e.File.TorrentHash != "" {
+				seeding[strings.ToUpper(e.File.TorrentHash)] = SeriesRef(x.TmdbID)
 			}
 		}
 	}
@@ -269,11 +267,9 @@ func (a *App) cleanSeeding(ctx context.Context, dc dlclient.Client, byHash map[s
 			continue
 		}
 		a.Store.UpdateSeries(owner.Series, func(s *model.Series) {
-			for si := range s.Seasons {
-				for ei := range s.Seasons[si].Episodes {
-					if f := s.Seasons[si].Episodes[ei].File; f != nil && strings.EqualFold(f.TorrentHash, h) {
-						f.TorrentHash = ""
-					}
+			for e := range s.AllEpisodes() {
+				if e.File != nil && strings.EqualFold(e.File.TorrentHash, h) {
+					e.File.TorrentHash = ""
 				}
 			}
 		})
