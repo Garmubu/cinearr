@@ -12,16 +12,28 @@ import (
 	"cinearr/internal/model"
 )
 
+// The films and series sent to the interface leave out their alternative
+// titles: it never shows them (they serve the searches and the scan), and
+// a well-known film has dozens of them, a third of what the film list
+// polled every three seconds weighs.
+
 // movieRoutes adds the routes of the films of the library (their playback
 // and subtitles are in media.go).
 func (s *Server) movieRoutes(h handle) {
-	h("GET /api/movies", func(w http.ResponseWriter, r *http.Request) (any, error) { return s.App.Store.Movies(), nil })
+	h("GET /api/movies", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		list := s.App.Store.Movies()
+		for i := range list {
+			list[i].AlternativeTitles = nil // not shown
+		}
+		return list, nil
+	})
 	h("POST /api/movies", s.addMovie)
 	h("GET /api/movies/{id}", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		m, ok := s.App.Store.Movie(id)
 		if !ok {
 			return nil, i18n.New("film not found")
 		}
+		m.AlternativeTitles = nil // not shown
 		return m, nil
 	}))
 	h("DELETE /api/movies/{id}", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
