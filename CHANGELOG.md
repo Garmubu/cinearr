@@ -6,6 +6,10 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 - The update started from the settings (or with `update.exe`) closes every running Cinearr with its window before installing: only the new version is open afterwards. A Cinearr window left open by a Cinearr that stopped is closed at the next launch.
 - The windows of the update (its questions, then the progress of the installation), those of the uninstallation and the window of Cinearr started again after an update open in front of the other windows.
+- No more text next to the title of the pages: the count of the library, the description of the indexers, the subtitles of *Trending* and *Popular* in Discover, and the error of the torrent client in Downloads (shown in the side bar, and as a notification when a download is sent).
+- The test of an indexer says that the site answers, without the number of results.
+- Messages, errors and labels start with a capital letter.
+- A torrent client, TMDB or GitHub that cannot be reached gives a short message (for a torrent client: check that it is running and that its web interface is enabled); the technical detail is only in the log. The address of a TMDB request, which holds the key, no longer appears in the message.
 
 ## [0.5.1]
 

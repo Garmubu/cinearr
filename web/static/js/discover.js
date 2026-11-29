@@ -121,7 +121,7 @@ async function loadRows() {
   const token = disc.token;
   disc.q = '';
   if (disc.observer) disc.observer.disconnect();
-  $('#disc-title').textContent = discoverMode === 'trending' ? t('What is new, genre by genre') : t('The safe bets, genre by genre');
+  $('#disc-title').textContent = '';
   setLoading(box);
   try {
     const r = await api('GET', `/discover/rows?kind=${discoverKind}&type=${discoverMode}`);
@@ -129,7 +129,7 @@ async function loadRows() {
     // a genre with nothing to show is left out
     const rows = (r.rows || []).filter((row) => row.error || row.items.length);
     box.innerHTML = rows.length ? rows.map((row) => `<section class="drow"><h2>${esc(row.title)}</h2>
-      ${row.error ? `<div class="drow-error muted">${esc(row.error)} <button class="small" data-act="disc-retry">${esc(t('Retry'))}</button></div>` :
+      ${row.error ? `<div class="drow-error muted">${esc(cap(row.error))} <button class="small" data-act="disc-retry">${esc(t('Retry'))}</button></div>` :
         `<div class="drow-items">${row.items.map((x, i) => summaryCard(x, i + 1)).join('')}</div>`}
     </section>`).join('') : `<p class="muted">${esc(t('Nothing for now.'))}</p>`;
   } catch (e) {

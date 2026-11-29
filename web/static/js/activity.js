@@ -57,7 +57,7 @@ async function drawActivity() {
       const b = await api('GET', '/blocklist');
       box.innerHTML = b.length ? `<div class="callout">${esc(t('The releases below will never be downloaded again (dangerous content, failure, or manual removal).'))}</div>
         <div class="card" style="padding:6px 0"><table><thead><tr><th>${esc(t('Date'))}</th><th>Release</th><th>${esc(t('Reason'))}</th><th></th></tr></thead><tbody>${b.map((e, i) => `<tr><td class="muted" style="width:140px">${date(e.date)}</td>
-        <td class="rel-title">${esc(e.title)}<div class="muted">${esc(e.indexer || '')}</div></td><td>${esc(e.reason)}</td>
+        <td class="rel-title">${esc(e.title)}<div class="muted">${esc(e.indexer || '')}</div></td><td>${esc(cap(e.reason))}</td>
         <td><button class="small ghost" data-act="unblock" data-i="${i}">${esc(t('Remove'))}</button></td></tr>`).join('')}</tbody></table></div>` :
         `<div class="empty">${ICON.shield}<h2>${esc(t('Empty blocklist'))}</h2><p>${esc(t('Releases refused for safety reasons will appear here.'))}</p></div>`;
     }

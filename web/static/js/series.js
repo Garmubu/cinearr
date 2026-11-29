@@ -133,7 +133,7 @@ function viewSeries(v, id) {
       if (can) acts.push(`<button class="ghost" data-act="ep-manual" ${attrs} title="${esc(t('Manual search'))}" aria-label="${esc(t('Manual search'))}">${ICON.list}</button>`);
       const open = episodeOpen.has(k);
       acts.push(`<button class="ghost unfold ${open ? 'open' : ''}" data-act="ep-open" data-k="${k}" aria-expanded="${open}" title="${esc(open ? t('Hide the details') : t('Details, cast and subtitles'))}" aria-label="${esc(t('Details, cast and subtitles'))}">${ICON.chevron}</button>`);
-      const msg = !e.file && !d && e.statusMessage ? `<div class="why">${esc(e.statusMessage)}</div>` : '';
+      const msg = !e.file && !d && e.statusMessage ? `<div class="why">${esc(cap(e.statusMessage))}</div>` : '';
       const panel = open ? `<tr class="ep-panel"><td colspan="6">${episodePanel(s, e)}</td></tr>` : '';
       return `<tr class="${seriesSel.has(k) ? 'sel' : ''}${can ? '' : ' future'}${open ? ' open' : ''}">
         <td class="ep-check"><input type="checkbox" data-act="ep-check" data-k="${k}" ${seriesSel.has(k) ? 'checked' : ''} ${can ? '' : 'disabled'} aria-label="${esc(epLabel(e.season, e.number))}"></td>

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
 )
 
@@ -102,7 +104,7 @@ func (c *Client) login(ctx context.Context) error {
 	req.Header.Set("Referer", c.base())
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return i18n.Errorf("cannot reach qBittorrent (%s): %w", c.base(), err)
+		return unreachable(c.base(), err)
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
@@ -151,7 +153,7 @@ func (c *Client) do(ctx context.Context, method, path string, body io.Reader, co
 		req.Header.Set("Referer", c.base())
 		resp, err := c.http.Do(req)
 		if err != nil {
-			return nil, i18n.Errorf("cannot reach qBittorrent: %w", err)
+			return nil, unreachable(c.base(), err)
 		}
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 		resp.Body.Close()
@@ -343,4 +345,13 @@ func Status(state string) (status string, completed bool) {
 		return "metadata", false
 	}
 	return "downloading", false
+}
+
+// unreachable explains a connection error (the same message as the other
+// torrent clients); the technical cause goes to the log only.
+func unreachable(base string, err error) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return diag.Quiet(i18n.Tf("%s does not answer (%s)", "qBittorrent", base), err)
+	}
+	return diag.Quiet(i18n.Tf("cannot reach %s (%s): check that it is running and that its web interface is enabled", "qBittorrent", base), err)
 }

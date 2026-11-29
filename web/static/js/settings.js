@@ -334,7 +334,7 @@ async function drawPlayers() {
     const sel = kind === p.id || (auto && auto.id === p.id);
     const ins = p.install || {};
     let status = p.path ? `<span class="tag g">${esc(t('Installed'))}</span>` : `<span class="tag">${esc(t('Not installed'))}</span>`;
-    if (sel && !kind) status += ` <span class="tag q">${esc(t('chosen automatically'))}</span>`;
+    if (sel && !kind) status += ` <span class="tag q">${esc(cap(t('chosen automatically')))}</span>`;
     let action = '';
     if (ins.running) {
       const pc = ins.total > 0 ? Math.floor(ins.done * 100 / ins.total) : 0;
@@ -416,7 +416,7 @@ async function drawSubProviders() {
     const builtin = c.id === 'opensubtitles' && state.status?.openSubtitlesBuiltin && !(c.settings?.apiKey || '').trim();
     return `<div class="item">
       <input type="checkbox" data-act="sub-toggle" data-i="${i}" ${c.enabled ? 'checked' : ''} title="${esc(t('Enabled'))}">
-      <div class="grow"><div class="name">${esc(own ? c.settings.name : p.name)} ${providerScope(p)}${builtin ? ` <span class="tag g">${esc(t('key provided by Cinearr'))}</span>` : ''}</div>
+      <div class="grow"><div class="name">${esc(own ? c.settings.name : p.name)} ${providerScope(p)}${builtin ? ` <span class="tag g">${esc(cap(t('key provided by Cinearr')))}</span>` : ''}</div>
         <div class="det" title="${esc(p.description || '')}">${esc(builtin ? t('Edit it to enter your own key or your account.') : own ? (p.link ? c.settings.url : p.name) : p.description || '')}</div></div>
       ${pauseBadge(paused[own ? c.settings.name : p.name], 'subtitles', own ? c.settings.name : p.name)}
       <span id="sub-test-${i}" class="muted"></span>
@@ -477,7 +477,7 @@ function subConfigModal(cfg, index) {
     const btn = e.currentTarget;
     btn.disabled = true;
     res.innerHTML = `<span class="spinner"></span> ${esc(t('Testing…'))}`;
-    try { const r = await api('POST', '/subtitles/test', read()); res.innerHTML = `<span class="ok-text">✓ ${esc(r.message)}</span>`; }
+    try { const r = await api('POST', '/subtitles/test', read()); res.innerHTML = `<span class="ok-text">✓ ${esc(cap(r.message))}</span>`; }
     catch (err) { res.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`; }
     btn.disabled = false;
   };
@@ -568,7 +568,7 @@ Object.assign(actions, {
     const i = +el.dataset.i;
     const out = $('#sub-test-' + i);
     out.innerHTML = '<span class="spinner"></span>';
-    try { const r = await api('POST', '/subtitles/test', subEdit.providers[i]); out.innerHTML = `<span class="ok-text">✓ ${esc(r.message)}</span>`; }
+    try { const r = await api('POST', '/subtitles/test', subEdit.providers[i]); out.innerHTML = `<span class="ok-text">✓ ${esc(cap(r.message))}</span>`; }
     catch (e) { out.innerHTML = `<span class="bad-text">${esc(e.message)}</span>`; }
   },
   'pick-file': async (el) => { const p = await pick(false, t('Choose the player')); if (p) { $('#' + el.dataset.target).value = p; drawPlayers(); } },

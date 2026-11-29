@@ -2,7 +2,7 @@
 /* Downloads in progress. */
 
 function viewDownloads(v) {
-  v.innerHTML = `<div class="page"><div class="page-head"><h1>${esc(t('Downloads'))}</h1><span class="sub" id="dl-sync"></span></div><div id="dl"></div></div>`;
+  v.innerHTML = `<div class="page"><div class="page-head"><h1>${esc(t('Downloads'))}</h1></div><div id="dl"></div></div>`;
   const draw = () => {
     const box = $('#dl');
     if (!box) return;
@@ -14,15 +14,13 @@ function viewDownloads(v) {
       href: `#/series/${s.tmdbId}`, poster: s.posterPath, name: `${s.title} · ${d.label}`, d, importing: !!d.importing,
       cancel: `data-act="sdl-cancel" data-series="${s.tmdbId}" data-hash="${esc(d.hash)}"`, added: d.added || '' })));
     items.sort((a, b) => String(b.added).localeCompare(String(a.added)));
-    const st0 = state.status;
-    $('#dl-sync').textContent = st0?.syncError || '';
     paint(box, items.length ? `<div class="list">${items.map((x) => {
       const d = x.d;
       const p = Math.floor((d.progress || 0) * 100);
       const st = d.state && d.state !== 'downloading' ? DL_STATE()[d.state] : '';
       return `<div class="item"><a class="thumb" href="${x.href}">${x.poster ? `<img src="${esc(IMG(x.poster, 'w92'))}" alt="">` : ''}</a>
         <div class="grow"><div class="row"><a class="name" href="${x.href}" style="color:var(--text)">${esc(x.name)}</a>
-          <span class="tag q">${esc(d.qualityName || '')}</span>${d.checked ? `<span class="tag g" title="${esc(t('File list checked'))}">${ICON.shield.replace('<svg', '<svg width="11" height="11"')} ${esc(t('safe'))}</span>` : ''}
+          <span class="tag q">${esc(d.qualityName || '')}</span>${d.checked ? `<span class="tag g" title="${esc(t('File list checked'))}">${ICON.shield.replace('<svg', '<svg width="11" height="11"')} ${esc(cap(t('safe')))}</span>` : ''}
           ${st ? `<span class="tag ${d.state === 'error' ? 'r' : ''}">${esc(st)}</span>` : ''}<span class="spacer"></span>
           <span class="muted">${x.importing ? esc(t('Importing…')) : `${p} % · ${speed(d.dlSpeed)} · ${eta(d.eta)} · ${esc(plural(d.seeds ?? 0, '{n} seed', '{n} seeds'))}`}</span></div>
           <div class="progress" style="margin:8px 0 6px"><i style="width:${p}%"></i></div>

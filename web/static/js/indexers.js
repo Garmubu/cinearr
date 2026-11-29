@@ -2,7 +2,7 @@
 /* Indexers: list, definitions and settings of each site. */
 
 function viewIndexers(v) {
-  v.innerHTML = `<div class="page"><div class="page-head"><h1>${esc(t('Indexers'))}</h1><span class="sub">${esc(t('The sites where films are searched (Prowlarr’s Cardigann engine)'))}</span><div class="spacer"></div>
+  v.innerHTML = `<div class="page"><div class="page-head"><h1>${esc(t('Indexers'))}</h1><div class="spacer"></div>
     <button class="primary" data-act="add-indexer">${ICON.plus}${esc(t('Add an indexer'))}</button></div><div id="idx"></div></div>`;
   drawIndexers();
 }
@@ -130,7 +130,7 @@ async function indexerConfigModal(cfg) {
       const links = def.links || [];
       m.body.innerHTML = `<p class="muted" style="margin-top:0">${esc(def.description || '')}</p>
         <div class="row" style="margin-bottom:14px"><span class="tag ${def.type === 'public' ? 'g' : 'r'}">${esc(def.type)}</span><span class="tag">${esc(def.language || '')}</span>
-          ${def.imdbSearch ? `<span class="tag g">${esc(t('IMDb search'))}</span>` : `<span class="tag">${esc(t('title search'))}</span>`}</div>
+          ${def.imdbSearch ? `<span class="tag g">${esc(t('IMDb search'))}</span>` : `<span class="tag">${esc(cap(t('title search')))}</span>`}</div>
         ${def.captcha ? `<div class="callout warn">${esc(t('This site shows a captcha at login: use the session cookie if the definition allows it.'))}</div>` : ''}
         <div class="field"><label>${esc(t('Display name'))}</label><input id="cfg-name" value="${esc(cfg.name || def.name)}"></div>
         <div class="field"><label for="cfg-url">${esc(t('Site address'))}</label>
@@ -161,7 +161,7 @@ async function indexerConfigModal(cfg) {
     const btn = e.currentTarget;
     btn.disabled = true;
     res.innerHTML = `<span class="spinner"></span> ${esc(t('Testing…'))}`;
-    try { const r = await api('POST', '/indexers/test', collect()); res.innerHTML = `<span class="ok-text">✓ ${esc(plural(r.results, '{n} result', '{n} results'))}</span>`; }
+    try { await api('POST', '/indexers/test', collect()); res.innerHTML = `<span class="ok-text">✓ ${esc(cap(t('site reachable')))}</span>`; }
     catch (err) { res.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`; }
     btn.disabled = false;
   };
@@ -188,8 +188,8 @@ Object.assign(actions, {
     const c = (state.settings.indexers || []).find((x) => x.id === el.dataset.id);
     const out = document.getElementById('test-' + el.dataset.id);
     out.innerHTML = '<span class="spinner"></span>';
-    try { const r = await api('POST', '/indexers/test', c); out.innerHTML = `<span class="ok-text">✓ ${esc(plural(r.results, '{n} result', '{n} results'))}</span>`; el.closest('.item')?.querySelectorAll('[data-act=resume-source], .tag.warn').forEach((x) => x.remove()); }
-    catch (e) { out.innerHTML = `<span class="bad-text" title="${esc(e.message)}">${esc(t('failed'))}</span>`; toast(e.message, 'bad'); }
+    try { await api('POST', '/indexers/test', c); out.innerHTML = `<span class="ok-text">✓ ${esc(cap(t('site reachable')))}</span>`; el.closest('.item')?.querySelectorAll('[data-act=resume-source], .tag.warn').forEach((x) => x.remove()); }
+    catch (e) { out.innerHTML = `<span class="bad-text" title="${esc(e.message)}">${esc(cap(t('failed')))}</span>`; toast(e.message, 'bad'); }
   },
   'idx-toggle': async (el) => {
     const c = (state.settings.indexers || []).find((x) => x.id === el.dataset.id);

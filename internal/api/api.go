@@ -69,7 +69,7 @@ func (s *Server) Handler() http.Handler {
 			}()
 			v, err := fn(w, r)
 			if err != nil {
-				diag.Printf("[api] %s %s: %s (%s)", r.Method, r.URL.Path, diag.RedactText(err.Error()), time.Since(start).Round(time.Millisecond))
+				diag.Printf("[api] %s %s: %s (%s)", r.Method, r.URL.Path, diag.RedactText(diag.Detail(err)), time.Since(start).Round(time.Millisecond))
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 				return
 			}

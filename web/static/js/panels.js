@@ -59,7 +59,7 @@ function episodePanel(s, e) {
         <div class="rel-title muted" style="margin-top:6px">${esc(e.file.releaseTitle || '')}</div>` : `<p class="muted">${esc(t('Not downloaded yet: tick it and start a search, or use the manual search.'))}</p>`}
       <h3>${esc(t('Subtitles'))}</h3>
       ${subs.length ? `<div class="list">${subs.map((x) => `<div class="row"><span class="tag l">${esc(x.language.toUpperCase())}</span>${x.hi ? `<span class="tag">${esc(t('HI'))}</span>` : ''}
-        <span class="muted grow">${esc(x.provider === 'manual' ? t('added from a file') : x.provider)}${x.score ? ` · ${x.score} %` : ''}</span></div>`).join('')}</div>` :
+        <span class="muted grow">${esc(x.provider === 'manual' ? cap(t('added from a file')) : x.provider)}${x.score ? ` · ${x.score} %` : ''}</span></div>`).join('')}</div>` :
         `<p class="muted">${esc(e.file ? t('No subtitles yet.') : t('Subtitles can be added once the episode is downloaded.'))}</p>`}
       ${e.file ? `<div class="row wrap" style="margin-top:10px"><button data-act="ep-subs" ${attrs}>${ICON.sub}${esc(t('Search subtitles'))}</button>
         <button data-act="sub-import" data-path="${esc(subPath)}">${ICON.plus}${esc(t('Add a subtitle file'))}</button>
