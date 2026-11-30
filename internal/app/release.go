@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"cinearr/internal/decision"
 	"cinearr/internal/dlclient"
@@ -120,8 +121,9 @@ func absDiff(a, b int64) int64 {
 }
 
 // cleanFileName removes characters that are invalid on Windows, macOS or
-// Linux file systems.
+// Linux file systems. Accents and other scripts are kept.
 func cleanFileName(s string) string {
+	s = strings.ToValidUTF8(s, "") // bytes of another encoding (a release name)
 	s = strings.Map(func(r rune) rune {
 		switch {
 		case r < 32:
@@ -137,10 +139,25 @@ func cleanFileName(s string) string {
 		s = "video"
 	}
 	if len(s) > 180 {
-		s = s[:180]
+		// cut on a whole character: half an "é" is not a valid name
+		cut := 180
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = strings.TrimRight(s[:cut], ". ")
+	}
+	// names Windows keeps for devices, even with an extension
+	if base, _, _ := strings.Cut(s, "."); windowsReserved[strings.ToUpper(strings.TrimSpace(base))] {
+		s = "_" + s
 	}
 	return s
 }
+
+// windowsReserved are the names of devices that Windows refuses for files
+// and folders.
+var windowsReserved = map[string]bool{"CON": true, "PRN": true, "AUX": true, "NUL": true,
+	"COM1": true, "COM2": true, "COM3": true, "COM4": true, "COM5": true, "COM6": true, "COM7": true, "COM8": true, "COM9": true,
+	"LPT1": true, "LPT2": true, "LPT3": true, "LPT4": true, "LPT5": true, "LPT6": true, "LPT7": true, "LPT8": true, "LPT9": true}
 
 // mapPath converts a path reported by the torrent client to a local path.
 func (a *App) mapPath(p string) string {

@@ -47,6 +47,7 @@
  "%s: redirected to the login page (session expired or invalid credentials)": "%s: zur Anmeldeseite umgeleitet (Sitzung abgelaufen oder ungültige Zugangsdaten)",
  "%s: the address redirects to %s, check the address and the port": "%s: Die Adresse leitet zu %s weiter, Adresse und Port prüfen",
  "%s: the file received is not a .torrent": "%s: Die empfangene Datei ist kein .torrent",
+ "%s: the path contains an unreadable character (%s), choose the folder again": "%s: Der Pfad enthält ein unlesbares Zeichen (%s), wählen Sie den Ordner erneut",
  "%s: the torrent client downloads into %s, choose a library folder that does not contain the downloads": "%s: Der Torrent-Client lädt nach %s herunter, wählen Sie einen Bibliotheksordner, der die Downloads nicht enthält",
  "%s: this site asks for a captcha at login; use the “cookie” method if the definition offers it": "%s: Diese Seite verlangt beim Anmelden ein Captcha; nutzen Sie die Methode „Cookie“, falls die Definition sie anbietet",
  "%s: too many requests, try again later": "%s: zu viele Anfragen, später erneut versuchen",
