@@ -18,20 +18,10 @@ import (
 // AddMovie adds a film from TMDB; it is searched right away only when
 // "search on add" is on.
 func (a *App) AddMovie(ctx context.Context, tmdbID int, search bool) (model.Movie, error) {
-	if m, ok := a.Store.Movie(tmdbID); ok {
-		return m, nil
+	m, added, err := a.addMovie(ctx, tmdbID, origin{})
+	if err != nil || !added {
+		return m, err
 	}
-	d, err := a.TMDB().Movie(ctx, tmdbID)
-	if err != nil {
-		return model.Movie{}, err
-	}
-	m := movieFromDetails(d)
-	m.Status = model.StatusWanted
-	m.Added = time.Now()
-	if err := a.Store.PutMovie(m); err != nil {
-		return model.Movie{}, err
-	}
-	a.history(m.TmdbID, "added", "%s (%d) added to the library", m.Title, m.Year)
 	if search && a.Store.Settings().SearchOnAdd {
 		diag.Go("automatic search", func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -42,6 +32,42 @@ func (a *App) AddMovie(ctx context.Context, tmdbID int, search bool) (model.Movi
 		})
 	}
 	return m, nil
+}
+
+// origin tells where an addition comes from, for the history: an import
+// list or a file (nothing: the user). quiet writes nothing: a list that
+// adds many titles counts them in one line.
+type origin struct {
+	list, file string
+	quiet      bool
+}
+
+// addMovie adds a film from TMDB, unless it is in the library already
+// (added is then false).
+func (a *App) addMovie(ctx context.Context, tmdbID int, o origin) (m model.Movie, added bool, err error) {
+	if m, ok := a.Store.Movie(tmdbID); ok {
+		return m, false, nil
+	}
+	d, err := a.TMDB().Movie(ctx, tmdbID)
+	if err != nil {
+		return model.Movie{}, false, err
+	}
+	m = movieFromDetails(d)
+	m.Status = model.StatusWanted
+	m.Added = time.Now()
+	if err := a.Store.PutMovie(m); err != nil {
+		return model.Movie{}, false, err
+	}
+	switch {
+	case o.quiet:
+	case o.list != "":
+		a.history(m.TmdbID, "added", "%s (%d) added to the library from the list %s", m.Title, m.Year, o.list)
+	case o.file != "":
+		a.history(m.TmdbID, "added", "%s (%d) added to the library from the file %s", m.Title, m.Year, o.file)
+	default:
+		a.history(m.TmdbID, "added", "%s (%d) added to the library", m.Title, m.Year)
+	}
+	return m, true, nil
 }
 
 func movieFromDetails(d *tmdb.Details) model.Movie {

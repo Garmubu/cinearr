@@ -121,6 +121,23 @@ type SubtitleFile struct {
 	Forced   bool   `json:"forced,omitempty"`
 }
 
+// ListState is what Cinearr keeps of an import list between two syncs.
+type ListState struct {
+	LastSync time.Time `json:"lastSync,omitempty"`
+	Error    string    `json:"error,omitempty"`
+	Items    int       `json:"items"` // titles in the list at the last sync
+	Added    int       `json:"added"` // titles added at the last sync
+	// NotFound are titles of the last sync that TMDB does not know.
+	NotFound []string `json:"notFound,omitempty"`
+	// Seen are the titles already handled ("movie:27205", "tv:1920"):
+	// added, or already in the library. A title deleted from the library
+	// is not added again (Radarr's list exclusions).
+	Seen []string `json:"seen,omitempty"`
+	// Memo keeps the TMDB ids found for the titles of the list
+	// ("letterboxd:inception" → "movie:27205").
+	Memo map[string]string `json:"memo,omitempty"`
+}
+
 // BlocklistEntry prevents a release from being grabbed again.
 type BlocklistEntry struct {
 	TmdbID   int       `json:"tmdbId"`

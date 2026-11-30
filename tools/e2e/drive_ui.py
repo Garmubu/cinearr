@@ -163,7 +163,7 @@ with sync_playwright() as p:
     assert pg.evaluate("fetch('/api/settings').then(r => r.json()).then(s => s.tmdbKey)") == 'demo-key'
     # without changes, every tab visited, leaving is free
     pg.goto(BASE + '#/settings/general'); pg.wait_for_selector('#f-tmdbKey')
-    for tab in ['client', 'library', 'quality', 'subtitles', 'player', 'data', 'general']:
+    for tab in ['client', 'library', 'lists', 'quality', 'subtitles', 'player', 'data', 'general']:
         pg.click(f'[data-act=set-tab][data-tab={tab}]'); time.sleep(.3)
     pg.click('#nav a[href="#/discover"]'); pg.wait_for_selector('#disc')
     assert not pg.query_selector('#unsaved'), 'settings seen as changed without any change'
@@ -311,6 +311,26 @@ with sync_playwright() as p:
     assert href == 'https://subs.example.org/search?q=Twin+Peaks+S02E01', href
     pg.screenshot(path=shots + '27c-subtitle-sites.png')
     pg.keyboard.press('Escape')
+
+    # ---- import lists: a JSON list added in the settings is read at once
+    pg.goto(BASE + '#/settings/lists'); pg.wait_for_selector('#import-lists [data-act=list-add]')
+    pg.click('[data-act=list-add]'); pg.wait_for_selector('[data-pick-list=letterboxd]')
+    pg.screenshot(path=shots + '29b-list-kinds.png')
+    pg.click('[data-pick-list=custom]'); pg.wait_for_selector('.modal [data-lf=url]')
+    pg.fill('.modal [data-lf=url]', info['lists'] + '/watchlist.json')
+    pg.click('.modal [data-test]'); wait_text(pg, '#list-cfg-res', 'peut être lue')
+    pg.click('.modal [data-save]')
+    wait_text(pg, '#import-lists', '2 titres', 20)
+    assert '1 introuvable sur TMDB' in pg.inner_text('#import-lists'), pg.inner_text('#import-lists')
+    lists = pg.evaluate("fetch('/api/settings').then(r => r.json()).then(s => s.importLists)")
+    assert len(lists) == 1 and lists[0]['id'] and lists[0]['name'] == 'Liste JSON', lists
+    pg.screenshot(path=shots + '29c-lists.png')
+    # a CSV file exported from Letterboxd
+    pg.set_input_files('#list-file', files=[{'name': 'watchlist.csv', 'mimeType': 'text/csv',
+        'buffer': b'Date,Name,Year,Letterboxd URI\n2024-01-02,Inception,2010,https://boxd.it/1\n'}])
+    pg.click('[data-act=list-file]')
+    wait_text(pg, '#list-file-state', '1 titre', 20)
+    assert 'watchlist.csv' in pg.inner_text('#list-file-state')
 
     # ---- reset empties the library lists, never the files
     files_before = [os.path.join(d, f) for d, _, fs in os.walk(info['library']) for f in fs]

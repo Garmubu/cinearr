@@ -45,7 +45,7 @@ function readBinds(obj, root = document) {
 
 let edit = null; // settings being edited (all tabs)
 let settingsTab = 'general';
-const SETTINGS_TABS = () => [['general', t('General')], ['client', t('Torrent client')], ['library', t('Library')], ['quality', t('Quality')],
+const SETTINGS_TABS = () => [['general', t('General')], ['client', t('Torrent client')], ['library', t('Library')], ['lists', t('Lists')], ['quality', t('Quality')],
   ['subtitles', t('Subtitles')], ['player', t('Player')], ['data', t('Data and diagnostics')]];
 
 async function viewSettings(v, tab) {
@@ -145,6 +145,9 @@ function drawSettingsTab() {
           ${field(s, 'recycleDays', t('Recycle bin (days)'), esc(t('Files removed from the library or replaced by a better release are kept this many days in the hidden folder “.cinearr-recycle” of the films or series folder. 0 = deleted at once.')), 'number')}
         </div></div>`;
       break;
+    case 'lists':
+      html = listsTab(s);
+      break;
     case 'quality': {
       const quals = [...state.qualities].sort((a, b) => a.weight - b.weight);
       html = `<div class="card"><h2>${esc(t('Quality'))}</h2><p class="card-sub">${esc(t('Taken from Radarr’s quality profile: qualities are ordered from worst to best.'))}</p>
@@ -199,6 +202,7 @@ function drawSettingsTab() {
   box.innerHTML = html;
   if (settingsTab === 'player') drawPlayers();
   if (settingsTab === 'subtitles') drawSubProviders();
+  if (settingsTab === 'lists') drawImportLists();
 }
 
 async function saveSettings(quiet) {

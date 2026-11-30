@@ -4,6 +4,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+- Import lists (*Settings › Lists*), as in Radarr and Sonarr: a Letterboxd watchlist or list, Trakt (watchlist, list, popular, trending, anticipated), TMDB (list, collection, person, company, keyword, charts), an RSS feed (Plex watchlist, Letterboxd diary…), a JSON list, StevenLu, another Radarr or Sonarr. A list is read when it is added and then every 24 hours; its new titles are added to the library, a title deleted from the library is not added again, and the films can be searched as soon as they are added. A CSV file exported from Letterboxd or IMDb (or any table of titles) can also be imported once.
 - The update started from the settings (or with `update.exe`) closes every running Cinearr with its window before installing: only the new version is open afterwards. A Cinearr window left open by a Cinearr that stopped is closed at the next launch.
 - The windows of the update (its questions, then the progress of the installation), those of the uninstallation and the window of Cinearr started again after an update open in front of the other windows.
 - No more text next to the title of the pages: the count of the library, the description of the indexers, the subtitles of *Trending* and *Popular* in Discover, and the error of the torrent client in Downloads (shown in the side bar, and as a notification when a download is sent).

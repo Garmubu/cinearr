@@ -49,6 +49,7 @@ func main() {
 	trackerURL := serve(fakeTracker())
 	qbitURL := serve(newFakeQbit(dlDir).handler())
 	trURL := serve(newFakeTransmission(dlDir).handler())
+	listsURL := serve(fakeLists())
 	tmdb.APIBase = tmdbURL
 
 	def := strings.ReplaceAll(definition, "TRACKER", trackerURL)
@@ -68,7 +69,7 @@ func main() {
 		log.Fatal(err)
 	}
 	info, _ := json.Marshal(map[string]string{"qbit": qbitURL, "transmission": trURL, "tracker": trackerURL, "library": filepath.Join(*root, "library"),
-		"series": filepath.Join(*root, "series"), "data": dataDir})
+		"series": filepath.Join(*root, "series"), "data": dataDir, "lists": listsURL})
 	fmt.Println("E2E", string(info))
 	log.Fatal(http.Serve(ln, srv.Handler()))
 }
@@ -241,6 +242,20 @@ func fakeTMDB() http.Handler {
 			return
 		}
 		mux.ServeHTTP(w, r)
+	})
+}
+
+// ---------------------------------------------------------- import lists
+
+// fakeLists serves a JSON import list: a film of the fake TMDB and a title
+// TMDB does not know.
+func fakeLists() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/watchlist.json" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `[{"id":27205,"title":"Inception"},{"title":"Nothing Here","year":1950}]`)
 	})
 }
 

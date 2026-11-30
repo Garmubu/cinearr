@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -14,6 +16,7 @@ import (
 	"cinearr/internal/diag"
 	"cinearr/internal/dlclient"
 	"cinearr/internal/i18n"
+	"cinearr/internal/lists"
 	"cinearr/internal/player"
 	"cinearr/internal/proxy"
 	"cinearr/internal/quality"
@@ -69,6 +72,18 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) (any, erro
 	}
 	if v.OtherClients == nil {
 		v.OtherClients = cur.OtherClients // sent by an older interface
+	}
+	if v.ImportLists == nil {
+		v.ImportLists = cur.ImportLists
+	}
+	if v.ListIntervalHours == 0 {
+		v.ListIntervalHours = cur.ListIntervalHours
+	}
+	if v.ListIntervalHours < 6 || v.ListIntervalHours > 168 {
+		return nil, i18n.New("the lists are read again every 6 to 168 hours")
+	}
+	if err := checkLists(v.ImportLists); err != nil {
+		return nil, err
 	}
 	// the path of "Other player" stays the user's own, even while another
 	// player is selected; a player of the list is never kept there
@@ -252,6 +267,25 @@ func (s *Server) installPlayer(w http.ResponseWriter, r *http.Request) (any, err
 		}
 	})
 	return map[string]any{"running": true}, nil
+}
+
+// checkLists gives an id to the new import lists and refuses unknown
+// kinds.
+func checkLists(ls []lists.Config) error {
+	ids := map[string]bool{}
+	for i := range ls {
+		c := &ls[i]
+		if _, ok := lists.Lookup(c.Kind); !ok {
+			return i18n.Errorf("unknown kind of list: %s", c.Kind)
+		}
+		if c.ID == "" || ids[c.ID] {
+			b := make([]byte, 6)
+			_, _ = rand.Read(b)
+			c.ID = hex.EncodeToString(b)
+		}
+		ids[c.ID] = true
+	}
+	return nil
 }
 
 // subtitleCatalog lists the subtitle providers that can be added, with

@@ -158,13 +158,33 @@ When the wizard ends, the films and series folders are read and their videos are
 
 ### Starting again from scratch
 
-*Settings › Data and diagnostics › Reset Cinearr* erases every setting (TMDB key, torrent client, folders, indexers, subtitle providers, player, language), the lists of films and series of the library, the history and the blocklist, then starts the wizard again. **No file is ever deleted**: at the end of the wizard, the films and series of the folders you choose are added to the library again. An option also deletes the players Cinearr installed.
+*Settings › Data and diagnostics › Reset Cinearr* erases every setting (TMDB key, torrent client, folders, indexers, subtitle providers, import lists, player, language), the lists of films and series of the library, the history and the blocklist, then starts the wizard again. **No file is ever deleted**: at the end of the wizard, the films and series of the folders you choose are added to the library again. An option also deletes the players Cinearr installed.
 
 ## Configuration reference
 
-Settings are grouped in tabs: *General*, *Torrent client*, *Library*, *Quality*, *Subtitles*, *Player*, *Data and diagnostics*. Changes are kept from one tab to another until you click **Save**. Leaving the settings with changes not saved is refused: a red box at the bottom right offers **Save** or **Discard the changes**, and shakes at each new attempt.
+Settings are grouped in tabs: *General*, *Torrent client*, *Library*, *Lists*, *Quality*, *Subtitles*, *Player*, *Data and diagnostics*. Changes are kept from one tab to another until you click **Save**. Leaving the settings with changes not saved is refused: a red box at the bottom right offers **Save** or **Discard the changes**, and shakes at each new attempt.
 
 Posters are those of the original version of each film or series (an American film keeps its American poster, a Japanese one its Japanese poster), or a poster without text when TMDB has none; titles, summaries and genres stay in the language of the pages.
+
+### Import lists
+
+*Settings › Lists* fills the library from lists, as the import lists of Radarr and Sonarr do. **Add a list**, choose its kind, fill in its settings, **Test** it, then **Add**: the list is read at once, then again every 24 hours (*Read the lists again every*, from 6 to 168 hours), and **Read now** reads it whenever you want. Each list shows when it was last read, its number of titles, how many it added, and the titles TMDB does not know (hover to see them).
+
+| Kind | What it reads | Needs |
+|---|---|---|
+| Letterboxd | The watchlist, a list or the films of a member (`https://letterboxd.com/name/watchlist/`, `…/name/list/my-list/`, or just the user name for the watchlist) | A public list |
+| Trakt | The watchlist or a list of a member (public profile), or the popular, trending or anticipated films or series | A Client ID: on trakt.tv, *Settings › Your API Apps › New application* (redirect URI `urn:ietf:wg:oauth:2.0:oob`) |
+| TMDB | A list, a collection, the films of a person (as actor or director), of a company or of a keyword, the popular, top rated, upcoming or now playing films, the popular, top rated or on the air series | The number or the address of the list, collection, person… |
+| RSS feed | Any feed with TMDB or IMDb ids or titles with their year: the Plex watchlist (*app.plex.tv › Settings › Watchlist › RSS feed*), the diary of a Letterboxd member (`https://letterboxd.com/name/rss/`)… | Its address |
+| JSON list | A JSON list at any address, as the custom lists of Radarr and Sonarr: objects with `tmdbId` (or `id`), `imdbId`, `tvdbId`, or `title` and `year` | Its address |
+| StevenLu | The popular films of the StevenLu list | Nothing |
+| Radarr, Sonarr | The films of another Radarr, the series of another Sonarr | Its address and API key |
+
+- Every title of a list is added to the library (films as *Wanted*, series without any episode asked), then only its new titles at each reading. **A title you delete from the library is not added again** by the list. Removing a list from the settings keeps the titles it added.
+- **Search the films as soon as they are added** (in the settings of a list) starts the automatic search of each film added, one after the other. Series are always added without a search: choose their episodes on their page.
+- Titles are matched on TMDB by their id when the list gives one (TMDB, IMDb or TheTVDB), otherwise by their title and year. The history shows each addition (*added to the library from the list …*); beyond 20 at once, one line counts the others.
+- **Import a file** adds once the titles of a CSV file: the export of Letterboxd (*Settings › Data › Export your data*: `watchlist.csv`, `watched.csv`, or a file of the `lists` folder), the export of an IMDb list, watchlist or ratings, or any table whose first line names its columns (`Title` or `Name`, `Year`, `IMDb`/`Const`, `TMDB`…; commas, semicolons or tabs). The file itself is not kept.
+- Not supported, because they need a sign-in through the site or a server of the Radarr project: Plex watchlist by account (use its RSS feed), Simkl, MyAnimeList, AniList, IMDb lists by address (use their CSV export), the TMDB lists of an account.
 
 ### Torrent client
 

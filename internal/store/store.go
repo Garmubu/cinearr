@@ -19,6 +19,7 @@ import (
 	"cinearr/internal/dlclient"
 	"cinearr/internal/i18n"
 	"cinearr/internal/indexer"
+	"cinearr/internal/lists"
 	"cinearr/internal/model"
 	"cinearr/internal/proxy"
 	"cinearr/internal/subtitles"
@@ -104,6 +105,10 @@ type Settings struct {
 	Indexers  []indexer.Config `json:"indexers"`
 	Subtitles SubtitleSettings `json:"subtitles"`
 	Player    PlayerSettings   `json:"player"`
+	// ImportLists fill the library (Radarr's and Sonarr's import lists);
+	// they are read again every ListIntervalHours.
+	ImportLists       []lists.Config `json:"importLists"`
+	ListIntervalHours int            `json:"listIntervalHours"`
 	// Proxy sends the indexer requests (and optionally TMDB and the
 	// subtitles) through an HTTP or SOCKS5 proxy, for instance a VPN's.
 	Proxy proxy.Settings `json:"proxy"`
@@ -124,6 +129,8 @@ func Defaults() Settings {
 		Profile:            decision.ProfileForLanguage("English"),
 		Subtitles:          SubtitleSettings{Auto: true, Languages: []string{"en"}, MinPercent: 50, Providers: []subtitles.Config{}},
 		Player:             PlayerSettings{Fullscreen: false, AudioLang: "eng,en", Resume: true},
+		ImportLists:        []lists.Config{},
+		ListIntervalHours:  24,
 		Port:               7979,
 		Proxy:              proxy.Defaults(),
 	}
@@ -179,6 +186,13 @@ func (st *Settings) migrate() {
 	if sub.Providers == nil {
 		sub.Providers = []subtitles.Config{}
 	}
+	// versions before the import lists
+	if st.ImportLists == nil {
+		st.ImportLists = []lists.Config{}
+	}
+	if st.ListIntervalHours == 0 {
+		st.ListIntervalHours = 24
+	}
 }
 
 func knownClient(kind string) bool {
@@ -199,7 +213,8 @@ type Store struct {
 	series    map[int]*model.Series
 	blocklist []model.BlocklistEntry
 	history   []model.HistoryEvent
-	recovered []Recovery // data files that could not be read at startup
+	lists     map[string]model.ListState // import lists, by id
+	recovered []Recovery                 // data files that could not be read at startup
 }
 
 // DataDir returns the data folder: "data" next to the executable when it
@@ -256,6 +271,11 @@ func Open(dir string) (*Store, error) {
 	}
 	s.note(readList(dir, "blocklist.json", &s.blocklist))
 	s.note(readList(dir, "history.json", &s.history))
+	// the state of the import lists is only a memory of the syncs: a file
+	// that cannot be read starts again empty
+	if err := readJSON(filepath.Join(dir, "lists.json"), &s.lists); err != nil || s.lists == nil {
+		s.lists = map[string]model.ListState{}
+	}
 	return s, nil
 }
 
@@ -551,8 +571,9 @@ func (s *Store) Reset() error {
 	if err := writeJSON(filepath.Join(s.dir, "settings.json"), s.settings); err != nil {
 		return err
 	}
-	s.history, s.blocklist = nil, nil
+	s.history, s.blocklist, s.lists = nil, nil, map[string]model.ListState{}
 	_ = writeJSON(filepath.Join(s.dir, "history.json"), []model.HistoryEvent{})
+	_ = writeJSON(filepath.Join(s.dir, "lists.json"), s.lists)
 	_ = writeJSON(filepath.Join(s.dir, "blocklist.json"), []model.BlocklistEntry{})
 	s.movies = map[int]*model.Movie{}
 	s.series = map[int]*model.Series{}
@@ -560,6 +581,52 @@ func (s *Store) Reset() error {
 		return err
 	}
 	return s.saveSeriesLocked()
+}
+
+// ListState returns the state of an import list (a copy).
+func (s *Store) ListState(id string) model.ListState {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return cloneListState(s.lists[id])
+}
+
+func cloneListState(x model.ListState) model.ListState {
+	x.NotFound = slices.Clone(x.NotFound)
+	x.Seen = slices.Clone(x.Seen)
+	if x.Memo != nil {
+		m := make(map[string]string, len(x.Memo))
+		for k, v := range x.Memo {
+			m[k] = v
+		}
+		x.Memo = m
+	}
+	return x
+}
+
+// SetListState saves the state of an import list.
+func (s *Store) SetListState(id string, x model.ListState) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lists[id] = cloneListState(x)
+	return writeJSON(filepath.Join(s.dir, "lists.json"), s.lists)
+}
+
+// KeepListStates forgets the state of the lists that are no longer in the
+// settings.
+func (s *Store) KeepListStates(ids []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	changed := false
+	for id := range s.lists {
+		if !slices.Contains(ids, id) {
+			delete(s.lists, id)
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return writeJSON(filepath.Join(s.dir, "lists.json"), s.lists)
 }
 
 // Blocklist returns the blocklist.

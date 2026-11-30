@@ -227,3 +227,41 @@ func TestFirstRunOpenSubtitles(t *testing.T) {
 		t.Fatalf("after a reset: providers %+v", p)
 	}
 }
+
+// The state of the import lists is kept between launches, forgotten for
+// the lists removed and emptied by the reset.
+func TestListStates(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetListState("a", model.ListState{Items: 3, Seen: []string{"movie:1"}, Memo: map[string]string{"x": "movie:1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetListState("b", model.ListState{Items: 1}); err != nil {
+		t.Fatal(err)
+	}
+	// a copy: changing it changes nothing
+	got := s.ListState("a")
+	got.Seen[0], got.Memo["x"] = "changed", "changed"
+	if s.ListState("a").Seen[0] != "movie:1" || s.ListState("a").Memo["x"] != "movie:1" {
+		t.Fatal("state shared with the caller")
+	}
+	if err := s.KeepListStates([]string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s2.ListState("a").Items != 3 || s2.ListState("b").Items != 0 {
+		t.Fatalf("after reopening: %+v %+v", s2.ListState("a"), s2.ListState("b"))
+	}
+	if err := s2.Reset(); err != nil {
+		t.Fatal(err)
+	}
+	if s2.ListState("a").Items != 0 {
+		t.Fatal("state kept by the reset")
+	}
+}

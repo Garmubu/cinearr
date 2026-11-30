@@ -45,8 +45,11 @@ type App struct {
 	syncError       string
 	lastProbe       time.Time // last connection check while idle
 	lastSeriesCheck time.Time
-	lastRecycle     time.Time      // last cleanup of the recycle bins
-	meta            MetadataReport // reload of the pages after a language change
+	lastListCheck   time.Time
+	listRuns        map[string]*listRun // import lists being read, by id
+	fileImport      *ListInfo           // last file imported
+	lastRecycle     time.Time           // last cleanup of the recycle bins
+	meta            MetadataReport      // reload of the pages after a language change
 	metaAgain       bool
 	scan            ScanReport // last library scan
 	startScan       bool       // the scan of the launch is done
@@ -274,6 +277,10 @@ func (a *App) Run(ctx context.Context) {
 		if time.Since(a.lastRecycle) > 6*time.Hour {
 			a.lastRecycle = time.Now()
 			diag.Go("recycle bin cleanup", a.cleanRecycle)
+		}
+		if time.Since(a.lastListCheck) > 10*time.Minute && a.Store.Settings().SetupDone {
+			a.lastListCheck = time.Now()
+			diag.Go("import lists", func() { a.syncDueLists(ctx) })
 		}
 		if time.Since(a.lastSeriesCheck) > time.Hour {
 			a.lastSeriesCheck = time.Now()

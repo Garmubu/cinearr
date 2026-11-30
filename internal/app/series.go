@@ -22,27 +22,42 @@ import (
 // AddSeries adds a series from TMDB with all its seasons and episodes.
 // Nothing is downloaded.
 func (a *App) AddSeries(ctx context.Context, tmdbID int) (model.Series, error) {
+	s, _, err := a.addSeries(ctx, tmdbID, origin{})
+	return s, err
+}
+
+// addSeries adds a series from TMDB, unless it is in the library already
+// (added is then false).
+func (a *App) addSeries(ctx context.Context, tmdbID int, o origin) (model.Series, bool, error) {
 	if s, ok := a.Store.Series(tmdbID); ok {
-		return s, nil
+		return s, false, nil
 	}
 	d, err := a.TMDB().TV(ctx, tmdbID)
 	if err != nil {
-		return model.Series{}, err
+		return model.Series{}, false, err
 	}
 	s := seriesFromDetails(d)
 	seasons, err := a.loadSeasons(ctx, d, nil)
 	if err != nil {
-		return model.Series{}, err
+		return model.Series{}, false, err
 	}
 	s.Seasons = seasons
 	s.Added = time.Now()
 	s.Refreshed = time.Now()
 	s.Downloads = []model.SeriesDownload{}
 	if err := a.Store.PutSeries(s); err != nil {
-		return model.Series{}, err
+		return model.Series{}, false, err
 	}
-	a.seriesHistory(s.TmdbID, "added", "%s (%d) added to the library", s.Title, s.Year)
-	return s, nil
+	switch {
+	case o.quiet:
+	case o.list != "":
+		a.seriesHistory(s.TmdbID, "added", "%s (%d) added to the library from the list %s", s.Title, s.Year, o.list)
+	case o.file != "":
+		a.seriesHistory(s.TmdbID, "added", "%s (%d) added to the library from the file %s", s.Title, s.Year, o.file)
+	default:
+		a.seriesHistory(s.TmdbID, "added", "%s (%d) added to the library", s.Title, s.Year)
+	}
+	return s, true, nil
 }
 
 func seriesFromDetails(d *tmdb.TVDetails) model.Series {
