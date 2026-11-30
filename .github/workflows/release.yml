@@ -2,17 +2,22 @@ name: Release
 
 # Pushing a branch named "release/X.Y.Z" (for instance release/0.2.0)
 # publishes that version:
-#   1. tests on Windows, macOS and Linux;
+#   1. tests on Windows and Linux;
 #   2. build of every file (tools/release/package.sh);
-#   3. Windows installer (Inno Setup) and macOS disk images, on their systems;
+#   3. Windows installer (Inno Setup), on Windows;
 #   4. tag vX.Y.Z and GitHub release with every file and checksums.txt.
-#   5. deletion of the release/X.Y.Z branch (kept if anything failed).
+#   5. deletion of the release/X.Y.Z branch (kept if anything failed);
+#   6. start of the "Release macOS" workflow (release-macos.yml), which runs
+#      the tests on macOS and adds the macOS disk images to the release.
+# Nothing here waits for a macOS machine: GitHub sometimes has none for a
+# long time, and the Windows and Linux files are published all the same.
 on:
   push:
     branches: ['release/*']
 
 permissions:
   contents: write
+  actions: write # starts the "Release macOS" workflow
 
 concurrency:
   group: release
@@ -46,7 +51,7 @@ jobs:
     needs: version
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -107,34 +112,8 @@ jobs:
           name: setup
           path: setup/*.exe
 
-  macos-dmg:
-    needs: [version, package]
-    runs-on: macos-latest
-    steps:
-      - uses: actions/download-artifact@v7
-        with:
-          name: dist
-          path: dist
-      - name: Sign (ad hoc) and build the disk images
-        run: |
-          v="${{ needs.version.outputs.version }}"
-          mkdir -p dmg
-          for pair in arm64:apple-silicon amd64:intel; do
-            arch="${pair%%:*}"; label="${pair##*:}"
-            stage="stage-$arch"
-            mkdir -p "$stage"
-            tar -xf "dist/macos-$arch.app.tar" -C "$stage"
-            codesign --force --deep --sign - "$stage/Cinearr.app"
-            ln -s /Applications "$stage/Applications"
-            hdiutil create -volname "Cinearr $v" -srcfolder "$stage" -ov -format UDZO "dmg/Cinearr-$v-macos-$label.dmg"
-          done
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dmg
-          path: dmg/*.dmg
-
   publish:
-    needs: [version, windows-setup, macos-dmg]
+    needs: [version, windows-setup]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -145,20 +124,26 @@ jobs:
         run: |
           v="${{ needs.version.outputs.version }}"
           mkdir -p out
-          cp artifacts/setup/*.exe artifacts/dmg/*.dmg out/
+          cp artifacts/setup/*.exe out/
           cp artifacts/dist/Cinearr-*-windows-*-portable.zip artifacts/dist/Cinearr-*-linux-*.tar.gz out/
           (cd out && sha256sum * > checksums.txt)
           ls -la out
-          # the entry "## [X.Y.Z]" of CHANGELOG.md, when there is one
+          # the entry "## [X.Y.Z]" of CHANGELOG.md, when there is one, and a
+          # line about the macOS disk images that "Release macOS" removes
+          # once it has added them (the HTML comment marks it)
           awk -v v="$v" '/^## \[/{on = index($0, "[" v "]") > 0; next} on' CHANGELOG.md > notes.md
+          if [ -s notes.md ]; then echo changelog > from.txt; fi
+          printf '\n_macOS: the disk images are not available yet; they are added to this release as soon as GitHub provides a macOS machine to build them._ <!-- macos -->\n' >> notes.md
       - name: Tag and release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v="${{ needs.version.outputs.version }}"
-          notes=(--generate-notes)
-          if [ -s notes.md ]; then notes=(--notes-file notes.md); fi
-          gh release create "v$v" out/* --target "$GITHUB_SHA" --title "Cinearr $v" "${notes[@]}"
+          # without an entry in CHANGELOG.md, GitHub writes the notes from
+          # the pull requests, after the line about macOS
+          extra=()
+          if [ ! -f from.txt ]; then extra=(--generate-notes); fi
+          gh release create "v$v" out/* --target "$GITHUB_SHA" --title "Cinearr $v" --notes-file notes.md "${extra[@]}"
       # everything passed and the release is published: the tag vX.Y.Z keeps
       # the code, so the release/X.Y.Z branch is no longer needed (after a
       # failure it stays, to push a fix or run the workflow again)
@@ -166,3 +151,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$GITHUB_REF_NAME"
+      # the macOS disk images, in their own workflow: a macOS machine may
+      # take hours to come, and this run (which holds the "release" group)
+      # must not wait for it. If it cannot be started, start it by hand:
+      # Actions › Release macOS › Run workflow, with the version.
+      - name: Start the macOS disk images
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          if gh workflow run release-macos.yml -R "$GITHUB_REPOSITORY" --ref "v$v" -f version="$v"; then
+            echo "::notice::The macOS disk images are built by the Release macOS workflow and added to the release when a macOS machine is available."
+          else
+            echo "::warning::The Release macOS workflow could not be started: run it by hand (Actions › Release macOS › Run workflow, version $v). The release says that the macOS version is not available yet."
+          fi

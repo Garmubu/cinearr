@@ -54,7 +54,7 @@ Your settings and your library are kept in a data folder of your user account, a
 
 ### macOS
 
-Open the `.dmg` and drag **Cinearr** into **Applications**. To update, download the new `.dmg` and replace the application; **Check for updates** in the settings tells you when there is one. To uninstall, move Cinearr to the Trash, and delete its data folder if you no longer need it.
+Open the `.dmg` and drag **Cinearr** into **Applications**. The disk images of a new version are added to its release page a little after the Windows and Linux files (later when GitHub has no macOS machine available to build them); the release page says so until then. To update, download the new `.dmg` and replace the application; **Check for updates** in the settings tells you when there is one. To uninstall, move Cinearr to the Trash, and delete its data folder if you no longer need it.
 
 ### Linux
 

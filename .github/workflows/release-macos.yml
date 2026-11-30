@@ -1,0 +1,112 @@
+name: Release macOS
+
+# Adds the macOS disk images (Apple silicon and Intel) to a published
+# release, after the tests on macOS:
+#   1. build of Cinearr.app from the tag vX.Y.Z (tools/release/package.sh,
+#      on Linux, with the built-in keys);
+#   2. on macOS: tests, ad hoc signature and disk images;
+#   3. upload of the disk images and of the new checksums.txt to the
+#      release, whose notes no longer say that the macOS version is missing.
+# The Release workflow starts it once the release is published, so that the
+# Windows and Linux files never wait for a macOS machine (GitHub sometimes
+# has none for hours). It can also be started by hand, to add the disk
+# images afterwards: Actions › Release macOS › Run workflow, with the
+# version. When the macOS tests fail, the run is red and the release keeps
+# its files without the disk images.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the published release (X.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-macos-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  apps:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Version and release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ inputs.version }}
+        run: |
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The version must be MAJOR.MINOR.PATCH (for instance 0.6.1), not $V"
+            exit 1
+          fi
+          if ! gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null; then
+            echo "::error::There is no release v$V: publish it first (branch release/$V)"
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ inputs.version }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Build Cinearr.app
+        env:
+          # application keys built into Cinearr (Settings › Secrets › Actions)
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: tools/release/package.sh "${{ inputs.version }}" "$GITHUB_REPOSITORY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-apps
+          path: dist/macos-*.app.tar
+
+  dmg:
+    needs: apps
+    runs-on: macos-latest
+    # the run itself, not the wait for a macOS machine
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ inputs.version }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go vet ./...
+      - run: go test ./...
+      - uses: actions/download-artifact@v7
+        with:
+          name: macos-apps
+          path: dist
+      - name: Sign (ad hoc) and build the disk images
+        env:
+          V: ${{ inputs.version }}
+        run: |
+          mkdir -p dmg
+          for pair in arm64:apple-silicon amd64:intel; do
+            arch="${pair%%:*}"; label="${pair##*:}"
+            stage="stage-$arch"
+            mkdir -p "$stage"
+            tar -xf "dist/macos-$arch.app.tar" -C "$stage"
+            codesign --force --deep --sign - "$stage/Cinearr.app"
+            ln -s /Applications "$stage/Applications"
+            hdiutil create -volname "Cinearr $V" -srcfolder "$stage" -ov -format UDZO "dmg/Cinearr-$V-macos-$label.dmg"
+          done
+      - name: Add them to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ inputs.version }}
+        run: |
+          gh release upload "v$V" dmg/*.dmg --clobber -R "$GITHUB_REPOSITORY"
+          # checksums.txt of every file of the release, the disk images included
+          mkdir sums
+          gh release download "v$V" -D sums -R "$GITHUB_REPOSITORY"
+          rm -f sums/checksums.txt
+          (cd sums && shasum -a 256 * > ../checksums.txt)
+          cat checksums.txt
+          gh release upload "v$V" checksums.txt --clobber -R "$GITHUB_REPOSITORY"
+          # the notes no longer say that the macOS version is missing
+          gh release view "v$V" -R "$GITHUB_REPOSITORY" --json body -q .body | sed '/<!-- macos -->/d' > notes.md
+          gh release edit "v$V" -R "$GITHUB_REPOSITORY" --notes-file notes.md

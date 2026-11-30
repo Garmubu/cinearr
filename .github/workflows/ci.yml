@@ -7,8 +7,23 @@ jobs:
   test:
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go vet ./...
+      - run: go test ./...
+  # macOS on its own: GitHub sometimes has no macOS machine for a long time
+  # (the job waits in the queue, then is cancelled). No other job waits for
+  # it and it is not a required check of main, so a pull request can be
+  # merged without it; when its tests really fail, the job and the run are
+  # red. timeout-minutes counts the run, not the wait in the queue.
+  test-macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
