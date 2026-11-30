@@ -45,27 +45,30 @@ const (
 
 // Movie is a film added to the library.
 type Movie struct {
-	TmdbID            int            `json:"tmdbId"`
-	ImdbID            string         `json:"imdbId,omitempty"`
-	Title             string         `json:"title"`
-	OriginalTitle     string         `json:"originalTitle,omitempty"`
-	EnglishTitle      string         `json:"englishTitle,omitempty"`
-	OriginalLanguage  string         `json:"originalLanguage,omitempty"`
-	AlternativeTitles []string       `json:"alternativeTitles,omitempty"`
-	Year              int            `json:"year"`
-	Runtime           int            `json:"runtime"`
-	Overview          string         `json:"overview,omitempty"`
-	PosterPath        string         `json:"posterPath,omitempty"`
-	BackdropPath      string         `json:"backdropPath,omitempty"`
-	Genres            []string       `json:"genres,omitempty"`
-	Countries         []string       `json:"countries,omitempty"` // of origin, ISO 3166-1
-	Rating            float64        `json:"rating,omitempty"`
-	Status            string         `json:"status"`
-	StatusMessage     string         `json:"statusMessage,omitempty"`
-	Added             time.Time      `json:"added"`
-	File              *MovieFile     `json:"file,omitempty"`
-	Download          *Download      `json:"download,omitempty"`
-	Subtitles         []SubtitleFile `json:"subtitles,omitempty"`
+	TmdbID            int       `json:"tmdbId"`
+	ImdbID            string    `json:"imdbId,omitempty"`
+	Title             string    `json:"title"`
+	OriginalTitle     string    `json:"originalTitle,omitempty"`
+	EnglishTitle      string    `json:"englishTitle,omitempty"`
+	OriginalLanguage  string    `json:"originalLanguage,omitempty"`
+	AlternativeTitles []string  `json:"alternativeTitles,omitempty"`
+	Year              int       `json:"year"`
+	Runtime           int       `json:"runtime"`
+	Overview          string    `json:"overview,omitempty"`
+	PosterPath        string    `json:"posterPath,omitempty"`
+	BackdropPath      string    `json:"backdropPath,omitempty"`
+	Genres            []string  `json:"genres,omitempty"`
+	Countries         []string  `json:"countries,omitempty"` // of origin, ISO 3166-1
+	Rating            float64   `json:"rating,omitempty"`
+	Status            string    `json:"status"`
+	StatusMessage     string    `json:"statusMessage,omitempty"`
+	Added             time.Time `json:"added"`
+	// FoundByScan: the film was added by the reading of the films folder
+	// (a file there), not by the user nor by a list.
+	FoundByScan bool           `json:"foundByScan,omitempty"`
+	File        *MovieFile     `json:"file,omitempty"`
+	Download    *Download      `json:"download,omitempty"`
+	Subtitles   []SubtitleFile `json:"subtitles,omitempty"`
 }
 
 // MovieFile is the imported video file.

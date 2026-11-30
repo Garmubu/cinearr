@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log"
@@ -21,6 +22,9 @@ func fakeTMDB() *httptest.Server {
 	films := []map[string]any{
 		{"id": 27205, "title": "Inception", "original_title": "Inception", "release_date": "2010-07-15", "origin_country": []string{"US", "GB"}},
 		{"id": 603, "title": "Matrix", "original_title": "The Matrix", "release_date": "1999-03-30", "production_countries": []map[string]string{{"iso_3166_1": "AU"}}},
+		// two films of the same title, the most known first
+		{"id": 74001, "title": "Ubu roi", "original_title": "Ubu roi", "release_date": "1974-01-01"},
+		{"id": 65001, "title": "Ubu roi", "original_title": "Ubu roi", "release_date": "1965-01-01"},
 	}
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		enc := json.NewEncoder(w)
@@ -298,5 +302,103 @@ func TestSyncMovieSubtitles(t *testing.T) {
 	}
 	if m, _ := st.Movie(27205); len(m.Subtitles) != 1 || m.Subtitles[0].Path != en {
 		t.Fatalf("after deletion: %+v", m.Subtitles)
+	}
+}
+
+// A file the scan linked to the wrong film (a folder without a year) goes
+// to the right one once its folder gives the year. The wrong film leaves
+// the library when the scan had added it for this file, and goes back to
+// Wanted when the user had added it. A year that matches no film keeps the
+// link, with a note; a TMDB id in the name wins.
+func TestScanYearOfFolder(t *testing.T) {
+	srv := fakeTMDB()
+	defer srv.Close()
+	old := tmdb.APIBase
+	tmdb.APIBase = srv.URL
+	defer func() { tmdb.APIBase = old }()
+	dir := t.TempDir()
+	films := filepath.Join(dir, "Films")
+	touch(t, filepath.Join(films, "Ubu roi", "Ubu.Roi.mkv"))
+	touch(t, filepath.Join(films, "Ubu roi", "Ubu.Roi.fr.srt"))
+	st, err := store.Open(filepath.Join(dir, "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := st.Settings()
+	s.TMDBKey, s.LibraryPath = "k", films
+	_ = st.SaveSettings(s)
+	a := New(st, log.New(io.Discard, "", 0))
+	scan := func() ScanReport {
+		var r ScanReport
+		a.scanFilms(context.Background(), films, &r)
+		return r
+	}
+	rename := func(from, to string) {
+		t.Helper()
+		if err := os.Rename(filepath.Join(films, from), filepath.Join(films, to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notes := func(r ScanReport) string { return strings.Join(r.Notes, "\n") }
+
+	scan()
+	if m, ok := st.Movie(74001); !ok || m.File == nil || !m.FoundByScan {
+		t.Fatalf("first scan: %+v", m)
+	}
+
+	// the user writes the year in the name of the folder
+	rename("Ubu roi", "Ubu roi (1965)")
+	r := scan()
+	m, ok := st.Movie(65001)
+	if !ok || m.File == nil || !strings.Contains(m.File.Path, "Ubu roi (1965)") || len(m.Subtitles) != 1 || m.Status != model.StatusAvailable {
+		t.Fatalf("1965: %+v", m)
+	}
+	if _, ok := st.Movie(74001); ok {
+		t.Fatal("the film the scan had added for this file is still in the library")
+	}
+	if !strings.Contains(notes(r), "is in fact Ubu roi (1965)") {
+		t.Errorf("notes: %q", r.Notes)
+	}
+	if r := scan(); len(r.Notes) != 0 || len(r.Added) != 0 {
+		t.Errorf("second scan changed something: %+v", r)
+	}
+
+	// a film the user added stays, as Wanted
+	_ = st.PutMovie(model.Movie{TmdbID: 74001, Title: "Ubu roi", Year: 1974, Status: model.StatusWanted, Added: time.Now().Add(-time.Hour)})
+	rename("Ubu roi (1965)", "Ubu roi (1974)")
+	scan()
+	if m, _ := st.Movie(74001); m.File == nil || m.Status != model.StatusAvailable {
+		t.Fatalf("1974 of the user: %+v", m)
+	}
+	if _, ok := st.Movie(65001); ok {
+		t.Fatal("1965 added by the scan kept")
+	}
+	rename("Ubu roi (1974)", "Ubu roi (1965)")
+	scan()
+	if m, _ := st.Movie(74001); m.File != nil || m.Status != model.StatusWanted || !strings.Contains(m.StatusMessage, "1965") {
+		t.Fatalf("1974 of the user after the change: %+v", m)
+	}
+	if m, _ := st.Movie(65001); m.File == nil {
+		t.Fatal("1965 not linked")
+	}
+
+	// a year no film of that name has: the link stays, with a note
+	rename("Ubu roi (1965)", "Ubu roi (1990)")
+	r = scan()
+	if m, _ := st.Movie(65001); m.File == nil || !strings.Contains(m.File.Path, "Ubu roi (1990)") {
+		t.Fatalf("link lost: %+v", m)
+	}
+	if !strings.Contains(notes(r), "the year 1990") {
+		t.Errorf("notes: %q", r.Notes)
+	}
+
+	// a TMDB id in the name
+	rename("Ubu roi (1990)", "Matrix {tmdb-603}")
+	scan()
+	if m, _ := st.Movie(603); m.File == nil {
+		t.Fatalf("Matrix: %+v", m)
+	}
+	if _, ok := st.Movie(65001); ok {
+		t.Fatal("1965 added by the scan kept")
 	}
 }

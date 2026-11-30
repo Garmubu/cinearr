@@ -134,24 +134,37 @@ func (a *App) scanFilms(ctx context.Context, root string, r *ScanReport) {
 	for _, v := range found {
 		byName[strings.ToLower(filepath.Base(v.path))] = append(byName[strings.ToLower(filepath.Base(v.path))], v)
 	}
-	// files of the library: still there, moved (same name), or gone
+	// files of the library: still there, moved (same name), or gone; a
+	// file whose folder now names another film (its year changed, a TMDB
+	// id was added) goes to that film
+	var moves []relink
 	for _, m := range movies {
 		if m.File == nil || m.Status == model.StatusImporting {
 			continue
 		}
-		if _, err := os.Stat(m.File.Path); err == nil {
-			known[pathKey(m.File.Path)] = m.TmdbID
-			continue
+		cur, moved := video{}, false
+		if fi, err := os.Stat(m.File.Path); err == nil {
+			cur = video{m.File.Path, fi.Size()}
+		} else if vs := byName[strings.ToLower(filepath.Base(m.File.Path))]; len(vs) == 1 {
+			cur, moved = vs[0], true
 		}
-		if vs := byName[strings.ToLower(filepath.Base(m.File.Path))]; len(vs) == 1 {
-			np, size := vs[0].path, vs[0].size
-			known[pathKey(np)] = m.TmdbID
-			a.Store.UpdateMovie(m.TmdbID, func(x *model.Movie) {
-				if x.File != nil {
-					x.File.Path, x.File.Size = np, size
-				}
-			})
-			r.Linked++
+		if cur.path != "" {
+			if to, note := a.otherFilm(ctx, m, cur.path, root); to != 0 {
+				moves = append(moves, relink{m, cur, to})
+				known[pathKey(cur.path)] = m.TmdbID
+				continue
+			} else if note != "" {
+				r.Notes = append(r.Notes, note)
+			}
+			known[pathKey(cur.path)] = m.TmdbID
+			if moved {
+				a.Store.UpdateMovie(m.TmdbID, func(x *model.Movie) {
+					if x.File != nil {
+						x.File.Path, x.File.Size = cur.path, cur.size
+					}
+				})
+				r.Linked++
+			}
 			continue
 		}
 		if !reachable(m.File.Path, root) {
@@ -166,6 +179,14 @@ func (a *App) scanFilms(ctx context.Context, root string, r *ScanReport) {
 			x.StatusMessage = i18n.T("The file is no longer in the films folder")
 		})
 	}
+	for _, mv := range moves {
+		if ctx.Err() != nil {
+			return
+		}
+		if id := a.relinkFilm(ctx, mv, r); id != 0 {
+			known[pathKey(mv.file.path)] = id
+		}
+	}
 
 	for _, v := range found {
 		if ctx.Err() != nil {
@@ -174,14 +195,7 @@ func (a *App) scanFilms(ctx context.Context, root string, r *ScanReport) {
 		if _, ok := known[pathKey(v.path)]; ok {
 			continue
 		}
-		name := filepath.Base(v.path)
-		if !samePath(filepath.Dir(v.path), root) {
-			name = filepath.Base(filepath.Dir(v.path)) // "Title (Year)"
-		}
-		title, year, imdb, tmdbID := movieName(name)
-		if title == "" && tmdbID == 0 && imdb == "" {
-			title, year, imdb, tmdbID = movieName(filepath.Base(v.path))
-		}
+		title, year, imdb, tmdbID := videoName(v.path, root)
 		movies = a.Store.Movies()
 		var target *model.Movie
 		if tmdbID > 0 {
@@ -215,7 +229,7 @@ func (a *App) scanFilms(ctx context.Context, root string, r *ScanReport) {
 					continue
 				}
 				m := movieFromDetails(d)
-				m.Status, m.Added, m.File = model.StatusAvailable, time.Now(), fileFor(v)
+				m.Status, m.Added, m.File, m.FoundByScan = model.StatusAvailable, time.Now(), fileFor(v), true
 				m.Subtitles, _ = sideSubtitles(v.path, nil)
 				if err := a.Store.PutMovie(m); err != nil {
 					r.Errors = append(r.Errors, err.Error())
@@ -254,4 +268,187 @@ func (a *App) scanFilms(ctx context.Context, root string, r *ScanReport) {
 			a.Store.UpdateMovie(m.TmdbID, func(x *model.Movie) { x.Subtitles = subs })
 		}
 	}
+}
+
+// videoName reads the title, year and ids a video of the films folder gives
+// by its folder ("Title (Year)", the folder directly in the films folder),
+// or by its own name when it is at the root of the films folder or its
+// folder says nothing.
+func videoName(path, root string) (title string, year int, imdb string, tmdbID int) {
+	name := filepath.Base(path)
+	if rel, err := filepath.Rel(root, path); err == nil && !strings.HasPrefix(rel, "..") {
+		if parts := strings.Split(filepath.ToSlash(rel), "/"); len(parts) > 1 {
+			name = parts[0]
+		}
+	}
+	title, year, imdb, tmdbID = movieName(name)
+	if title == "" && tmdbID == 0 && imdb == "" {
+		title, year, imdb, tmdbID = movieName(filepath.Base(path))
+	}
+	return title, year, imdb, tmdbID
+}
+
+// hasTitle reports whether a title is one of the titles of a film.
+func hasTitle(m model.Movie, title string) bool {
+	key := parser.CleanMovieTitle(title)
+	for _, t := range append([]string{m.Title, m.OriginalTitle, m.EnglishTitle}, m.AlternativeTitles...) {
+		if t != "" && parser.CleanMovieTitle(t) == key {
+			return true
+		}
+	}
+	return false
+}
+
+// otherFilm checks that the name of the folder of a file of the library
+// (or its own name at the root) still designates the film it is linked to.
+// A TMDB or IMDb id of another film, or a year more than one year away from
+// the film's, makes it look for the film of that name and year: its id is
+// returned, or 0 when none is found (the link is then kept and note says
+// why). A title that is not the film's moves the file only to a film of
+// exactly that title. Files named by Cinearr ("Title (Year)") always match.
+func (a *App) otherFilm(ctx context.Context, m model.Movie, path, root string) (int, string) {
+	title, year, imdb, tmdbID := videoName(path, root)
+	if tmdbID > 0 {
+		if tmdbID != m.TmdbID {
+			return tmdbID, ""
+		}
+		return 0, ""
+	}
+	if imdb != "" && m.ImdbID != "" {
+		if strings.EqualFold(imdb, m.ImdbID) {
+			return 0, ""
+		}
+		if id, err := a.identifyMovie(ctx, "", 0, imdb, 0); err == nil && id != 0 && id != m.TmdbID {
+			return id, ""
+		}
+		return 0, ""
+	}
+	yearOff := year > 0 && m.Year > 0 && abs(year-m.Year) > 1
+	if !yearOff && (title == "" || hasTitle(m, title)) {
+		return 0, ""
+	}
+	if t := matchMovie(a.Store.Movies(), title, year); t != nil {
+		if t.TmdbID != m.TmdbID {
+			return t.TmdbID, ""
+		}
+		return 0, ""
+	}
+	list, _, err := a.TMDB().SearchPage(ctx, title, year, 1)
+	if err != nil {
+		return 0, "" // TMDB cannot answer: the link is kept, checked again next time
+	}
+	id := exactMatch(list, title, year)
+	if yearOff && id == 0 {
+		id = bestMatch(list, title, year)
+	}
+	if id == 0 || id == m.TmdbID {
+		if yearOff {
+			return 0, i18n.Tf("%s: the year %d of its name is not the one of the film it is linked to, %s (%d), and TMDB has no film of that name and year",
+				path, year, m.Title, m.Year)
+		}
+		return 0, ""
+	}
+	return id, ""
+}
+
+// exactMatch picks the TMDB result of exactly that title (and year, ±1).
+func exactMatch(list []tmdb.Summary, title string, year int) int {
+	key := parser.CleanMovieTitle(title)
+	for _, s := range list {
+		if year > 0 && s.Year > 0 && abs(year-s.Year) > 1 {
+			continue
+		}
+		if parser.CleanMovieTitle(s.Title) == key || parser.CleanMovieTitle(s.OriginalTitle) == key {
+			return s.ID
+		}
+	}
+	return 0
+}
+
+// relink is a file of the library whose name designates another film.
+type relink struct {
+	from model.Movie
+	file video
+	to   int
+}
+
+// foundByScan reports whether a film was added to the library by the scan
+// of the films folder. Films added before this was recorded are recognised
+// by their file: not downloaded by Cinearr, attached the moment the film
+// was added.
+func foundByScan(m model.Movie) bool {
+	if m.FoundByScan {
+		return true
+	}
+	f := m.File
+	if f == nil || m.Download != nil || f.TorrentHash != "" {
+		return false
+	}
+	d := f.Imported.Sub(m.Added)
+	return d > -time.Minute && d < time.Minute && f.ReleaseTitle == parser.RemoveFileExtension(filepath.Base(f.Path))
+}
+
+// relinkFilm moves a file to the film its name designates, added to the
+// library if needed, with its subtitles. The film it was linked to goes
+// back to Wanted, or leaves the library when the scan had added it for this
+// file only. It returns the film the file belongs to now (0: unchanged).
+func (a *App) relinkFilm(ctx context.Context, mv relink, r *ScanReport) int {
+	from := mv.from
+	target, inLibrary := a.Store.Movie(mv.to)
+	if inLibrary {
+		if target.Download != nil || target.File != nil && fileExists(target.File.Path) {
+			r.Notes = append(r.Notes, i18n.Tf("%s: its name designates %s (%d), which already has a file; it stays with %s (%d)",
+				mv.file.path, target.Title, target.Year, from.Title, from.Year))
+			return 0
+		}
+	} else {
+		d, err := a.TMDB().Movie(ctx, mv.to)
+		if err != nil {
+			r.Errors = append(r.Errors, err.Error())
+			return 0
+		}
+		target = movieFromDetails(d)
+		target.Added, target.FoundByScan = time.Now(), true
+	}
+	f := *from.File
+	f.Path, f.Size = mv.file.path, mv.file.size
+	subs, _ := sideSubtitles(mv.file.path, from.Subtitles)
+
+	// the film it was linked to
+	if foundByScan(from) {
+		if err := a.Store.DeleteMovie(from.TmdbID); err != nil {
+			r.Errors = append(r.Errors, err.Error())
+			return 0
+		}
+		a.history(from.TmdbID, "deleted", "%s (%d) removed from the library: its file is in fact %s (%d)", from.Title, from.Year, target.Title, target.Year)
+	} else {
+		a.Store.UpdateMovie(from.TmdbID, func(x *model.Movie) {
+			x.File, x.Subtitles = nil, nil
+			if x.Download == nil {
+				x.Status = model.StatusWanted
+			}
+			x.StatusMessage = i18n.Tf("Its file was in fact %s (%d)", target.Title, target.Year)
+		})
+	}
+	if inLibrary {
+		a.Store.UpdateMovie(target.TmdbID, func(x *model.Movie) {
+			x.File, x.Subtitles, x.Status, x.StatusMessage = &f, subs, model.StatusAvailable, ""
+		})
+	} else {
+		target.File, target.Subtitles, target.Status = &f, subs, model.StatusAvailable
+		if err := a.Store.PutMovie(target); err != nil {
+			r.Errors = append(r.Errors, err.Error())
+			return 0
+		}
+		r.Added = append(r.Added, fmt.Sprintf("%s (%d)", target.Title, target.Year))
+	}
+	a.history(target.TmdbID, "imported", "%s (%d) linked to the file of %s (%d): the name of its folder designates this film", target.Title, target.Year, from.Title, from.Year)
+	r.Notes = append(r.Notes, i18n.Tf("The file of %s (%d) is in fact %s (%d), as the name of its folder says: it is now linked to it", from.Title, from.Year, target.Title, target.Year))
+	r.Linked++
+	return target.TmdbID
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }
