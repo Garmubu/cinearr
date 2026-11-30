@@ -13,6 +13,18 @@ name: Release macOS
 # images afterwards: Actions › Release macOS › Run workflow, with the
 # version. When the macOS tests fail, the run is red and the release keeps
 # its files without the disk images.
+#
+# No macOS machine: GitHub cancels a job that waits about 15 minutes for one
+# ("not acquired by Runner"), and this cannot be changed. The "again" job
+# then starts a new run of this workflow, and so on for RETRY_HOURS after
+# the first attempt: the disk images come as soon as a machine is free,
+# without anyone watching. Each attempt is one run, named with its number;
+# its waits cost nothing (standard runners are free for public
+# repositories). A real failure (tests, signature, upload) is not retried.
+# To stop the attempts, cancel the run in progress (and the one waiting
+# behind it, if any).
+run-name: Release macOS ${{ inputs.version }} (attempt ${{ inputs.attempt || 1 }})
+
 on:
   workflow_dispatch:
     inputs:
@@ -20,9 +32,24 @@ on:
         description: Version of the published release (X.Y.Z)
         required: true
         type: string
+      attempt:
+        description: Number of this attempt (set by the workflow itself)
+        required: false
+        type: number
+        default: 1
+      since:
+        description: Time of the first attempt, in seconds since 1970 (set by the workflow itself)
+        required: false
+        type: string
+        default: ''
+
+env:
+  # how long the attempts go on when GitHub has no macOS machine
+  RETRY_HOURS: 24
 
 permissions:
   contents: write
+  actions: write # the next attempt
 
 concurrency:
   group: release-macos-${{ inputs.version }}
@@ -110,3 +137,30 @@ jobs:
           # the notes no longer say that the macOS version is missing
           gh release view "v$V" -R "$GITHUB_REPOSITORY" --json body -q .body | sed '/<!-- macos -->/d' > notes.md
           gh release edit "v$V" -R "$GITHUB_REPOSITORY" --notes-file notes.md
+
+  # GitHub had no macOS machine and cancelled the job: next attempt, unless
+  # RETRY_HOURS have passed since the first one. A run cancelled by hand
+  # (Cancel workflow) starts no new attempt: that is how to stop them.
+  again:
+    needs: dmg
+    if: ${{ !cancelled() && needs.dmg.result == 'cancelled' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: New attempt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ inputs.version }}
+          ATTEMPT: ${{ inputs.attempt || 1 }}
+          SINCE: ${{ inputs.since }}
+        run: |
+          now=$(date +%s)
+          since=${SINCE:-$now}
+          elapsed=$(( (now - since) / 60 ))
+          if [ "$elapsed" -ge $(( RETRY_HOURS * 60 )) ]; then
+            echo "::error::No macOS machine for $RETRY_HOURS hours ($ATTEMPT attempts): start Release macOS again by hand (Actions › Release macOS › Run workflow, version $V)."
+            exit 1
+          fi
+          next=$(( ATTEMPT + 1 ))
+          gh workflow run release-macos.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            -f version="$V" -f attempt="$next" -f since="$since"
+          echo "::notice::No macOS machine available (attempt $ATTEMPT, $elapsed minutes since the first): attempt $next started."

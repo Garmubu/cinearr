@@ -160,8 +160,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v="${{ needs.version.outputs.version }}"
-          if gh workflow run release-macos.yml -R "$GITHUB_REPOSITORY" --ref "v$v" -f version="$v"; then
-            echo "::notice::The macOS disk images are built by the Release macOS workflow and added to the release when a macOS machine is available."
+          if gh workflow run release-macos.yml -R "$GITHUB_REPOSITORY" --ref "v$v" -f version="$v" -f since="$(date +%s)"; then
+            echo "::notice::The macOS disk images are built by the Release macOS workflow and added to the release when a macOS machine is available (new attempts for up to 24 hours)."
           else
             echo "::warning::The Release macOS workflow could not be started: run it by hand (Actions › Release macOS › Run workflow, version $v). The release says that the macOS version is not available yet."
           fi
