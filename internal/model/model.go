@@ -58,6 +58,7 @@ type Movie struct {
 	PosterPath        string         `json:"posterPath,omitempty"`
 	BackdropPath      string         `json:"backdropPath,omitempty"`
 	Genres            []string       `json:"genres,omitempty"`
+	Countries         []string       `json:"countries,omitempty"` // of origin, ISO 3166-1
 	Rating            float64        `json:"rating,omitempty"`
 	Status            string         `json:"status"`
 	StatusMessage     string         `json:"statusMessage,omitempty"`
@@ -174,6 +175,7 @@ type Series struct {
 	PosterPath        string           `json:"posterPath,omitempty"`
 	BackdropPath      string           `json:"backdropPath,omitempty"`
 	Genres            []string         `json:"genres,omitempty"`
+	Countries         []string         `json:"countries,omitempty"` // of origin, ISO 3166-1
 	Rating            float64          `json:"rating,omitempty"`
 	Network           string           `json:"network,omitempty"`
 	State             string           `json:"state,omitempty"` // TMDB status: Returning Series, Ended…

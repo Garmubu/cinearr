@@ -272,6 +272,7 @@ func (a *App) Run(ctx context.Context) {
 				// deleted by hand while Cinearr was closed are taken into account
 				a.StartScan()
 				diag.Go("original posters", a.originalPosters)
+				diag.Go("countries of origin", a.originCountries)
 			}
 		}
 		if time.Since(a.lastRecycle) > 6*time.Hour {

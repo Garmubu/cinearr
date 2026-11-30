@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -238,6 +239,7 @@ func (s Summary) Released(now time.Time) bool {
 // Details is the full record of a film.
 type Details struct {
 	Summary
+	Origin
 	ImdbID  string `json:"imdb_id"`
 	Runtime int    `json:"runtime"`
 	Tagline string `json:"tagline"`
@@ -268,6 +270,34 @@ type Details struct {
 			Type string `json:"type"`
 		} `json:"results"`
 	} `json:"videos"`
+}
+
+// Origin are the countries of a film or a series: of origin, else of
+// production.
+type Origin struct {
+	OriginCountry       []string `json:"origin_country"`
+	ProductionCountries []struct {
+		Code string `json:"iso_3166_1"`
+	} `json:"production_countries"`
+}
+
+// Countries gives the countries of origin (ISO 3166-1 codes), else the
+// countries of production.
+func (o Origin) Countries() []string {
+	out := []string{}
+	for _, c := range o.OriginCountry {
+		if c = strings.ToUpper(strings.TrimSpace(c)); c != "" && !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	if len(out) == 0 {
+		for _, c := range o.ProductionCountries {
+			if code := strings.ToUpper(strings.TrimSpace(c.Code)); code != "" && !slices.Contains(out, code) {
+				out = append(out, code)
+			}
+		}
+	}
+	return out
 }
 
 // Person is an actor or a crew member, with the path of the photo.

@@ -4,6 +4,8 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+- Library: a sort button, left of the filter, orders the films and series alphabetically, by date added, by genre, by decade of release or by country of origin (the last three under headings); choosing the same sort again reverses it, and *No sort* comes back to the usual order. The sort and the filters combine. The countries of origin of the titles already in the library are read once from TMDB.
+- Library: the button that updates the library shows its icon only.
 - Import lists (*Settings › Lists*), as in Radarr and Sonarr: a Letterboxd watchlist or list, Trakt (watchlist, list, popular, trending, anticipated), TMDB (list, collection, person, company, keyword, charts), an RSS feed (Plex watchlist, Letterboxd diary…), a JSON list, StevenLu, another Radarr or Sonarr. A list is read when it is added and then every 24 hours; its new titles are added to the library, a title deleted from the library is not added again, and the films can be searched as soon as they are added. A CSV file exported from Letterboxd or IMDb (or any table of titles) can also be imported once.
 - The update started from the settings (or with `update.exe`) closes every running Cinearr with its window before installing: only the new version is open afterwards. A Cinearr window left open by a Cinearr that stopped is closed at the next launch.
 - The windows of the update (its questions, then the progress of the installation), those of the uninstallation and the window of Cinearr started again after an update open in front of the other windows.

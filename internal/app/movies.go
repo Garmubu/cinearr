@@ -80,6 +80,7 @@ func movieFromDetails(d *tmdb.Details) model.Movie {
 		m.Genres = append(m.Genres, g.Name)
 	}
 	m.AlternativeTitles = otherTitles(d.AllTitles(), d.Title, d.OriginalTitle)
+	m.Countries = d.Countries()
 	return m
 }
 
@@ -107,6 +108,7 @@ func (a *App) RefreshMovie(ctx context.Context, id int) error {
 		m.EnglishTitle = fresh.EnglishTitle
 		m.AlternativeTitles, m.Year, m.Runtime, m.Overview = fresh.AlternativeTitles, fresh.Year, fresh.Runtime, fresh.Overview
 		m.PosterPath, m.BackdropPath, m.Genres, m.Rating = fresh.PosterPath, fresh.BackdropPath, fresh.Genres, fresh.Rating
+		m.Countries = fresh.Countries
 	})
 	if !ok {
 		return i18n.New("film not found")

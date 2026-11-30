@@ -19,8 +19,8 @@ import (
 
 func fakeTMDB() *httptest.Server {
 	films := []map[string]any{
-		{"id": 27205, "title": "Inception", "original_title": "Inception", "release_date": "2010-07-15"},
-		{"id": 603, "title": "Matrix", "original_title": "The Matrix", "release_date": "1999-03-30"},
+		{"id": 27205, "title": "Inception", "original_title": "Inception", "release_date": "2010-07-15", "origin_country": []string{"US", "GB"}},
+		{"id": 603, "title": "Matrix", "original_title": "The Matrix", "release_date": "1999-03-30", "production_countries": []map[string]string{{"iso_3166_1": "AU"}}},
 	}
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		enc := json.NewEncoder(w)
@@ -46,7 +46,7 @@ func fakeTMDB() *httptest.Server {
 			enc.Encode(map[string]any{"results": []map[string]any{{"id": 1920, "name": "Twin Peaks", "original_name": "Twin Peaks", "first_air_date": "1990-04-08"}}, "total_pages": 1})
 		case r.URL.Path == "/tv/1920":
 			enc.Encode(map[string]any{"id": 1920, "name": "Twin Peaks", "original_name": "Twin Peaks", "first_air_date": "1990-04-08",
-				"seasons": []map[string]any{{"season_number": 2, "episode_count": 2}}})
+				"origin_country": []string{"US"}, "seasons": []map[string]any{{"season_number": 2, "episode_count": 2}}})
 		case r.URL.Path == "/tv/1920/season/2":
 			enc.Encode(map[string]any{"season_number": 2, "episodes": []map[string]any{
 				{"episode_number": 1, "season_number": 2, "name": "One", "air_date": "1990-09-30"},

@@ -293,6 +293,31 @@ with sync_playwright() as p:
     pg.screenshot(path=shots + '27-library-series.png')
     pg.click('[data-act=lib-kind][data-k=films]'); pg.wait_for_selector('#lib .poster')
     pg.screenshot(path=shots + '28-library-films.png')
+    # sort: an icon alone until a sort is chosen; the same sort again reverses it
+    assert pg.inner_text('#lib-sort-btn').strip() == '', pg.inner_text('#lib-sort-btn')
+    assert pg.inner_text('#scan-btn').strip() == '', 'text on the update button'
+    pg.click('#lib-sort-btn'); pg.wait_for_selector('#lib-sort .menu:not([hidden])')
+    assert pg.inner_text('#lib-sort .menu [data-k=""]') == 'Sans tri'
+    pg.click('[data-act=lib-sort][data-k=decade]'); pg.wait_for_selector('#lib .lib-group')
+    wait_text(pg, '#lib', 'Années 2010')
+    assert "Par décennie de sortie" in pg.inner_text('#lib-sort-btn') and "récents d'abord" in pg.inner_text('#lib-sort-btn')
+    pg.screenshot(path=shots + '28b-library-sort.png')
+    pg.click('#lib-sort-btn'); pg.click('[data-act=lib-sort][data-k=decade]')
+    wait_text(pg, '#lib-sort-btn', "anciens d'abord")
+    # sort and filter together
+    pg.fill('#lib-text', 'incep'); wait_text(pg, '#lib', 'Années 2010')
+    assert pg.locator('#lib .poster').count() >= 1
+    pg.fill('#lib-text', '')
+    pg.click('#lib-sort-btn'); pg.click('[data-act=lib-sort][data-k=country]'); wait_text(pg, '#lib', 'États-Unis')
+    pg.click('#lib-sort-btn'); pg.click('[data-act=lib-sort][data-k=title]'); wait_text(pg, '#lib-sort-btn', 'A → Z')
+    assert not pg.query_selector('#lib .lib-group')
+    pg.click('#lib-sort-btn'); pg.click('[data-act=lib-sort][data-k=""]')
+    assert pg.inner_text('#lib-sort-btn').strip() == '' and not pg.query_selector('#lib .lib-group')
+    # the series are sorted too
+    pg.click('[data-act=lib-kind][data-k=series]'); pg.wait_for_selector('#lib .poster')
+    pg.click('#lib-sort-btn'); pg.click('[data-act=lib-sort][data-k=genre]'); pg.wait_for_selector('#lib .lib-group')
+    pg.click('#lib-sort-btn'); pg.click('[data-act=lib-sort][data-k=""]')
+    pg.click('[data-act=lib-kind][data-k=films]'); pg.wait_for_selector('#lib .poster')
     pg.click('#scan-btn'); wait_text(pg, '#toasts', 'Bibliothèque mise à jour', 20)
     pg.wait_for_timeout(300); pg.screenshot(path=shots + '29-library-scan.png')
 

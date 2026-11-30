@@ -471,7 +471,7 @@ func (s *Store) Series(id int) (model.Series, bool) {
 // cloneSeries deep-copies a series (seasons and episodes are slices).
 func cloneSeries(x *model.Series) model.Series {
 	c := *x
-	c.AlternativeTitles, c.Genres = slices.Clone(x.AlternativeTitles), slices.Clone(x.Genres)
+	c.AlternativeTitles, c.Genres, c.Countries = slices.Clone(x.AlternativeTitles), slices.Clone(x.Genres), slices.Clone(x.Countries)
 	c.Seasons = make([]model.Season, len(x.Seasons))
 	for i, se := range x.Seasons {
 		se.Episodes = slices.Clone(se.Episodes)
@@ -495,6 +495,7 @@ func cloneSeries(x *model.Series) model.Series {
 func cloneMovie(m *model.Movie) model.Movie {
 	c := *m
 	c.AlternativeTitles, c.Genres, c.Subtitles = slices.Clone(m.AlternativeTitles), slices.Clone(m.Genres), slices.Clone(m.Subtitles)
+	c.Countries = slices.Clone(m.Countries)
 	c.File = cloneFile(m.File)
 	if m.Download != nil {
 		d := *m.Download

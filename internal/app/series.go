@@ -73,6 +73,7 @@ func seriesFromDetails(d *tmdb.TVDetails) model.Series {
 		s.Network = d.Networks[0].Name
 	}
 	s.AlternativeTitles = otherTitles(d.AllTitles(), d.Name, d.OriginalName)
+	s.Countries = d.Countries()
 	return s
 }
 
