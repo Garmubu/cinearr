@@ -22,6 +22,8 @@ type seriesSummary struct {
 	Title         string                 `json:"title"`
 	OriginalTitle string                 `json:"originalTitle,omitempty"`
 	Year          int                    `json:"year"`
+	Genres        []string               `json:"genres,omitempty"`
+	Countries     []string               `json:"countries,omitempty"`
 	PosterPath    string                 `json:"posterPath,omitempty"`
 	Network       string                 `json:"network,omitempty"`
 	State         string                 `json:"state,omitempty"`
@@ -36,7 +38,7 @@ type seriesSummary struct {
 }
 
 func summarize(s model.Series) seriesSummary {
-	out := seriesSummary{TmdbID: s.TmdbID, Title: s.Title, OriginalTitle: s.OriginalTitle, Year: s.Year, PosterPath: s.PosterPath,
+	out := seriesSummary{TmdbID: s.TmdbID, Title: s.Title, OriginalTitle: s.OriginalTitle, Year: s.Year, Genres: s.Genres, Countries: s.Countries, PosterPath: s.PosterPath,
 		Network: s.Network, State: s.State, Added: s.Added, Downloads: s.Downloads}
 	if out.Downloads == nil {
 		out.Downloads = []model.SeriesDownload{}

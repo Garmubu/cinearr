@@ -58,6 +58,7 @@ type Movie struct {
 	PosterPath        string         `json:"posterPath,omitempty"`
 	BackdropPath      string         `json:"backdropPath,omitempty"`
 	Genres            []string       `json:"genres,omitempty"`
+	Countries         []string       `json:"countries,omitempty"` // of origin, ISO 3166-1
 	Rating            float64        `json:"rating,omitempty"`
 	Status            string         `json:"status"`
 	StatusMessage     string         `json:"statusMessage,omitempty"`
@@ -78,6 +79,20 @@ type MovieFile struct {
 	Languages    []string  `json:"languages,omitempty"`
 	Imported     time.Time `json:"imported"`
 	TorrentHash  string    `json:"torrentHash,omitempty"` // still seeding in qBittorrent
+	// Embedded are the subtitle tracks inside the video; TracksRead tells
+	// that the video was read (it may have none).
+	Embedded   []EmbeddedSubtitle `json:"embedded,omitempty"`
+	TracksRead bool               `json:"tracksRead,omitempty"`
+}
+
+// EmbeddedSubtitle is a subtitle track inside a video file.
+type EmbeddedSubtitle struct {
+	Index    int    `json:"index"`    // among the subtitle tracks of the file, from 0
+	Language string `json:"language"` // code as for the subtitle files ("fr", "pt-br"), "und" if unknown
+	Name     string `json:"name,omitempty"`
+	Codec    string `json:"codec,omitempty"`
+	HI       bool   `json:"hi,omitempty"`
+	Forced   bool   `json:"forced,omitempty"`
 }
 
 // Download tracks a release sent to the torrent client.
@@ -105,6 +120,23 @@ type SubtitleFile struct {
 	Score    int    `json:"score"`
 	HI       bool   `json:"hi,omitempty"`
 	Forced   bool   `json:"forced,omitempty"`
+}
+
+// ListState is what Cinearr keeps of an import list between two syncs.
+type ListState struct {
+	LastSync time.Time `json:"lastSync,omitempty"`
+	Error    string    `json:"error,omitempty"`
+	Items    int       `json:"items"` // titles in the list at the last sync
+	Added    int       `json:"added"` // titles added at the last sync
+	// NotFound are titles of the last sync that TMDB does not know.
+	NotFound []string `json:"notFound,omitempty"`
+	// Seen are the titles already handled ("movie:27205", "tv:1920"):
+	// added, or already in the library. A title deleted from the library
+	// is not added again (Radarr's list exclusions).
+	Seen []string `json:"seen,omitempty"`
+	// Memo keeps the TMDB ids found for the titles of the list
+	// ("letterboxd:inception" → "movie:27205").
+	Memo map[string]string `json:"memo,omitempty"`
 }
 
 // BlocklistEntry prevents a release from being grabbed again.
@@ -143,6 +175,7 @@ type Series struct {
 	PosterPath        string           `json:"posterPath,omitempty"`
 	BackdropPath      string           `json:"backdropPath,omitempty"`
 	Genres            []string         `json:"genres,omitempty"`
+	Countries         []string         `json:"countries,omitempty"` // of origin, ISO 3166-1
 	Rating            float64          `json:"rating,omitempty"`
 	Network           string           `json:"network,omitempty"`
 	State             string           `json:"state,omitempty"` // TMDB status: Returning Series, Ended…

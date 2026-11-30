@@ -2,9 +2,11 @@ package desktop
 
 import (
 	"bytes"
+	"encoding/base64"
 	"os/exec"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	"cinearr/internal/i18n"
 )
@@ -58,7 +60,28 @@ func Pick(dir bool, title string) (string, error) {
 	if err := cmd.Wait(); err != nil {
 		return "", nil // dialog cancelled
 	}
-	return strings.TrimRight(strings.TrimSpace(out.String()), "/\\"), nil
+	res := strings.TrimSpace(out.String())
+	if runtime.GOOS == "windows" {
+		res = decodePSOutput(res)
+	}
+	return strings.TrimRight(res, "/\\"), nil
+}
+
+// psOutput writes the text of a PowerShell expression in base64 of its
+// UTF-8 bytes: PowerShell writes to a program in the old code page of the
+// console (850 or 1252), where "Séries" would arrive with an unreadable
+// character, and a folder of that wrong name would be created.
+func psOutput(expr string) string {
+	return `[Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(` + expr + `)))`
+}
+
+// decodePSOutput reads what psOutput wrote.
+func decodePSOutput(s string) string {
+	b, err := base64.StdEncoding.DecodeString(s)
+	if err != nil || !utf8.Valid(b) {
+		return s
+	}
+	return string(b)
 }
 
 // windowsPickScript is the PowerShell script of the dialog. The dialog is
@@ -72,9 +95,9 @@ func windowsPickScript(dir bool, title string) string {
 		`$o = New-Object System.Windows.Forms.Form; $o.TopMost = $true; $o.ShowInTaskbar = $false; $o.FormBorderStyle = 'None'; ` +
 		`$o.Opacity = 0; $o.StartPosition = 'CenterScreen'; $o.Size = New-Object System.Drawing.Size(1, 1); $o.Show(); $o.Activate(); `
 	if dir {
-		return owner + `$f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = '` + psEscape(title) + `'; $f.ShowNewFolderButton = $true; if ($f.ShowDialog($o) -eq 'OK') { [Console]::Out.Write($f.SelectedPath) }; $o.Close()`
+		return owner + `$f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = '` + psEscape(title) + `'; $f.ShowNewFolderButton = $true; if ($f.ShowDialog($o) -eq 'OK') { ` + psOutput(`$f.SelectedPath`) + ` }; $o.Close()`
 	}
-	return owner + `$f = New-Object System.Windows.Forms.OpenFileDialog; $f.Title = '` + psEscape(title) + `'; $f.Filter = 'Programs (*.exe)|*.exe|All files (*.*)|*.*'; if ($f.ShowDialog($o) -eq 'OK') { [Console]::Out.Write($f.FileName) }; $o.Close()`
+	return owner + `$f = New-Object System.Windows.Forms.OpenFileDialog; $f.Title = '` + psEscape(title) + `'; $f.Filter = 'Programs (*.exe)|*.exe|All files (*.*)|*.*'; if ($f.ShowDialog($o) -eq 'OK') { ` + psOutput(`$f.FileName`) + ` }; $o.Close()`
 }
 
 func psEscape(s string) string { return strings.ReplaceAll(s, "'", "''") }

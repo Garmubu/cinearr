@@ -134,3 +134,56 @@ func (a *App) originalPosters() {
 		_ = os.WriteFile(marker, []byte("1\n"), 0o644)
 	}
 }
+
+// countriesMarker records that the films and series of the library have
+// their countries of origin (stored since 0.6, for the sort of the
+// library).
+const countriesMarker = "countries"
+
+// originCountries reads, once, the countries of origin of the films and
+// series added before they were stored; the pass is tried again at the next
+// launch when TMDB could not answer for a title.
+func (a *App) originCountries() {
+	marker := filepath.Join(a.Store.Dir(), countriesMarker)
+	if _, err := os.Stat(marker); err == nil {
+		return
+	}
+	c := a.TMDB()
+	if !c.Configured() {
+		return
+	}
+	failed := 0
+	for _, m := range a.Store.Movies() {
+		if len(m.Countries) > 0 {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		d, err := c.Movie(ctx, m.TmdbID)
+		cancel()
+		if err != nil {
+			failed++
+			continue
+		}
+		if cs := d.Countries(); len(cs) > 0 {
+			a.Store.UpdateMovie(m.TmdbID, func(x *model.Movie) { x.Countries = cs })
+		}
+	}
+	for _, s := range a.Store.AllSeries() {
+		if len(s.Countries) > 0 {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		d, err := c.TV(ctx, s.TmdbID)
+		cancel()
+		if err != nil {
+			failed++
+			continue
+		}
+		if cs := d.Countries(); len(cs) > 0 {
+			a.Store.UpdateSeries(s.TmdbID, func(x *model.Series) { x.Countries = cs })
+		}
+	}
+	if failed == 0 {
+		_ = os.WriteFile(marker, []byte("1\n"), 0o644)
+	}
+}

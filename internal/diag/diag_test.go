@@ -43,6 +43,10 @@ func TestRedactText(t *testing.T) {
 		`open /home/jean/Films/Inception (2010)`:                                  "jean",
 		`open /Users/marie/Movies`:                                                "marie",
 		`OpenSubtitles account jean.dupont@example.com refused`:                   "jean.dupont",
+		// import lists: the Client ID of Trakt, the key of a Radarr or Sonarr
+		`trakt-api-key: 9f8e7d6c5b4a`:                                      "9f8e7d6c5b4a",
+		`X-Api-Key: 0a1b2c3d4e5f`:                                          "0a1b2c3d4e5f",
+		`{"kind":"trakt","settings":{"apiKey":"9f8e7d6c5b4a","user":"x"}}`: "9f8e7d6c5b4a",
 	}
 	for in, leak := range leaks {
 		if out := RedactText(in); strings.Contains(out, leak) {

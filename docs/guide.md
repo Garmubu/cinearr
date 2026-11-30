@@ -110,7 +110,7 @@ When the wizard ends, the films and series folders are read and their videos are
 - On the film page: **Automatic search** downloads the best release; **Manual search** lists every release of the film with its quality, size, seeds, indexer and, for refused ones, the reasons. *Download* sends one, *Download anyway* sends a refused one. Results of other films (some sites answer unknown titles with unrelated releases) are left out.
 - Your sites are searched by IMDb id **and** by the local, English and original titles, so that a French film is also found under its English title.
 - **Manual search** shows a *Score* column: the higher, the better ranked (quality, revision, languages, preferred terms, seeds); hover a score for its detail, see [Release score](#release-score). A release without any language tag is taken to be in the original language of the film, and a MULTi release (`MULTi`, `[MULTi]`, `MULTi-GROUP`…) to contain the languages chosen in the profile.
-- Once downloaded: **Play**, **Search subtitles**, **Open the folder**, or **Search a better release** (upgrades follow your quality profile). When the film has subtitle files, a list next to **Play** chooses the one active at the launch, or none; it starts on your preferred language. The other subtitles (files and those inside the video) stay available in the player's menu during playback. The choice applies to VLC, mpv and MPC-HC (with MPC-HC, *No subtitles* passes no file but the player may still show one of the same name by itself). The player opens in front of the other windows.
+- Once downloaded: **Play**, **Search subtitles**, **Open the folder**, or **Search a better release** (upgrades follow your quality profile). When the film has subtitles, a list next to **Play** chooses the one active at the launch, or none: the subtitle files first, then the subtitle tracks inside the video (*in the video*, with the name the release gave them, such as *Français (forcés)*); it starts on a file in your preferred language, else on a full track inside the video in that language. The other subtitles stay available in the player's menu during playback. The choice applies to VLC, mpv and MPC-HC (MPC-HC cannot be told which track inside the video to show, so those tracks are not in the list with it; with MPC-HC, *No subtitles* passes no file but the player may still show one of the same name by itself). The player opens in front of the other windows.
 - The film page shows the cast and the crew with their photos.
 
 
@@ -128,21 +128,32 @@ When the wizard ends, the films and series folders are read and their videos are
 
 ### Library and downloads
 
-- **Library** has two tabs, *Films* and *Series*, with filters (available, in progress, wanted, failed, missing episodes, complete).
+- **Library** has two tabs, *Films* and *Series*, with filters (available, in progress, wanted, failed, missing episodes, complete) and a text filter.
+- The **sort** button, left of the text filter, orders the films or series. It combines with the filters.
+  - The sorts: *Alphabetical order*, *By date added*, *By genre*, *By decade of release*, *By country of origin*.
+  - The genre, the decade (the 1990s, the 2000s…) and the country group the titles under headings, with the number of titles of each. A title counts under its first genre and its first country of origin; titles without one come last.
+  - The first choice of a sort puts the newest first for the date added and the decade, and A to Z for the others; choosing the same sort again reverses it.
+  - *No sort*, at the top of the list, comes back to the usual order (the last added first). Without a sort, the button shows its icon only; with one, it shows the sort and its direction.
+- The button with the refresh icon, next to the sort, updates the library (see below).
 - **Downloads** lists films and episodes together, with progress, speed, remaining time and state (*Paused*, *Stalled*, *Queued*…). **Cancel** removes the torrent; ticking *Also blocklist this release* prevents it from being downloaded again. A torrent client that does not answer is shown in the side bar; its error appears when a download is sent to it.
 - A torrent you delete directly in your client is noticed after about a minute: the film or the episodes go back to *Wanted*.
 
 
 ### Files added by hand and folder changes
 
-- Cinearr reads the films and series folders **at each launch**, and when you click **Update the library** (*Library*, or *Settings › Library*). Films in a `Title (Year)` folder or directly in the films folder, and series in one folder per series (`Twin Peaks (1990)/…S02E01…`), are identified with TMDB and added to the library with their file; subtitle files next to a video (`Film.fr.srt`) are picked up too, and again each time the page of the film or series opens. A subtitle downloaded or added from Cinearr appears at once in the list next to **Play**. Files that disappeared are detached (the film goes back to *Wanted*), unless their disk is not reachable. Videos that cannot be identified are listed: naming them `Title (Year)` helps.
+- Cinearr reads the films and series folders **at each launch**, and when you click **Update the library** (the refresh icon in *Library*, or the button of *Settings › Library*). Films in a `Title (Year)` folder or directly in the films folder, and series in one folder per series (`Twin Peaks (1990)/…S02E01…`), are identified with TMDB and added to the library with their file; subtitle files next to a video (`Film.fr.srt`) are picked up too, and again each time the page of the film or series opens. A subtitle downloaded or added from Cinearr appears at once in the list next to **Play**. Files that disappeared are detached (the film goes back to *Wanted*), unless their disk is not reachable. Videos that cannot be identified are listed: naming them `Title (Year)` helps.
 - The scan skips what is not part of the library: hidden folders, recycle bins (`$RECYCLE.BIN`, `#recycle`, `@Recycle`), system folders (`System Volume Information`, `lost+found`), NAS thumbnails (`@eaDir`, `.@__thumb`), bonus folders inside a film or series folder (`Extras`, `Featurettes`, `Trailers`, `Behind The Scenes`…), bonus videos named the Plex way (`Film-trailer.mkv`) and samples.
 - What makes a film part of the library is its entry in `library.json` (series: `series.json`), created when you add it or when the scan finds it; the entry keeps the path of its file once there is one.
 - When you change the films or series folder in the settings, the paths stored in the library are rewritten to the new folder. Files are not moved: move them yourself, the next update finds them.
 - Subtitles are always saved next to the video, in the folder of the film or of the season.
+- **Subtitles found by Cinearr**: the *Subtitles* card of a film (and the panel of an episode) lists every subtitle Cinearr knows, with where it comes from:
+  - the **tracks inside the video** (MKV and MP4 files), with their language, their name and the *forced* and *HI* flags; a language already inside the video counts as present for the automatic subtitle search, except a forced track;
+  - the **files of the release**: at import, the subtitle files that came with the download (named after the video, in a `Subs` folder, or for a season pack the files of each episode) are copied next to the video, converted to UTF-8 (*from the release*);
+  - the **files added by hand** next to the video, whatever the way the language is written (`Film.fr.srt`, `Film.French.srt`, `Film.fre.forced.srt`, `Film.pt-BR.srt`), and those of a `Subs` folder when the folder holds that video only (*added from a file*). When the name gives no language, it is read in the text of the subtitle (about twenty languages); a language that cannot be told is shown as *?*.
+- A subtitle downloaded from a provider whose text is clearly in another language than the one the site announced is saved under the language of its text.
 - If `library.json` or `series.json` cannot be read (damaged disk, file cut, edited by hand), Cinearr starts anyway: the damaged file is kept aside as `library.json.unreadable-<date>`, the entries still readable are kept, and the scan of the launch rebuilds the rest from the films and series folders. Films that were only *Wanted* (no file yet) can only come back from the readable part. The history shows what happened.
-- **Folder checks**: Cinearr refuses as films or series folder the root of the system disk, a system folder (`C:\Windows`, `Program Files`, `/usr`…), your home folder itself, its own data or program folder, the same folder for films and series (or one inside the other), and a folder that contains the download folder of the torrent client (the scan would read unfinished downloads).
-- **Recycle bin**: files removed from the library or replaced by a better release go to the hidden folder `.cinearr-recycle` at the root of the films or series folder (one subfolder per day) and are erased after 7 days (*Settings › Library › Recycle bin*; 0 deletes at once). To get a file back, move it to its place and click **Update the library**.
+- **Folder checks**: Cinearr refuses as films or series folder the root of the system disk, a system folder (`C:\Windows`, `Program Files`, `/usr`…), your home folder itself, its own data or program folder, the same folder for films and series (or one inside the other), and a folder that contains the download folder of the torrent client (the scan would read unfinished downloads). Folder names with accents or other letters (`Séries`, `Filmes de ação`) are kept as they are; a path holding an unreadable character (`S�ries`, left by an old version or another program) is refused with a message asking to choose the folder again. The names of the files Cinearr creates are cleaned of the characters and names Windows does not accept (`CON`, `NUL`, `?`, `:`…).
+- **Recycle bin**: files removed from the library or replaced by a better release go to the hidden folder `.cinearr-recycle` at the root of the films or series folder (one subfolder per day) and are erased after 7 days (*Settings › Library › Recycle bin*; 0 deletes at once). To get a file back, move it to its place and update the library.
 - Without an internet connection, the library, the files and playback keep working; posters, cast photos, Discover, searches and subtitles need the network.
 
 ### Activity
@@ -153,13 +164,33 @@ When the wizard ends, the films and series folders are read and their videos are
 
 ### Starting again from scratch
 
-*Settings › Data and diagnostics › Reset Cinearr* erases every setting (TMDB key, torrent client, folders, indexers, subtitle providers, player, language), the lists of films and series of the library, the history and the blocklist, then starts the wizard again. **No file is ever deleted**: at the end of the wizard, the films and series of the folders you choose are added to the library again. An option also deletes the players Cinearr installed.
+*Settings › Data and diagnostics › Reset Cinearr* erases every setting (TMDB key, torrent client, folders, indexers, subtitle providers, import lists, player, language), the lists of films and series of the library, the history and the blocklist, then starts the wizard again. **No file is ever deleted**: at the end of the wizard, the films and series of the folders you choose are added to the library again. An option also deletes the players Cinearr installed.
 
 ## Configuration reference
 
-Settings are grouped in tabs: *General*, *Torrent client*, *Library*, *Quality*, *Subtitles*, *Player*, *Data and diagnostics*. Changes are kept from one tab to another until you click **Save**. Leaving the settings with changes not saved is refused: a red box at the bottom right offers **Save** or **Discard the changes**, and shakes at each new attempt.
+Settings are grouped in tabs: *General*, *Torrent client*, *Library*, *Lists*, *Quality*, *Subtitles*, *Player*, *Data and diagnostics*. Changes are kept from one tab to another until you click **Save**. Leaving the settings with changes not saved is refused: a red box at the bottom right offers **Save** or **Discard the changes**, and shakes at each new attempt.
 
 Posters are those of the original version of each film or series (an American film keeps its American poster, a Japanese one its Japanese poster), or a poster without text when TMDB has none; titles, summaries and genres stay in the language of the pages.
+
+### Import lists
+
+*Settings › Lists* fills the library from lists, as the import lists of Radarr and Sonarr do. **Add a list**, choose its kind, fill in its settings, **Test** it, then **Add**: the list is read at once, then again every 24 hours (*Read the lists again every*, from 6 to 168 hours), and **Read now** reads it whenever you want. Each list shows when it was last read, its number of titles, how many it added, and the titles TMDB does not know (hover to see them).
+
+| Kind | What it reads | Needs |
+|---|---|---|
+| Letterboxd | The watchlist, a list or the films of a member (`https://letterboxd.com/name/watchlist/`, `…/name/list/my-list/`, or just the user name for the watchlist) | A public list |
+| Trakt | The watchlist or a list of a member (public profile), or the popular, trending or anticipated films or series | A Client ID: on trakt.tv, *Settings › Your API Apps › New application* (redirect URI `urn:ietf:wg:oauth:2.0:oob`) |
+| TMDB | A list, a collection, the films of a person (as actor or director), of a company or of a keyword, the popular, top rated, upcoming or now playing films, the popular, top rated or on the air series | The number or the address of the list, collection, person… |
+| RSS feed | Any feed with TMDB or IMDb ids or titles with their year: the Plex watchlist (*app.plex.tv › Settings › Watchlist › RSS feed*), the diary of a Letterboxd member (`https://letterboxd.com/name/rss/`)… | Its address |
+| JSON list | A JSON list at any address, as the custom lists of Radarr and Sonarr: objects with `tmdbId` (or `id`), `imdbId`, `tvdbId`, or `title` and `year` | Its address |
+| StevenLu | The popular films of the StevenLu list | Nothing |
+| Radarr, Sonarr | The films of another Radarr, the series of another Sonarr | Its address and API key |
+
+- Every title of a list is added to the library (films as *Wanted*, series without any episode asked), then only its new titles at each reading. **A title you delete from the library is not added again** by the list. Removing a list from the settings keeps the titles it added.
+- **Search the films as soon as they are added** (in the settings of a list) starts the automatic search of each film added, one after the other. Series are always added without a search: choose their episodes on their page.
+- Titles are matched on TMDB by their id when the list gives one (TMDB, IMDb or TheTVDB), otherwise by their title and year. The history shows each addition (*added to the library from the list …*); beyond 20 at once, one line counts the others.
+- **Import a file** adds once the titles of a CSV file: the export of Letterboxd (*Settings › Data › Export your data*: `watchlist.csv`, `watched.csv`, or a file of the `lists` folder), the export of an IMDb list, watchlist or ratings, or any table whose first line names its columns (`Title` or `Name`, `Year`, `IMDb`/`Const`, `TMDB`…; commas, semicolons or tabs). The file itself is not kept.
+- Not supported, because they need a sign-in through the site or a server of the Radarr project: Plex watchlist by account (use its RSS feed), Simkl, MyAnimeList, AniList, IMDb lists by address (use their CSV export), the TMDB lists of an account.
 
 ### Torrent client
 
@@ -236,6 +267,8 @@ Nothing restricts you to this list:
 - **Other service (OpenSubtitles-compatible API)** is searched automatically like the providers above: a self-hosted aggregator, a mirror, a new service using the same API.
 - **Your own site** works with any subtitle website: in the subtitle search of a film or an episode, a *Search on …* button opens its search page with the title filled in (`{query}`, `{title}`, `{original}`, `{year}`, `{imdb}`, `{tmdb}`, `{season}`, `{episode}`, `{s00e00}` and `{lang}` are replaced). You download the subtitle there and add it with **Add a subtitle file**.
 - **Add a subtitle file** accepts `.srt`, `.ass`, `.ssa`, `.vtt`, `.sub` or a `.zip`: the file is saved next to the video, converted to UTF-8, and the player loads it.
+
+In the results of a subtitle search, your subtitle languages come first, in the order of *Settings › Subtitles*, and the best scores first within each language.
 
 The official releases include an OpenSubtitles.com application key: you only enter your OpenSubtitles account, if you have one. Without an account, OpenSubtitles allows 5 downloads a day; with a free account, 20.
 

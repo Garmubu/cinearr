@@ -70,6 +70,14 @@ async function previewSeries(id) {
   } catch (e) { m.body.innerHTML = `<p class="bad-text">${esc(e.message)}</p>`; }
 }
 
+// episodeLanguages are the tags of the subtitle languages of an episode:
+// its files, then the full tracks inside its video.
+function episodeLanguages(e) {
+  const seen = new Set();
+  return [...(e.subtitles || []), ...(e.file?.embedded || []).filter((x) => !x.forced)].map((x) => x.language || 'und')
+    .filter((l) => !seen.has(l) && seen.add(l)).map(langTag).join('');
+}
+
 function epStatus(e, d, can) {
   if (d) {
     const p = Math.floor((d.progress || 0) * 100);
@@ -78,7 +86,7 @@ function epStatus(e, d, can) {
     const cls = d.state === 'error' ? 'failed' : d.state && d.state !== 'downloading' ? 'wanted' : 'downloading';
     return `<span class="badge ${cls}">${esc(st)} ${p} %</span>`;
   }
-  if (e.file) return `<span class="badge available">${esc(t('Available'))}</span> <span class="tag q">${esc(e.file.qualityName)}</span>${(e.subtitles || []).map((s) => `<span class="tag l">${esc(s.language.toUpperCase())}</span>`).join('')}`;
+  if (e.file) return `<span class="badge available">${esc(t('Available'))}</span> <span class="tag q">${esc(e.file.qualityName)}</span>${episodeLanguages(e)}`;
   if (e.status === 'failed') return `<span class="badge failed">${esc(t('Failed'))}</span>`;
   if (e.status === 'wanted') return `<span class="badge wanted">${esc(t('Wanted'))}</span>`;
   if (!can) return `<span class="muted">${esc(e.airDate ? t('Not aired yet') : t('Date unknown'))}</span>`;

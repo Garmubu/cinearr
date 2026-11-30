@@ -99,6 +99,24 @@ label { display: block; font-weight: 600; margin-bottom: 6px; }
 .searchbar input { padding: 12px 16px 12px 44px; font-size: 15px; border-radius: 12px; background: var(--panel); }
 .searchbar svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 18px; color: var(--muted); }
 
+/* library: icon buttons next to the filter, the sort menu, the headings
+   of a sort by genre, decade or country */
+.tool-btn { height: 44px; padding: 0 13px; border-radius: 12px; background: var(--panel); }
+.tool-btn svg { width: 18px; height: 18px; flex: none; }
+.tool-btn.on { border-color: rgba(240, 178, 74, .5); background: rgba(240, 178, 74, .1); color: var(--accent); }
+.tool-btn .way, .sort-pick .menu .way { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+.sort-pick { position: relative; }
+.sort-pick .menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; min-width: 250px; display: flex; flex-direction: column; gap: 2px;
+  padding: 6px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.sort-pick .menu[hidden] { display: none; }
+.sort-pick .menu button { justify-content: space-between; gap: 16px; padding: 9px 12px; border: 0; border-radius: 8px; background: transparent; font-weight: 500; }
+.sort-pick .menu button:first-child { color: var(--muted); }
+.sort-pick .menu button:hover, .sort-pick .menu button:focus-visible { background: var(--panel); color: var(--text); }
+.sort-pick .menu button[aria-checked="true"] { color: var(--accent); }
+.lib-group { display: flex; align-items: baseline; gap: 10px; margin: 30px 0 14px; }
+.lib-group:first-child { margin-top: 0; }
+.lib-group .muted { font-size: 14px; font-weight: 500; }
+
 /* poster grid */
 .posters { --poster-min: clamp(150px, 8.5vw, 260px); display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--poster-min), 1fr));
   gap: clamp(18px, 1.4vw, 30px) clamp(14px, 1.1vw, 24px); }

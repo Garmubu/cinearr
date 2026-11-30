@@ -30,8 +30,7 @@ function viewMovie(v, id) {
         <dt>${esc(t('Imported'))}</dt><dd>${date(m.file.imported)}</dd><dt>${esc(t('Path'))}</dt><dd class="mono">${esc(m.file.path)}</dd></dl>
         <div class="row" style="margin-top:14px;flex-wrap:wrap"><button data-act="open-folder">${ICON.folder}${esc(t('Open the folder'))}</button></div></div>
       <div class="card"><h2>${esc(t('Subtitles'))}</h2>
-        ${(m.subtitles || []).length ? `<div class="list">${m.subtitles.map((s) => `<div class="row"><span class="tag l">${esc(s.language.toUpperCase())}</span>
-          ${s.hi ? `<span class="tag">${esc(t('HI'))}</span>` : ''}${s.forced ? `<span class="tag">${esc(cap(t('forced')))}</span>` : ''}<span class="muted grow">${esc(s.provider)} · ${s.score} %</span></div>`).join('')}</div>` :
+        ${(m.subtitles || []).length || (m.file.embedded || []).length ? subtitleRows(m.subtitles, m.file.embedded) :
           `<p class="muted">${esc(t('No subtitles yet.'))}</p>`}
         <div style="margin-top:12px"><button data-act="subs">${ICON.sub}${esc(t('Search subtitles'))}</button></div></div>` : '';
     paint(v, `
@@ -46,7 +45,7 @@ function viewMovie(v, id) {
             <div class="overview">${esc(m.overview || '')}</div>
             ${m.statusMessage ? `<div class="callout warn" style="max-width:760px">${esc(cap(m.statusMessage))}</div>` : ''}
             <div class="actions">
-              ${m.file ? `<button class="primary big" data-act="play">${ICON.play}${esc(t('Play'))}</button>${subtitlePick('play-sub', m.subtitles)}` : ''}
+              ${m.file ? `<button class="primary big" data-act="play">${ICON.play}${esc(t('Play'))}</button>${subtitlePick('play-sub', m.subtitles, m.file.embedded)}` : ''}
               <button class="${m.file || d ? '' : 'primary'}" data-act="autosearch" ${busy ? 'disabled' : ''}>${busy ? `<span class="spinner"></span>${esc(t('Searching…'))}` : ICON.bolt + esc(m.file ? t('Search a better release') : t('Automatic search'))}</button>
               <button data-act="manual">${ICON.list}${esc(t('Manual search'))}</button>
               ${trailer ? `<a class="btn" href="https://www.youtube.com/watch?v=${esc(trailer.key)}" target="_blank" rel="noopener">${ICON.play}${esc(t('Trailer'))}</a>` : ''}
@@ -70,24 +69,68 @@ function viewMovie(v, id) {
   api('POST', `/movies/${id}/subtitles/sync`).then((r) => { if (r.changed) reloadMovie(id); }).catch(() => {});
 }
 
-// subtitlePick is the list of the subtitles of a film or an episode, to
-// choose the one active at the launch (or none). It is only shown with the
-// players that honour the choice (VLC, mpv, MPC-HC) and when there is a
-// subtitle file; it starts on the first file in the preferred languages.
+// langName is the name of a language code in the interface language.
+let langNames = null;
+function langName(code) {
+  if (!code || code === 'und') return t('Unknown language');
+  try {
+    if (langNames?.lang !== LANG) langNames = { lang: LANG, names: new Intl.DisplayNames([LOCALES[LANG] || LANG], { type: 'language' }) };
+    const n = langNames.names.of(code);
+    if (n && n.toLowerCase() !== code.toLowerCase()) return cap(n);
+  } catch { /* a code the browser does not know */ }
+  return code.toUpperCase();
+}
+
+// langTag is the short tag of a language ("FR", "?" when unknown), its
+// name as tooltip.
+function langTag(code) {
+  return `<span class="tag l" title="${esc(langName(code))}">${esc(!code || code === 'und' ? '?' : code.toUpperCase())}</span>`;
+}
+
+// subSource tells where a subtitle file comes from.
+function subSource(x) {
+  if (x.provider === 'manual') return t('added from a file');
+  if (x.provider === 'release') return t('from the release');
+  return x.provider || '';
+}
+
+// subtitleRows lists the subtitle files of a film or an episode, then the
+// subtitle tracks inside its video.
+function subtitleRows(subs, embedded) {
+  const flags = (x) => `${x.hi ? `<span class="tag">${esc(t('HI'))}</span>` : ''}${x.forced ? `<span class="tag">${esc(cap(t('forced')))}</span>` : ''}`;
+  return `<div class="list">${(subs || []).map((x) => `<div class="row">${langTag(x.language)}${flags(x)}
+      <span class="muted grow">${esc(cap(subSource(x)))}${x.score ? ` · ${x.score} %` : ''}</span></div>`).join('')}
+    ${(embedded || []).map((x) => `<div class="row">${langTag(x.language)}${flags(x)}
+      <span class="muted grow">${esc(cap(t('in the video')))}${x.name ? ` · ${esc(x.name)}` : ''}</span></div>`).join('')}</div>`;
+}
+
+// subtitlePick is the list of the subtitles of a film or an episode (files,
+// then the tracks inside the video), to choose the one active at the launch
+// (or none). It is only shown with the players that honour the choice (VLC,
+// mpv, MPC-HC; MPC-HC cannot be given a track inside the video). It starts
+// on the first file in the preferred languages, else on a full track inside
+// the video in those languages.
 const SUB_PLAYERS = ['vlc', 'mpv', 'mpc-hc'];
-function subtitlePick(id, subs) {
-  if (!(subs || []).length || !SUB_PLAYERS.includes(state.status?.playerFamily)) return '';
+function subtitlePick(id, subs, embedded) {
+  const family = state.status?.playerFamily;
+  subs = subs || [];
+  const tracks = family === 'mpc-hc' ? [] : (embedded || []);
+  if (!(subs.length || tracks.length) || !SUB_PLAYERS.includes(family)) return '';
   const prefs = (state.settings?.subtitles?.languages || []).map((l) => l.toLowerCase());
-  let def = 0;
+  let def = '';
   for (const l of prefs) {
     const i = subs.findIndex((x) => (x.language || '').toLowerCase() === l);
-    if (i >= 0) { def = i; break; }
+    if (i >= 0) { def = String(i); break; }
+    const j = tracks.findIndex((x) => x.language === l && !x.forced);
+    if (j >= 0) { def = 'e' + j; break; }
   }
-  const label = (x) => [String(x.language || '').toUpperCase(), x.hi ? t('HI') : '', x.forced ? t('forced') : '',
-    x.provider === 'manual' ? t('added from a file') : x.provider].filter(Boolean).join(' · ');
+  if (!def) def = subs.length ? '0' : 'none';
+  const label = (x, where) => [langName(x.language), x.hi ? t('HI') : '', x.forced ? t('forced') : '', where].filter(Boolean).join(' · ');
+  const opt = (value, text) => `<option value="${value}" ${value === def ? 'selected' : ''}>${esc(text)}</option>`;
   return `<select id="${esc(id)}" class="sub-pick" title="${esc(t('Subtitles at the launch'))}" aria-label="${esc(t('Subtitles at the launch'))}">
-    ${subs.map((x, i) => `<option value="${i}" ${i === def ? 'selected' : ''}>${esc(label(x))}</option>`).join('')}
-    <option value="none">${esc(t('No subtitles'))}</option></select>`;
+    ${subs.map((x, i) => opt(String(i), label(x, subSource(x)))).join('')}
+    ${tracks.map((x, i) => opt('e' + i, label(x, [t('in the video'), x.name].filter(Boolean).join(' · ')))).join('')}
+    ${opt('none', t('No subtitles'))}</select>`;
 }
 
 // subQuery is the choice of a subtitle list for the play request

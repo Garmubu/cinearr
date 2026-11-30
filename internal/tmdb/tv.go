@@ -85,6 +85,7 @@ func (c *Client) PopularTV(ctx context.Context, pageNum int) ([]Summary, bool, e
 // TVDetails is the full record of a series.
 type TVDetails struct {
 	tvSummary
+	Origin
 	Year             int    `json:"year"`
 	Status           string `json:"status"`
 	EpisodeRunTime   []int  `json:"episode_run_time"`

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode/utf8"
 
 	"cinearr/internal/i18n"
 	"cinearr/internal/model"
@@ -118,6 +119,12 @@ func CheckFolders(s store.Settings, dataDir string) error {
 		}
 	}
 	for _, f := range list {
+		// a character that could not be read (a path copied from a program
+		// that wrote it in another encoding): a folder of that wrong name
+		// would be created next to the right one
+		if !utf8.ValidString(f.path) || strings.ContainsRune(f.path, utf8.RuneError) {
+			return i18n.Errorf("%s: the path contains an unreadable character (%s), choose the folder again", f.label, strings.ToValidUTF8(f.path, "\uFFFD"))
+		}
 		if !filepath.IsAbs(f.path) {
 			return i18n.Errorf("%s: give a full path (for example %s)", f.label, example())
 		}

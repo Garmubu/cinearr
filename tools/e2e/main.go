@@ -49,6 +49,7 @@ func main() {
 	trackerURL := serve(fakeTracker())
 	qbitURL := serve(newFakeQbit(dlDir).handler())
 	trURL := serve(newFakeTransmission(dlDir).handler())
+	listsURL := serve(fakeLists())
 	tmdb.APIBase = tmdbURL
 
 	def := strings.ReplaceAll(definition, "TRACKER", trackerURL)
@@ -68,7 +69,7 @@ func main() {
 		log.Fatal(err)
 	}
 	info, _ := json.Marshal(map[string]string{"qbit": qbitURL, "transmission": trURL, "tracker": trackerURL, "library": filepath.Join(*root, "library"),
-		"series": filepath.Join(*root, "series"), "data": dataDir})
+		"series": filepath.Join(*root, "series"), "data": dataDir, "lists": listsURL})
 	fmt.Println("E2E", string(info))
 	log.Fatal(http.Serve(ln, srv.Handler()))
 }
@@ -126,7 +127,7 @@ func genreListFake(w http.ResponseWriter, r *http.Request) {
 func fakeTMDB() http.Handler {
 	inception := map[string]any{"id": 27205, "title": "Inception", "original_title": "Inception", "original_language": "en",
 		"overview":     "Dom Cobb est un voleur expérimenté dans l'art périlleux de l'extraction : sa spécialité consiste à s'approprier les secrets les plus précieux d'un individu, enfouis au plus profond de son subconscient, pendant qu'il rêve.",
-		"release_date": "2010-07-15", "vote_average": 8.4, "poster_path": "", "backdrop_path": "", "genre_ids": []int{28, 878, 12}}
+		"release_date": "2010-07-15", "vote_average": 8.4, "poster_path": "", "backdrop_path": "", "genre_ids": []int{28, 878, 12}, "origin_country": []string{"US", "GB"}}
 	others := []map[string]any{inception,
 		{"id": 157336, "title": "Interstellar", "original_title": "Interstellar", "release_date": "2014-11-05", "vote_average": 8.4, "overview": "Une équipe d'explorateurs voyage à travers un trou de ver.", "genre_ids": []int{12, 18, 878}},
 		{"id": 603, "title": "Matrix", "original_title": "The Matrix", "release_date": "1999-03-30", "vote_average": 8.2, "overview": "Programmeur le jour, hacker la nuit.", "genre_ids": []int{28, 878}},
@@ -241,6 +242,20 @@ func fakeTMDB() http.Handler {
 			return
 		}
 		mux.ServeHTTP(w, r)
+	})
+}
+
+// ---------------------------------------------------------- import lists
+
+// fakeLists serves a JSON import list: a film of the fake TMDB and a title
+// TMDB does not know.
+func fakeLists() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/watchlist.json" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `[{"id":27205,"title":"Inception"},{"title":"Nothing Here","year":1950}]`)
 	})
 }
 

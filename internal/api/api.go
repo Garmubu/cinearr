@@ -102,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 	s.movieRoutes(h)
 	s.seriesRoutes(h)
 	s.indexerRoutes(h)
+	s.listRoutes(h)
 
 	// activity
 	h("GET /api/history", func(w http.ResponseWriter, r *http.Request) (any, error) { return s.App.Store.History(), nil })

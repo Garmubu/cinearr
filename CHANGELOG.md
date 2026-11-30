@@ -4,11 +4,20 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+- Library: a sort button, left of the filter, orders the films and series alphabetically, by date added, by genre, by decade of release or by country of origin (the last three under headings); choosing the same sort again reverses it, and *No sort* comes back to the usual order. The sort and the filters combine. The countries of origin of the titles already in the library are read once from TMDB.
+- Library: the button that updates the library shows its icon only.
+- Import lists (*Settings › Lists*), as in Radarr and Sonarr: a Letterboxd watchlist or list, Trakt (watchlist, list, popular, trending, anticipated), TMDB (list, collection, person, company, keyword, charts), an RSS feed (Plex watchlist, Letterboxd diary…), a JSON list, StevenLu, another Radarr or Sonarr. A list is read when it is added and then every 24 hours; its new titles are added to the library, a title deleted from the library is not added again, and the films can be searched as soon as they are added. A CSV file exported from Letterboxd or IMDb (or any table of titles) can also be imported once.
 - The update started from the settings (or with `update.exe`) closes every running Cinearr with its window before installing: only the new version is open afterwards. A Cinearr window left open by a Cinearr that stopped is closed at the next launch.
 - The windows of the update (its questions, then the progress of the installation), those of the uninstallation and the window of Cinearr started again after an update open in front of the other windows.
 - No more text next to the title of the pages: the count of the library, the description of the indexers, the subtitles of *Trending* and *Popular* in Discover, and the error of the torrent client in Downloads (shown in the side bar, and as a notification when a download is sent).
 - The test of an indexer says that the site answers, without the number of results.
 - Messages, errors and labels start with a capital letter.
+- Subtitles inside the video (MKV and MP4) are read: the *Subtitles* card of a film and the panel of an episode list them (*in the video*, with their name, such as *Français (forcés)*), the list next to *Play* can start one of them with VLC and mpv, and the automatic subtitle search no longer downloads a language the video already holds.
+- The subtitle files that come with a release (named after the video, in a `Subs` folder, or for a season pack those of each episode) are copied next to the video at import, in UTF-8.
+- A subtitle file put by hand next to a video is found whatever the way its language is written (`Film.French.srt`, `Film.fre.forced.srt`, `Film.pt-BR.srt`, `Subs/2_English.srt`); without a language in its name, the language is read in its text instead of showing the file as English or not at all.
+- A subtitle whose text is clearly in another language than the one the site announced is saved under the language of its text.
+- The results of a subtitle search show your subtitle languages first, in the order of the settings: an English subtitle with a higher score no longer comes before a French one when French is your first language.
+- A folder chosen with the folder picker of Windows whose name has accents (`Séries`) keeps its accents: the folder was created with an unreadable character instead. A path that still holds an unreadable character is refused with a message asking to choose the folder again, and file names are cleaned of invalid characters and of the names Windows reserves (`CON`, `NUL`…).
 - A torrent client, TMDB or GitHub that cannot be reached gives a short message (for a torrent client: check that it is running and that its web interface is enabled); the technical detail is only in the log. The address of a TMDB request, which holds the key, no longer appears in the message.
 
 ## [0.5.1]

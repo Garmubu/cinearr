@@ -50,6 +50,8 @@ func TestArgsChosenSubtitle(t *testing.T) {
 	en := base
 	en.Subtitle = "/m/Inception.en.srt"
 	none := base
+	inside := base // the second subtitle track inside the video
+	inside.Track = 2
 	script := filepath.Join(data, "mpv", "cinearr-subtitle.lua")
 
 	cases := []struct {
@@ -65,6 +67,9 @@ func TestArgsChosenSubtitle(t *testing.T) {
 		{"vlc none", "/usr/bin/vlc", none, []string{"--sub-language=none"}, []string{"--no-sub-autodetect-file", "--sub-file="}},
 		{"mpc file", `C:\x\mpc-hc64.exe`, en, []string{"/sub /m/Inception.en.srt"}, []string{"/m/Inception.fr.srt"}},
 		{"mpc none", `C:\x\mpc-hc64.exe`, none, nil, []string{"/sub"}},
+		{"mpv track", "/usr/bin/mpv", inside, []string{"--sub-file=/m/Inception.fr.srt", "--script-opts-append=cinearr-track=2"}, []string{"--sid=no", "cinearr-nosub", "cinearr-sub="}},
+		{"vlc track", "/usr/bin/vlc", inside, []string{"--sub-track=1"}, []string{"--sub-file=", "--sub-language=none"}},
+		{"mpc track", `C:\x\mpc-hc64.exe`, inside, nil, []string{"/sub"}},
 	}
 	for _, c := range cases {
 		got := strings.Join(Args(c.exe, "/m/Inception.mkv", c.o), " ")
@@ -79,7 +84,7 @@ func TestArgsChosenSubtitle(t *testing.T) {
 			}
 		}
 	}
-	if b, err := os.ReadFile(script); err != nil || !strings.Contains(string(b), `read_options(opts, "cinearr")`) {
+	if b, err := os.ReadFile(script); err != nil || !strings.Contains(string(b), `read_options(opts, "cinearr")`) || !strings.Contains(string(b), "opts.track") {
 		t.Errorf("mpv script not written: %v", err)
 	}
 	// another player only gets the film

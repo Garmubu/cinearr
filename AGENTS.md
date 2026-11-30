@@ -44,6 +44,7 @@ internal/
     movies.go           film routes
     series.go           series routes, library scan, reset
     media.go            playback and subtitle routes, shared by films and episodes
+    lists.go            import lists: kinds, state, test, read now, CSV file
     indexers.go         indexers, proxy test, paused sources
     diagnostic.go       log, crash report, diagnostic zip (secrets redacted)
   app/                  orchestration (the "service" layer)
@@ -56,9 +57,11 @@ internal/
     monitor.go          polling of the torrent client (one loop for films and series), cleanup after seeding
     importer.go         checks and import into the library (hard link, copy or move)
     scan.go             reading of the library folders (at launch and on demand), rebuild of a damaged library; scan_movies.go and scan_series.go read each folder
+    subfiles.go         subtitles of a video: tracks inside it, files of the release (copied at import), language of a file found by hand
     folders.go          checks of the films and series folders (system folders, nesting, download folder), folder change
     recycle.go          recycle bin of the library folders
     media.go            subtitles (search, save, automatic) and playback of a film or an episode
+    lists.go            import lists: reading every ListIntervalHours, additions, titles already handled, CSV file import
   decision/             decision engine: decision.go (films, Radarr), episodes.go (series, Sonarr)
   parser/               release name parser: parser.go, quality.go, language.go, releasegroup.go (Radarr), episode.go (series)
   quality/              quality catalogue and definitions, file extension risks
@@ -66,8 +69,10 @@ internal/
   indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, search
   dlclient/             torrent clients behind one interface: qbittorrent, transmission, deluge, utorrent
   qbit/                 qBittorrent Web API client (used by dlclient)
-  tmdb/                 TMDB client: tmdb.go (films), tv.go (series, seasons)
-  subtitles/            Bazarr scores (subtitles.go), provider catalog (catalog.go), providers
+  tmdb/                 TMDB client: tmdb.go (films), tv.go (series, seasons), entries.go (lists, collections, credits, find by id)
+  lists/                import lists (Radarr's and Sonarr's): Letterboxd, Trakt, TMDB, RSS, JSON, Radarr/Sonarr, CSV files; resolve.go finds the TMDB id of a title
+  subtitles/            Bazarr scores (subtitles.go), provider catalog (catalog.go), providers; lang.go: language codes, language of a file name or of a subtitle text
+  mediainfo/            subtitle tracks inside a video (Matroska and MP4 headers), no external tool
   player/               detection, launch and automatic installation of VLC / MPC-HC / mpv
   store/                persistence as JSON files in the data folder
   model/                shared types: Release, Movie, Series, Season, Episode, Download…
@@ -93,7 +98,7 @@ tools/release/          package.sh: every file of a release
 
 ### State and persistence
 
-- `store.Store` keeps everything in memory and writes JSON files atomically (`settings.json`, `library.json`, `series.json`, `history.json`, `blocklist.json`).
+- `store.Store` keeps everything in memory and writes JSON files atomically (`settings.json`, `library.json`, `series.json`, `history.json`, `blocklist.json`, `lists.json` for the state of the import lists).
 - Getters return **copies**. Change data only through `Store.UpdateMovie(id, fn)` / `Store.UpdateSeries(id, fn)`, which run `fn` under the lock and save only when something changed. Never keep a pointer into the store.
 - Old settings are migrated in `Settings.migrate()` (called on load and save); add migrations there when a field changes.
 - Film status: `wanted → downloading → importing → available` (or `failed`). Episode status: `""` (nothing asked) then the same values; a series download (`model.SeriesDownload`) lists the episodes it covers.
@@ -118,6 +123,7 @@ tools/release/          package.sh: every file of a release
 - **Add a subtitle provider**: implement `subtitles.Provider` (and `Tester`; `SupportsEpisodes()` if it has series), register it in `Catalog()` in `catalog.go` with its fields and its `Films` / `Series` flags, add a test with a fake server, credit the source in `CREDITS.md`. Users can also add sites themselves without code: `custom-api` (any OpenSubtitles-compatible API, reusing the `OpenSubtitles` client with another address) and `custom-link` (a search page opened in the browser, then *Add a subtitle file*).
 - **Add a player**: detection and arguments in `internal/player/player.go` (family, arguments for title, subtitles, languages, resume), optional installer in `install.go`.
 - **Add an interface language**: add it to `i18n.Languages`, create `locales/<code>.json` from `fr.json`, add it to `UI_LANGUAGES` and `LOCALES` in `js/core.js`.
+- **Add a kind of import list**: a fetch function in `internal/lists` returning `[]Item` with whatever ids the source knows (`Resolve` finds the TMDB id), registered in `Catalog()` with its fields (a secret field is named `apiKey` so the diagnostic hides it), a test on an `httptest` server, the source credited in `CREDITS.md`.
 - **Add a setting**: field in `store.Settings` (with a default in `Defaults()` and a migration if needed), form field in the right tab of `drawSettingsTab()` (`js/settings.js`) using `field()` / `check()` / `select()` with a `data-bind` path, translations.
 - **Change the decision rules**: `internal/decision`; keep the rejection messages translated and add a case to the tests.
 

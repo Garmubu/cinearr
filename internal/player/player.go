@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 
 	"cinearr/internal/desktop"
@@ -71,12 +72,16 @@ type Options struct {
 	// mpv and MPC-HC; another player gets the film only.
 	ChooseSubtitle bool
 	Subtitle       string
-	Fullscreen     bool
-	AudioLang      string
-	SubLang        string
-	Resume         bool
-	DataDir        string
-	ExtraArgs      string
+	// Track is a subtitle track inside the video chosen before the launch
+	// (from 1, among the subtitle tracks of the file; 0 when none is). It
+	// applies to VLC and mpv; MPC-HC keeps its own choice.
+	Track      int
+	Fullscreen bool
+	AudioLang  string
+	SubLang    string
+	Resume     bool
+	DataDir    string
+	ExtraArgs  string
 }
 
 // InstallDir is where Cinearr installs players.
@@ -313,14 +318,17 @@ func Args(exe, file string, o Options) []string {
 			args = append(args, "--sub-file="+s)
 		}
 		if o.ChooseSubtitle {
-			if o.Subtitle == "" {
+			if o.Subtitle == "" && o.Track == 0 {
 				args = append(args, "--sid=no")
 			}
 			if script := mpvScript(o.DataDir); script != "" {
 				args = append(args, "--script="+script)
-				if o.Subtitle == "" {
+				switch {
+				case o.Track > 0:
+					args = append(args, "--script-opts-append=cinearr-track="+strconv.Itoa(o.Track))
+				case o.Subtitle == "":
 					args = append(args, "--script-opts-append=cinearr-nosub=yes")
-				} else {
+				default:
 					args = append(args, "--script-opts-append=cinearr-sub="+o.Subtitle)
 				}
 			}
@@ -346,6 +354,9 @@ func Args(exe, file string, o Options) []string {
 		// VLC loads the other subtitles of the folder by itself: they stay
 		// in its Subtitle menu; --sub-file is the one shown at the start
 		switch {
+		case o.ChooseSubtitle && o.Track > 0:
+			// a track inside the video, counted from 0 among its subtitles
+			args = append(args, "--sub-track="+strconv.Itoa(o.Track-1))
 		case o.ChooseSubtitle && o.Subtitle != "":
 			args = append(args, "--sub-file="+o.Subtitle)
 		case o.ChooseSubtitle:
@@ -362,7 +373,9 @@ func Args(exe, file string, o Options) []string {
 			args = append(args, "/fullscreen")
 		}
 		subs := o.Subtitles
-		if o.ChooseSubtitle {
+		if o.ChooseSubtitle && o.Track > 0 {
+			subs = nil // a track inside the video: MPC-HC has no switch for it
+		} else if o.ChooseSubtitle {
 			// MPC-HC loads the subtitles named after the video by itself:
 			// they stay in its menu. It has no switch to disable subtitles:
 			// "none" passes none
@@ -385,11 +398,22 @@ func Args(exe, file string, o Options) []string {
 // restored a resumed position, whose saved track it overrides.
 const mpvSelect = `-- Cinearr: selects at the start the subtitle chosen in Cinearr; every
 -- other subtitle stays available in mpv.
-local opts = { sub = "", nosub = "no" }
+local opts = { sub = "", nosub = "no", track = 0 }
 require("mp.options").read_options(opts, "cinearr")
 local function base(p) return ((p or ""):match("([^/\\]+)$") or ""):lower() end
 mp.register_event("file-loaded", function()
   if opts.nosub == "yes" then mp.set_property("sid", "no") return end
+  if opts.track > 0 then
+    -- the n-th subtitle track inside the video
+    local n = 0
+    for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+      if t.type == "sub" and not t.external then
+        n = n + 1
+        if n == opts.track then mp.set_property_number("sid", t.id) return end
+      end
+    end
+    return
+  end
   if opts.sub == "" then return end
   local byname
   for _, t in ipairs(mp.get_property_native("track-list") or {}) do

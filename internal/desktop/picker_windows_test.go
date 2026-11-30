@@ -29,3 +29,18 @@ func TestWindowsPickScript(t *testing.T) {
 		}
 	}
 }
+
+// A path with accents and other scripts comes back whole from PowerShell
+// (the old code page of the console would garble "Séries").
+func TestPickOutputEncoding(t *testing.T) {
+	want := `C:\Users\Zoé\Séries – Ünïcode 日本 ñ`
+	cmd := exec.Command("powershell", "-NoProfile", "-Command", "$p = $env:PICK_PATH; "+psOutput("$p"))
+	cmd.Env = append(os.Environ(), "PICK_PATH="+want)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Skipf("powershell not available: %v", err)
+	}
+	if got := decodePSOutput(strings.TrimSpace(string(out))); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
