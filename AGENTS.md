@@ -56,6 +56,7 @@ internal/
     monitor.go          polling of the torrent client (one loop for films and series), cleanup after seeding
     importer.go         checks and import into the library (hard link, copy or move)
     scan.go             reading of the library folders (at launch and on demand), rebuild of a damaged library; scan_movies.go and scan_series.go read each folder
+    subfiles.go         subtitles of a video: tracks inside it, files of the release (copied at import), language of a file found by hand
     folders.go          checks of the films and series folders (system folders, nesting, download folder), folder change
     recycle.go          recycle bin of the library folders
     media.go            subtitles (search, save, automatic) and playback of a film or an episode
@@ -67,7 +68,8 @@ internal/
   dlclient/             torrent clients behind one interface: qbittorrent, transmission, deluge, utorrent
   qbit/                 qBittorrent Web API client (used by dlclient)
   tmdb/                 TMDB client: tmdb.go (films), tv.go (series, seasons)
-  subtitles/            Bazarr scores (subtitles.go), provider catalog (catalog.go), providers
+  subtitles/            Bazarr scores (subtitles.go), provider catalog (catalog.go), providers; lang.go: language codes, language of a file name or of a subtitle text
+  mediainfo/            subtitle tracks inside a video (Matroska and MP4 headers), no external tool
   player/               detection, launch and automatic installation of VLC / MPC-HC / mpv
   store/                persistence as JSON files in the data folder
   model/                shared types: Release, Movie, Series, Season, Episode, Download…

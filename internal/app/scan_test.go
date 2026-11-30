@@ -239,12 +239,13 @@ func TestForgetState(t *testing.T) {
 }
 
 func TestParseSubtitleChoice(t *testing.T) {
-	for in, want := range map[string]SubtitleChoice{"": {}, "none": {Set: true, Index: -1}, "0": {Set: true}, "2": {Set: true, Index: 2}} {
+	for in, want := range map[string]SubtitleChoice{"": {}, "none": {Set: true, Index: -1}, "0": {Set: true}, "2": {Set: true, Index: 2},
+		"e0": {Set: true, Index: -1, Track: 1}, "e3": {Set: true, Index: -1, Track: 4}} {
 		if got, err := ParseSubtitleChoice(in); err != nil || got != want {
 			t.Errorf("%q: %+v %v", in, got, err)
 		}
 	}
-	for _, bad := range []string{"-1", "x", "../a.srt"} {
+	for _, bad := range []string{"-1", "x", "../a.srt", "e", "e-1", "ex"} {
 		if _, err := ParseSubtitleChoice(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
@@ -268,6 +269,14 @@ func TestSyncMovieSubtitles(t *testing.T) {
 	if err := st.PutMovie(model.Movie{TmdbID: 27205, Title: "Inception", File: &model.MovieFile{Path: video},
 		Subtitles: []model.SubtitleFile{{Path: fr, Language: "fr"}}}); err != nil {
 		t.Fatal(err)
+	}
+	// the first time, the tracks inside the video are read (an empty file
+	// here: none)
+	if !a.SyncMovieSubtitles(27205) {
+		t.Fatal("tracks of the video not read")
+	}
+	if m, _ := st.Movie(27205); !m.File.TracksRead {
+		t.Fatal("tracks not marked as read")
 	}
 	if a.SyncMovieSubtitles(27205) {
 		t.Fatal("changed without any new file")

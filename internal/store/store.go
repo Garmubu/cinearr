@@ -488,7 +488,7 @@ func cloneFile(f *model.MovieFile) *model.MovieFile {
 		return nil
 	}
 	c := *f
-	c.Languages = slices.Clone(f.Languages)
+	c.Languages, c.Embedded = slices.Clone(f.Languages), slices.Clone(f.Embedded)
 	return &c
 }
 

@@ -78,6 +78,20 @@ type MovieFile struct {
 	Languages    []string  `json:"languages,omitempty"`
 	Imported     time.Time `json:"imported"`
 	TorrentHash  string    `json:"torrentHash,omitempty"` // still seeding in qBittorrent
+	// Embedded are the subtitle tracks inside the video; TracksRead tells
+	// that the video was read (it may have none).
+	Embedded   []EmbeddedSubtitle `json:"embedded,omitempty"`
+	TracksRead bool               `json:"tracksRead,omitempty"`
+}
+
+// EmbeddedSubtitle is a subtitle track inside a video file.
+type EmbeddedSubtitle struct {
+	Index    int    `json:"index"`    // among the subtitle tracks of the file, from 0
+	Language string `json:"language"` // code as for the subtitle files ("fr", "pt-br"), "und" if unknown
+	Name     string `json:"name,omitempty"`
+	Codec    string `json:"codec,omitempty"`
+	HI       bool   `json:"hi,omitempty"`
+	Forced   bool   `json:"forced,omitempty"`
 }
 
 // Download tracks a release sent to the torrent client.

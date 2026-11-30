@@ -574,7 +574,7 @@ func SearchAll(ctx context.Context, providers []Provider, v Video, langs []strin
 	for i := range all {
 		Score(&all[i], v, wantHI)
 	}
-	Rank(all)
+	RankFor(all, langs)
 	return all, errs
 }
 

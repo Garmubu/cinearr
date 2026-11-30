@@ -190,15 +190,21 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 		a.history(id, "upgraded", "Previous file replaced (%s → %s)", m.File.QualityName, q.Name)
 	}
 	subs := a.replaceFile(m.File, dest, m.Subtitles)
+	// the subtitle files of the release come along (a "Subs" folder, or
+	// files named after the video)
+	subs = importReleaseSubtitles(releaseSubtitles(content, main.path, 0, 0, true), main.path, dest, subs)
 
 	langs, group := []string{}, ""
 	if parsed != nil {
 		langs = decision.EffectiveLanguages(m.Download.ReleaseTitle, parsed.Languages, s.Profile, m.OriginalLanguage)
 		group = parsed.ReleaseGroup
 	}
+	file := model.MovieFile{Path: dest, Size: main.size, QualityID: q.ID, QualityName: q.Name,
+		ReleaseTitle: m.Download.ReleaseTitle, ReleaseGroup: group, Languages: langs, Imported: time.Now(), TorrentHash: hash}
+	readTracks(&file) // the subtitles inside the video
 	a.Store.UpdateMovie(id, func(mv *model.Movie) {
-		mv.File = &model.MovieFile{Path: dest, Size: main.size, QualityID: q.ID, QualityName: q.Name,
-			ReleaseTitle: mv.Download.ReleaseTitle, ReleaseGroup: group, Languages: langs, Imported: time.Now(), TorrentHash: hash}
+		f := file
+		mv.File = &f
 		mv.Download = nil
 		mv.Status = model.StatusAvailable
 		mv.StatusMessage = ""
@@ -469,7 +475,9 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		}
 		f := model.MovieFile{Path: dest, Size: size, QualityID: q.ID, QualityName: q.Name, ReleaseTitle: dl.ReleaseTitle,
 			ReleaseGroup: group, Languages: langs, Imported: time.Now(), TorrentHash: seed}
+		readTracks(&f) // the subtitles inside the video
 		subs := a.replaceFile(first.File, dest, first.Subtitles)
+		subs = importReleaseSubtitles(releaseSubtitles(content, src, keys[0].Season, keys[0].Episode, len(byFile) == 1), src, dest, subs)
 		for _, k := range keys {
 			results[k] = done{f, subs}
 		}

@@ -226,14 +226,15 @@ func fileFor(v video) *model.MovieFile {
 	if m := parser.ParseMovieTitle(name, false); m != nil {
 		f.Languages = m.Languages
 	}
+	readTracks(f)
 	return f
 }
 
-// subtitleName reads "<video>.<lang>[.hi|.forced].srt".
-var subtitleName = regexp.MustCompile(`(?i)^(?:\.([a-z]{2,3}(?:-[a-z]{2})?))?(?:\.(hi|sdh|cc|forced))?\.(srt|ass|ssa|vtt|sub)$`)
-
 // sideSubtitles lists the subtitles next to a video (those saved by
-// Cinearr and those added by hand), merged with the known ones.
+// Cinearr and those added by hand, "<video>[.lang][.hi|.forced].srt", and
+// those of a "Subs" folder when the folder holds this video only), merged
+// with the known ones. A language the name does not give is read from the
+// text.
 func sideSubtitles(videoPath string, known []model.SubtitleFile) ([]model.SubtitleFile, int) {
 	var out []model.SubtitleFile
 	seen := map[string]bool{}
@@ -243,32 +244,48 @@ func sideSubtitles(videoPath string, known []model.SubtitleFile) ([]model.Subtit
 			seen[pathKey(s.Path)] = true
 		}
 	}
+	dir := filepath.Dir(videoPath)
 	base := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
-	entries, err := os.ReadDir(filepath.Dir(videoPath))
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return out, 0
 	}
 	added := 0
+	add := func(p, name string) {
+		if seen[pathKey(p)] {
+			return
+		}
+		seen[pathKey(p)] = true
+		lang, hi, forced := subtitleFileLanguage(name, func() []byte { return readSmall(p) })
+		out = append(out, model.SubtitleFile{Path: p, Language: lang, Provider: "manual", HI: hi, Forced: forced})
+		added++
+	}
+	alone := -1 // the folder holds this video only (checked when needed)
 	for _, e := range entries {
 		name := e.Name()
-		if e.IsDir() || len(name) <= len(base) || !strings.EqualFold(name[:len(base)], base) {
+		if e.IsDir() {
+			if !subsFolders[strings.ToLower(name)] {
+				continue
+			}
+			if alone < 0 {
+				alone = map[bool]int{true: 1, false: 0}[onlyVideo(videoPath)]
+			}
+			if alone == 0 {
+				continue
+			}
+			files, _ := os.ReadDir(filepath.Join(dir, name))
+			for _, f := range files {
+				if !f.IsDir() && subtitleExts[strings.ToLower(filepath.Ext(f.Name()))] {
+					add(filepath.Join(dir, name, f.Name()), f.Name())
+				}
+			}
 			continue
 		}
-		m := subtitleName.FindStringSubmatch(name[len(base):])
-		if m == nil {
+		if len(name) <= len(base) || !strings.EqualFold(name[:len(base)], base) || name[len(base)] != '.' ||
+			!subtitleExts[strings.ToLower(filepath.Ext(name))] {
 			continue
 		}
-		p := filepath.Join(filepath.Dir(videoPath), name)
-		if seen[pathKey(p)] {
-			continue
-		}
-		lang := strings.ToLower(m[1])
-		if lang == "" {
-			lang = "und"
-		}
-		flag := strings.ToLower(m[2])
-		out = append(out, model.SubtitleFile{Path: p, Language: lang, Provider: "manual", HI: flag == "hi" || flag == "sdh" || flag == "cc", Forced: flag == "forced"})
-		added++
+		add(filepath.Join(dir, name), name[len(base):])
 	}
 	return out, added
 }

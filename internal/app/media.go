@@ -172,7 +172,7 @@ func (a *App) saveSubtitle(ctx context.Context, c subtitles.Candidate, v subtitl
 		subtitles.Failed(ctx, c.Provider, err)
 		return model.SubtitleFile{}, err
 	}
-	sf, err := writeSubtitle(v, data, "", c.Language, c.HI, c.Forced)
+	sf, err := writeSubtitle(v, data, "", c.Language, c.HI, c.Forced, true)
 	if err != nil {
 		return sf, err
 	}
@@ -185,8 +185,10 @@ var subtitleExts = map[string]bool{".srt": true, ".ass": true, ".ssa": true, ".v
 
 // writeSubtitle saves a subtitle (or the right one of a zip archive) as
 // "<video>.<lang>[.hi|.forced].<ext>", converted to UTF-8 and checked.
-// name is the original file name when known.
-func writeSubtitle(v subtitles.Video, data []byte, name, lang string, hi, forced bool) (model.SubtitleFile, error) {
+// name is the original file name when known. With detect, the language
+// read in the text replaces a different one given by the site (a site may
+// label an English subtitle as French).
+func writeSubtitle(v subtitles.Video, data []byte, name, lang string, hi, forced, detect bool) (model.SubtitleFile, error) {
 	content, ext, err := subtitles.ExtractSubtitleFor(data, v.Season, v.Episode)
 	if err != nil {
 		return model.SubtitleFile{}, err
@@ -205,6 +207,11 @@ func writeSubtitle(v subtitles.Video, data []byte, name, lang string, hi, forced
 	}
 	if lang, err = subtitles.NormalizeLanguage(lang); err != nil {
 		return model.SubtitleFile{}, err
+	}
+	if detect {
+		if d := subtitles.Detect(content); d != "" && !subtitles.Close(d, lang) {
+			lang = d
+		}
 	}
 	path := subtitles.SavePath(v.Path, lang, hi, forced, ext)
 	if filepath.Dir(path) != filepath.Dir(v.Path) {
@@ -227,7 +234,7 @@ func (a *App) ImportSubtitle(r Ref, data []byte, name, lang string) error {
 	if err != nil {
 		return err
 	}
-	sf, err := writeSubtitle(v, data, name, lang, false, false)
+	sf, err := writeSubtitle(v, data, name, lang, false, false, false)
 	if err != nil {
 		return err
 	}
@@ -319,10 +326,17 @@ func (a *App) SyncMovieSubtitles(id int) bool {
 		return false
 	}
 	subs, _ := sideSubtitles(m.File.Path, m.Subtitles)
-	if sameSubtitles(subs, m.Subtitles) {
+	if sameSubtitles(subs, m.Subtitles) && m.File.TracksRead {
 		return false
 	}
-	a.setSubtitles(MovieRef(id), func([]model.SubtitleFile) []model.SubtitleFile { return subs })
+	file := *m.File
+	readTracks(&file)
+	a.Store.UpdateMovie(id, func(x *model.Movie) {
+		x.Subtitles = subs
+		if x.File != nil && x.File.Path == file.Path {
+			x.File.Embedded, x.File.TracksRead = file.Embedded, file.TracksRead
+		}
+	})
 	return true
 }
 
@@ -332,19 +346,40 @@ func (a *App) SyncSeriesSubtitles(id int) bool {
 	if !ok {
 		return false
 	}
-	changed := false
+	type found struct {
+		subs []model.SubtitleFile
+		file model.MovieFile
+	}
+	updates := map[model.EpisodeKey]found{}
 	for e := range s.AllEpisodes() {
 		if e.File == nil {
 			continue
 		}
 		subs, _ := sideSubtitles(e.File.Path, e.Subtitles)
-		if sameSubtitles(subs, e.Subtitles) {
+		if sameSubtitles(subs, e.Subtitles) && e.File.TracksRead {
 			continue
 		}
-		changed = true
-		a.setSubtitles(EpisodeRef(id, e.Season, e.Number), func([]model.SubtitleFile) []model.SubtitleFile { return subs })
+		file := *e.File
+		readTracks(&file)
+		updates[model.EpisodeKey{Season: e.Season, Episode: e.Number}] = found{subs, file}
 	}
-	return changed
+	if len(updates) == 0 {
+		return false
+	}
+	// one write for the whole series
+	a.Store.UpdateSeries(id, func(x *model.Series) {
+		for e := range x.AllEpisodes() {
+			u, ok := updates[model.EpisodeKey{Season: e.Season, Episode: e.Number}]
+			if !ok {
+				continue
+			}
+			e.Subtitles = u.subs
+			if e.File != nil && e.File.Path == u.file.Path {
+				e.File.Embedded, e.File.TracksRead = u.file.Embedded, u.file.TracksRead
+			}
+		}
+	})
+	return true
 }
 
 func sameSubtitles(a, b []model.SubtitleFile) bool {
@@ -390,7 +425,13 @@ func (a *App) AutoSubtitles(ctx context.Context, r Ref) error {
 	if err != nil {
 		return err
 	}
-	a.autoSubtitles(md.subtitles, cands, func(c subtitles.Candidate) error { return a.DownloadSubtitle(ctx, r, c) })
+	// a language already inside the video counts as present (Bazarr's
+	// "use embedded subtitles")
+	have := append([]model.SubtitleFile(nil), md.subtitles...)
+	for _, e := range md.file.Embedded {
+		have = append(have, model.SubtitleFile{Language: e.Language, Forced: e.Forced})
+	}
+	a.autoSubtitles(have, cands, func(c subtitles.Candidate) error { return a.DownloadSubtitle(ctx, r, c) })
 	return nil
 }
 
@@ -399,20 +440,30 @@ func (a *App) AutoSubtitles(ctx context.Context, r Ref) error {
 
 // SubtitleChoice is the subtitle chosen before the launch: Set is false to
 // keep the default (every subtitle file, the player picks by language);
-// otherwise Index is a subtitle of the film or episode, or -1 for none.
+// otherwise Index is a subtitle file of the film or episode, or -1 for
+// none, and Track a subtitle track inside the video (from 1; 0 for none).
 type SubtitleChoice struct {
 	Set   bool
 	Index int
+	Track int
 }
 
 // ParseSubtitleChoice reads the "sub" parameter: empty for the default,
-// "none", or the index of a subtitle.
+// "none", the index of a subtitle file, or "e" and the index of a track
+// inside the video ("e0").
 func ParseSubtitleChoice(v string) (SubtitleChoice, error) {
 	switch v {
 	case "":
 		return SubtitleChoice{}, nil
 	case "none":
 		return SubtitleChoice{Set: true, Index: -1}, nil
+	}
+	if t, ok := strings.CutPrefix(v, "e"); ok {
+		i, err := strconv.Atoi(t)
+		if err != nil || i < 0 {
+			return SubtitleChoice{}, i18n.New("subtitle not found")
+		}
+		return SubtitleChoice{Set: true, Index: -1, Track: i + 1}, nil
 	}
 	i, err := strconv.Atoi(v)
 	if err != nil || i < 0 {
@@ -428,10 +479,10 @@ func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice) error {
 	if err != nil {
 		return err
 	}
-	file, subs := "", []string(nil)
+	file, subs, tracks := "", []string(nil), 0
 	switch {
 	case md.file != nil && !whileDownloading:
-		file, subs = md.file.Path, subtitlePaths(md.subtitles)
+		file, subs, tracks = md.file.Path, subtitlePaths(md.subtitles), len(md.file.Embedded)
 	case md.hash != "":
 		content, err := a.liveContent(md.hash)
 		if err != nil {
@@ -443,7 +494,7 @@ func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice) error {
 			file = largestVideo(content)
 		}
 	}
-	if err := a.launch(file, subs, md.player, choice); err != nil {
+	if err := a.launch(file, subs, tracks, md.player, choice); err != nil {
 		return err
 	}
 	a.recordFor(r, "played", "Playing %s", md.name)
@@ -472,7 +523,7 @@ func (a *App) liveContent(hash string) (string, error) {
 // languages, full screen, resume) and the subtitle chosen by the user, if
 // any (it only applies to the subtitles of the library: not while
 // downloading).
-func (a *App) launch(file string, subs []string, title string, choice SubtitleChoice) error {
+func (a *App) launch(file string, subs []string, tracks int, title string, choice SubtitleChoice) error {
 	if file == "" {
 		return i18n.New("no file to play")
 	}
@@ -489,10 +540,10 @@ func (a *App) launch(file string, subs []string, title string, choice SubtitleCh
 		SubLang: strings.Join(st.Subtitles.Languages, ","), Resume: st.Player.Resume, DataDir: a.Store.Dir(), ExtraArgs: st.Player.ExtraArgs,
 	}
 	if choice.Set {
-		if choice.Index >= len(subs) {
+		if choice.Index >= len(subs) || choice.Track > tracks {
 			return i18n.New("subtitle not found")
 		}
-		o.ChooseSubtitle = true
+		o.ChooseSubtitle, o.Track = true, choice.Track
 		if choice.Index >= 0 {
 			o.Subtitle = subs[choice.Index]
 		}

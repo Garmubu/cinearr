@@ -344,6 +344,26 @@ func Hash(path string) (string, int64, error) {
 	return fmt.Sprintf("%016x", h), size, nil
 }
 
+// RankFor ranks the candidates by the order of the wanted languages, then
+// as Rank: the first subtitle offered is in the preferred language, not an
+// English one with a better score.
+func RankFor(cs []Candidate, langs []string) {
+	Rank(cs)
+	order := map[string]int{}
+	for i, l := range langs {
+		if _, ok := order[strings.ToLower(l)]; !ok {
+			order[strings.ToLower(l)] = i
+		}
+	}
+	pos := func(c Candidate) int {
+		if i, ok := order[strings.ToLower(c.Language)]; ok {
+			return i
+		}
+		return len(langs)
+	}
+	sort.SliceStable(cs, func(i, j int) bool { return pos(cs[i]) < pos(cs[j]) })
+}
+
 // Rank sorts candidates by score, then hash match, then popularity.
 func Rank(cs []Candidate) {
 	sort.SliceStable(cs, func(i, j int) bool {
