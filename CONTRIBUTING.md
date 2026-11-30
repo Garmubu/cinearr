@@ -101,11 +101,14 @@ git push origin main:release/0.2.0
 
 The release workflow (`.github/workflows/release.yml`):
 
-1. runs the tests on Windows, macOS and Linux;
+1. runs the tests on Windows and Linux;
 2. builds every file with `tools/release/package.sh` (portable Windows archives, Linux archives with `install.sh`, `update.sh` and `uninstall.sh`, `Cinearr.app`, and the files of the Windows installer), with the icons and version information made by `go-winres` from `packaging/windows/winres-*.json`;
-3. builds `Cinearr-Setup-X.Y.Z.exe` with Inno Setup (`packaging/windows/cinearr.iss`) on Windows, and the `.dmg` disk images (ad hoc signed) on macOS;
-4. creates the tag `v0.2.0` and publishes the GitHub release with every file and `checksums.txt`.
-5. deletes the `release/0.2.0` branch: only the tag and the release remain. If any step fails, the branch is kept, so a fix can be pushed to it or the workflow run again.
+3. builds `Cinearr-Setup-X.Y.Z.exe` with Inno Setup (`packaging/windows/cinearr.iss`) on Windows;
+4. creates the tag `v0.2.0` and publishes the GitHub release with the Windows and Linux files and `checksums.txt`; its notes say that the macOS version is not available yet;
+5. deletes the `release/0.2.0` branch: only the tag and the release remain. If any step fails, the branch is kept, so a fix can be pushed to it or the workflow run again;
+6. starts the *Release macOS* workflow (`.github/workflows/release-macos.yml`): it runs the tests on macOS, builds the `.dmg` disk images (ad hoc signed) from the tag, adds them to the release with a new `checksums.txt`, and removes the line about macOS from the notes.
+
+macOS is kept apart because GitHub sometimes has no macOS machine for a long time: the Windows and Linux files are published without waiting for one. When *Release macOS* could not run (no machine, a failure), start it again by hand: *Actions › Release macOS › Run workflow*, with the version (`0.2.0`). In the CI of the pull requests, the macOS tests are the `test-macos` job, which nothing waits for and which is not a required check of `main`: a pull request can be merged without it, but when its tests fail it is red.
 
 The Windows updater (`update.exe`, `cmd/cinearr-update`) and the in-app update check look for the installer and `checksums.txt` in the latest release: keep the file names of `package.sh` and of the installer. When `CHANGELOG.md` has an entry `## [0.2.0]`, it becomes the text of the release. The workflow stops if the branch name is not a version or if the version already exists. The repository secrets `OPENSUBTITLES_API_KEY` and `TMDB_API_KEY`, when set, are built into the executables so that users need no key of their own; they must never appear in the repository. The *Built-in keys* step of the workflows (and the `keys` job of the CI) says which ones are set, without showing them. To build with keys locally: `OPENSUBTITLES_API_KEY=… TMDB_API_KEY=… make build`.
 

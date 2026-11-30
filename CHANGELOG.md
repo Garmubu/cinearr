@@ -2,7 +2,7 @@
 
 All notable changes for users are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.6.0]
+## [0.6.1]
 
 - Import lists (*Settings › Lists*), as in Radarr and Sonarr: a Letterboxd watchlist or list, Trakt (watchlist, list, popular, trending, anticipated), TMDB (list, collection, person, company, keyword, charts), an RSS feed (Plex watchlist, Letterboxd diary…), a JSON list, StevenLu, another Radarr or Sonarr. A list is read when it is added and then every 24 hours; its new titles are added to the library, a title deleted from the library is not added again, and the films can be searched as soon as they are added. A CSV file exported from Letterboxd or IMDb (or any table of titles) can also be imported once.
 - Library: a sort button, left of the filter, orders the films and series alphabetically, by date added, by genre, by decade of release or by country of origin (the last three under headings); choosing the same sort again reverses it, and *No sort* comes back to the usual order. The sort and the filters combine. The countries of origin of the titles already in the library are read once from TMDB.
@@ -13,7 +13,9 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - A subtitle file put by hand next to a video is found whatever the way its language is written (`Film.French.srt`, `Film.fre.forced.srt`, `Film.pt-BR.srt`, `Subs/2_English.srt`); without a language in its name, the language is read in its text instead of showing the file as English or not at all.
 - A subtitle whose text is clearly in another language than the one the site announced is saved under the language of its text.
 - The results of a subtitle search show your subtitle languages first, in the order of the settings: an English subtitle with a higher score no longer comes before a French one when French is your first language.
+- macOS: the disk images of a release are added to it a little after the Windows and Linux files, which no longer wait for GitHub to provide a macOS machine.
 - A folder chosen with the folder picker of Windows whose name has accents (`Séries`) keeps its accents: the folder was created with an unreadable character instead. A path that still holds an unreadable character is refused with a message asking to choose the folder again, and file names are cleaned of invalid characters and of the names Windows reserves (`CON`, `NUL`…).
+- Version 0.6.0 was not published (its release waited for a macOS machine that GitHub did not provide): its changes are those above.
 
 ## [0.5.2]
 
