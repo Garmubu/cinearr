@@ -31,17 +31,17 @@ func TestIndexerPause(t *testing.T) {
 	auto := backoff.Automatic(context.Background())
 	q := MovieQuery{Title: "Inception", Year: 2010}
 
-	_, res := m.SearchMovie(auto, cfgs, q)
+	_, res := m.SearchMovie(auto, cfgs, q, nil)
 	if len(res) != 1 || res[0].Error == "" || res[0].Paused {
 		t.Fatalf("first search: %+v", res)
 	}
 	n := calls.Load()
-	_, res = m.SearchMovie(auto, cfgs, q)
+	_, res = m.SearchMovie(auto, cfgs, q, nil)
 	if len(res) != 1 || !res[0].Paused || calls.Load() != n {
 		t.Fatalf("paused indexer queried: %+v", res)
 	}
 	down.Store(false)
-	_, res = m.SearchMovie(context.Background(), cfgs, q) // the user's search
+	_, res = m.SearchMovie(context.Background(), cfgs, q, nil) // the user's search
 	if len(res) != 1 || res[0].Error != "" || calls.Load() == n {
 		t.Fatalf("manual search: %+v", res)
 	}

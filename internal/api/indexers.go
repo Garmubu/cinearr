@@ -95,6 +95,20 @@ func (s *Server) indexerRoutes(h handle) {
 		}
 		return nil, nil
 	})
+	// the indexers of the settings, from the most preferred to the least,
+	// with whether each one is a private tracker
+	h("GET /api/indexers", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		list := indexer.Sorted(s.App.Store.Settings().Indexers)
+		for i := range list {
+			list[i].Private = s.App.Indexer.IsPrivate(ctx, list[i])
+		}
+		if list == nil {
+			list = []indexer.Config{}
+		}
+		return list, nil
+	})
 	h("POST /api/indexers", s.saveIndexer)
 	h("DELETE /api/indexers/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id := r.PathValue("id")

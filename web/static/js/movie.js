@@ -163,14 +163,6 @@ function scoreDetail(d) {
   return cap(parts.join(' + ') + ' = ' + (d.score || 0));
 }
 
-let lastDecisions = [];
-async function manualSearch(id) {
-  const m = modal({ title: t('Manual search'), body: `<div class="loading"><span class="spinner"></span>${esc(t('Querying the indexers… (up to a minute)'))}</div>`, wide: true });
-  try {
-    const r = await api('POST', `/movies/${id}/search`);
-    m.body.innerHTML = decisionTable(r, `data-act="grab" data-movie="${id}"`, false);
-  } catch (e) { m.body.innerHTML = `<p class="bad-text">${esc(e.message)}</p>`; }
-}
 
 let lastSubs = [];
 async function subtitleSearch(id) { return subtitleModal(`/movies/${id}/subtitles`, t('Subtitles')); }
@@ -209,12 +201,12 @@ Object.assign(actions, {
   },
   'play-live': async () => { try { await api('POST', `/movies/${movieId()}/play?live=1`); toast(t('Playing the file being downloaded')); } catch (e) { fail(e); } },
   autosearch: async (el) => { el.disabled = true; try { await api('POST', `/movies/${movieId()}/autosearch`); toast(t('Search started')); setTimeout(refreshStatus, 800); } catch (e) { fail(e); el.disabled = false; } },
-  manual: () => manualSearch(movieId()),
+  manual: () => { const id = movieId(); manualSearch(t('Manual search'), `/movies/${id}/search/stream`, `data-act="grab" data-movie="${id}"`, false); },
   grab: async (el) => {
     const d = lastDecisions[+el.dataset.i];
     el.disabled = true;
     el.innerHTML = '<span class="spinner"></span>';
-    try { await api('POST', `/movies/${el.dataset.movie}/grab`, d.release); toast(t('Sent to {client}', { client: clientName() }), 'ok'); $('#modal-root').innerHTML = ''; refreshStatus(); }
+    try { await api('POST', `/movies/${el.dataset.movie}/grab`, d.release); toast(t('Sent to {client}', { client: clientName() }), 'ok'); closeManualSearch(); refreshStatus(); }
     catch (e) { fail(e); el.disabled = false; el.textContent = t('Retry'); }
   },
   cancel: (el) => cancelDownload(el.dataset.movie || movieId()),

@@ -130,6 +130,11 @@ with sync_playwright() as p:
     pg.wait_for_selector('.modal table', timeout=60000)
     assert 'Shutter' not in pg.inner_text('.modal'), 'release of another film shown'
     assert pg.locator('.modal button:has-text("Télécharger")').count() > 0, 'download button label'
+    # the results come as the indexers answer; the switch of the private
+    # indexers only shows with a private indexer
+    pg.wait_for_selector('.modal [data-done="1"]', state='attached', timeout=60000)
+    assert not pg.query_selector('.modal .dt-pending'), 'indexers still searching after the end'
+    assert not pg.query_selector('.modal [data-act=search-private]'), 'private switch without private indexer'
     pg.screenshot(path=shots + '14-manual-search.png')
     pg.keyboard.press('Escape')
     pg.click('[data-act=play]'); time.sleep(1)

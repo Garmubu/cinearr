@@ -178,6 +178,13 @@ tr:hover td { background: rgba(255, 255, 255, .015); }
 .tag.g { background: rgba(60, 207, 145, .13); color: var(--ok); }
 .tag.r { background: rgba(242, 97, 107, .13); color: var(--bad); }
 .scroll { max-height: 62vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+/* manual search: the switch of the private indexers, the new results held
+   while the pointer is on the list, the indexers still searching */
+.dt-private { margin: 0; gap: 8px; }
+.dt-private .muted { font-size: 12.5px; }
+.dt-held { margin: -4px 0 10px; font-size: 12.5px; }
+.dt-pending { display: flex; align-items: center; gap: 10px; color: var(--muted); padding: 12px 2px 2px; font-size: 13px; }
+.dt-pending .spinner { width: 14px; height: 14px; }
 
 /* list rows */
 .list { display: flex; flex-direction: column; gap: 10px; }

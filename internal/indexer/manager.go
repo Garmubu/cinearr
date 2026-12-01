@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +32,31 @@ type Config struct {
 	// NoProxy reaches this site directly even when a proxy is set (some
 	// private trackers refuse VPN addresses).
 	NoProxy bool `json:"noProxy,omitempty"`
+	// Private marks a Torznab feed as a private tracker (its type is not
+	// known otherwise); a Cardigann site is private by its definition.
+	Private bool `json:"private,omitempty"`
+}
+
+// IsPrivate reports whether an indexer is a private tracker: the type of
+// its definition (Cardigann), or the choice of the user (Torznab).
+func (m *Manager) IsPrivate(ctx context.Context, cfg Config) bool {
+	if cfg.Kind == "torznab" {
+		return cfg.Private
+	}
+	return m.Repo != nil && m.Repo.Type(ctx, cfg.DefinitionID) == "private"
+}
+
+// Sorted returns the indexers from the most preferred to the least
+// (priority 1 first, then by name).
+func Sorted(cfgs []Config) []Config {
+	out := slices.Clone(cfgs)
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Priority != out[j].Priority {
+			return out[i].Priority < out[j].Priority
+		}
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	return out
 }
 
 // Searcher is implemented by Cardigann and Torznab indexers.
@@ -118,9 +145,16 @@ type IndexerResult struct {
 	Name     string        `json:"name"`
 	Count    int           `json:"count"`
 	Error    string        `json:"error,omitempty"`
-	Paused   bool          `json:"paused,omitempty"` // skipped: too many failures in a row
+	Paused   bool          `json:"paused,omitempty"`  // skipped: too many failures in a row
+	Private  bool          `json:"private,omitempty"` // a private tracker
 	Duration time.Duration `json:"duration"`
 }
+
+// Progress follows a search as the indexers answer: every release found so
+// far (without duplicates), the answers so far and the number of indexers
+// still searching. It is called once before the first answer, then after
+// each one, by one indexer at a time.
+type Progress func(rels []model.Release, results []IndexerResult, pending int)
 
 // MovieQuery describes the film to look for.
 type MovieQuery struct {
@@ -134,9 +168,10 @@ type MovieQuery struct {
 
 // SearchMovie queries every enabled indexer concurrently. Indexers that
 // support IMDb ids are searched by id; the others by "title year" (local
-// title and original title when they differ), as Radarr does.
-func (m *Manager) SearchMovie(ctx context.Context, cfgs []Config, mq MovieQuery) ([]model.Release, []IndexerResult) {
-	return m.searchAll(ctx, cfgs, func(ctx context.Context, s Searcher) ([]model.Release, error) { return searchOne(ctx, s, mq) })
+// title and original title when they differ), as Radarr does. progress,
+// when not nil, follows the answers.
+func (m *Manager) SearchMovie(ctx context.Context, cfgs []Config, mq MovieQuery, progress Progress) ([]model.Release, []IndexerResult) {
+	return m.searchAll(ctx, cfgs, func(ctx context.Context, s Searcher) ([]model.Release, error) { return searchOne(ctx, s, mq) }, progress)
 }
 
 // TVQuery describes the episode (or the season, Episode 0) to look for.
@@ -153,41 +188,53 @@ type TVQuery struct {
 
 // SearchTV queries every enabled indexer for an episode or a season, by id
 // when the site supports it, otherwise by "title S02E05" (Sonarr through
-// Prowlarr).
-func (m *Manager) SearchTV(ctx context.Context, cfgs []Config, tq TVQuery) ([]model.Release, []IndexerResult) {
-	return m.searchAll(ctx, cfgs, func(ctx context.Context, s Searcher) ([]model.Release, error) { return searchOneTV(ctx, s, tq) })
+// Prowlarr). progress, when not nil, follows the answers.
+func (m *Manager) SearchTV(ctx context.Context, cfgs []Config, tq TVQuery, progress Progress) ([]model.Release, []IndexerResult) {
+	return m.searchAll(ctx, cfgs, func(ctx context.Context, s Searcher) ([]model.Release, error) { return searchOneTV(ctx, s, tq) }, progress)
 }
 
-func (m *Manager) searchAll(ctx context.Context, cfgs []Config, one func(context.Context, Searcher) ([]model.Release, error)) ([]model.Release, []IndexerResult) {
+func (m *Manager) searchAll(ctx context.Context, cfgs []Config, one func(context.Context, Searcher) ([]model.Release, error), progress Progress) ([]model.Release, []IndexerResult) {
 	var (
 		mu      sync.Mutex
 		all     []model.Release
 		results []IndexerResult
 		wg      sync.WaitGroup
+		pending int
 	)
+	report := func() { // under mu
+		if progress != nil {
+			progress(dedupe(all), append([]IndexerResult(nil), results...), pending)
+		}
+	}
+	mu.Lock() // the goroutines report once the first report is made
 	for _, cfg := range cfgs {
 		if !cfg.Enabled {
 			continue
 		}
 		if st, paused := m.Status.Paused(cfg.ID); paused && backoff.IsAutomatic(ctx) {
-			mu.Lock()
 			results = append(results, IndexerResult{ID: cfg.ID, Name: cfg.Name, Paused: true,
 				Error: i18n.Tf("paused until %s after %d failures in a row", st.PausedUntil.Format("15:04"), st.Failures)})
-			mu.Unlock()
 			continue
 		}
 		wg.Add(1)
+		pending++
 		go func(cfg Config) {
 			defer wg.Done()
 			defer diag.Recover("indexer " + cfg.Name)
 			start := time.Now()
-			res := IndexerResult{ID: cfg.ID, Name: cfg.Name}
+			res := IndexerResult{ID: cfg.ID, Name: cfg.Name, Private: cfg.Kind == "torznab" && cfg.Private}
 			cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 			defer cancel()
 			s, err := m.Get(cctx, cfg)
 			var rels []model.Release
 			if err == nil {
+				if ix, ok := s.(*cardigann.Indexer); ok {
+					res.Private = ix.Def.Type == "private"
+				}
 				rels, err = one(cctx, s)
+			}
+			for i := range rels {
+				rels[i].Private = rels[i].Private || res.Private
 			}
 			res.Duration = time.Since(start)
 			switch {
@@ -206,9 +253,13 @@ func (m *Manager) searchAll(ctx context.Context, cfgs []Config, one func(context
 			mu.Lock()
 			all = append(all, rels...)
 			results = append(results, res)
+			pending--
+			report()
 			mu.Unlock()
 		}(cfg)
 	}
+	report()
+	mu.Unlock()
 	wg.Wait()
 	return dedupe(all), results
 }
@@ -312,18 +363,24 @@ func kw(title string, year int) string {
 	return t
 }
 
+// dedupe keeps one copy of each release: the same torrent found on several
+// sites is kept from a public one rather than from a private tracker, so it
+// is not hidden with the results of the private indexers.
 func dedupe(rels []model.Release) []model.Release {
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	var out []model.Release
 	for _, r := range rels {
 		key := r.IndexerID + "|" + r.GUID
 		if r.InfoHash != "" {
 			key = "hash|" + strings.ToUpper(r.InfoHash)
 		}
-		if seen[key] {
+		if i, ok := seen[key]; ok {
+			if out[i].Private && !r.Private {
+				out[i] = r
+			}
 			continue
 		}
-		seen[key] = true
+		seen[key] = len(out)
 		out = append(out, r)
 	}
 	return out

@@ -2,6 +2,12 @@
 
 All notable changes for users are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.2]
+
+- Manual search: the releases show as soon as each indexer answers, without waiting for the slowest one, with the number of indexers still searching under the list. The list does not change while the pointer is on it, so a row does not move under a click; closing the window stops the search.
+- Manual search: the releases of the private trackers are shown on demand, with the *Private indexers* switch at the top of the results; they then take their place in the list, ranked with the others. Every indexer is still searched, and the automatic search still uses them all. A release found on a public site and on a private tracker is shown from the public site.
+- Indexers: the list goes from the most preferred indexer (priority 1) to the least, and the private trackers carry a *Private* tag. A Torznab feed can be marked as a private tracker.
+
 ## [0.6.1]
 
 - Import lists (*Settings › Lists*), as in Radarr and Sonarr: a Letterboxd watchlist or list, Trakt (watchlist, list, popular, trending, anticipated), TMDB (list, collection, person, company, keyword, charts), an RSS feed (Plex watchlist, Letterboxd diary…), a JSON list, StevenLu, another Radarr or Sonarr. A list is read when it is added and then every 24 hours; its new titles are added to the library, a title deleted from the library is not added again, and the films can be searched as soon as they are added. A CSV file exported from Letterboxd or IMDb (or any table of titles) can also be imported once.

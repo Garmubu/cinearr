@@ -45,7 +45,7 @@ func (s *Server) movieRoutes(h handle) {
 	h("POST /api/movies/{id}/search", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		return s.App.SearchReleases(ctx, id)
+		return s.App.SearchReleases(ctx, id, nil)
 	}))
 	h("POST /api/movies/{id}/autosearch", s.withID(func(_ context.Context, id int, r *http.Request) (any, error) {
 		go func() {

@@ -151,7 +151,7 @@ func (s *Server) seriesRoutes(h handle) {
 		season, episode := episodeArgs(r)
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		return s.App.SearchEpisodeReleases(ctx, id, season, episode)
+		return s.App.SearchEpisodeReleases(ctx, id, season, episode, nil)
 	}))
 	h("POST /api/series/{id}/grab", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		var v struct {
