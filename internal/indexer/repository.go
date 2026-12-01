@@ -144,6 +144,26 @@ func (r *Repository) withCustom(list []Meta) []Meta {
 	return list
 }
 
+// Type returns the type of a definition (public, semi-private, private):
+// from the custom file or the cache whatever its age, else from the
+// definition server.
+func (r *Repository) Type(ctx context.Context, id string) string {
+	if id == "" || strings.ContainsAny(id, `/\.`) {
+		return ""
+	}
+	for _, p := range []string{filepath.Join(r.CustomDir(), id+".yml"), filepath.Join(r.dir, id+".yml")} {
+		if data, err := os.ReadFile(p); err == nil {
+			if d, err := cardigann.ParseDefinition(data); err == nil {
+				return d.Type
+			}
+		}
+	}
+	if d, err := r.Get(ctx, id); err == nil {
+		return d.Type
+	}
+	return ""
+}
+
 // Get returns a definition: custom file, fresh cache, remote, stale cache.
 func (r *Repository) Get(ctx context.Context, id string) (*cardigann.Definition, error) {
 	if id == "" || strings.ContainsAny(id, `/\.`) {

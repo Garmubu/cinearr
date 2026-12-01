@@ -45,6 +45,7 @@ internal/
     series.go           series routes, library scan, reset
     media.go            playback and subtitle routes, shared by films and episodes
     lists.go            import lists: kinds, state, test, read now, CSV file
+    search.go           manual searches streamed as the indexers answer (NDJSON, …/search/stream)
     indexers.go         indexers, proxy test, paused sources
     diagnostic.go       log, crash report, diagnostic zip (secrets redacted)
   app/                  orchestration (the "service" layer)
@@ -65,7 +66,7 @@ internal/
   decision/             decision engine: decision.go (films, Radarr), episodes.go (series, Sonarr)
   parser/               release name parser: parser.go, quality.go, language.go, releasegroup.go (Radarr), episode.go (series)
   quality/              quality catalogue and definitions, file extension risks
-  indexer/              manager (parallel searches), repository (Prowlarr definitions), torznab.go
+  indexer/              manager (parallel searches, progress as each indexer answers, private trackers), repository (Prowlarr definitions), torznab.go
   indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, search
   dlclient/             torrent clients behind one interface: qbittorrent, transmission, deluge, utorrent
   qbit/                 qBittorrent Web API client (used by dlclient)

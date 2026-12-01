@@ -31,7 +31,9 @@ func (a *App) seriesFreeSpace() int64 {
 
 // SearchEpisodeReleases is the manual search for one episode, or for a
 // whole season when episode is 0 (season packs and single episodes).
-func (a *App) SearchEpisodeReleases(ctx context.Context, id, season, episode int) (*SearchResult, error) {
+// progress, when not nil, receives the releases evaluated so far each time
+// an indexer answers.
+func (a *App) SearchEpisodeReleases(ctx context.Context, id, season, episode int, progress func(SearchProgress)) (*SearchResult, error) {
 	s, ok := a.Store.Series(id)
 	if !ok {
 		return nil, i18n.New("series not found")
@@ -59,10 +61,11 @@ func (a *App) SearchEpisodeReleases(ctx context.Context, id, season, episode int
 			}
 		}
 	}
-	rels, results := a.Indexer.SearchTV(ctx, enabled, tvQuery(s, season, episode))
-	ds := decision.EvaluateEpisodes(rels, a.Store.Settings().Profile, decision.EpisodeContext{Series: s, Wanted: wanted,
-		Blocklist: a.Store.Blocklist(), FreeSpace: a.seriesFreeSpace()})
-	return &SearchResult{Decisions: ds, Indexers: results}, nil
+	profile := a.Store.Settings().Profile
+	ectx := decision.EpisodeContext{Series: s, Wanted: wanted, Blocklist: a.Store.Blocklist(), FreeSpace: a.seriesFreeSpace()}
+	evaluate := func(rels []model.Release) []decision.Decision { return decision.EvaluateEpisodes(rels, profile, ectx) }
+	rels, results := a.Indexer.SearchTV(ctx, enabled, tvQuery(s, season, episode), progressOf(progress, evaluate))
+	return &SearchResult{Decisions: evaluate(rels), Indexers: results}, nil
 }
 
 // AutoSearchEpisodes finds and grabs releases for the selected episodes
@@ -158,7 +161,7 @@ func (a *App) AutoSearchEpisodes(ctx context.Context, id int, keys []model.Episo
 			}
 		}
 		if n > 0 && len(ks) >= 2 && len(ks) >= missing {
-			rels, res := a.Indexer.SearchTV(ctx, enabled, tvQuery(s, n, 0))
+			rels, res := a.Indexer.SearchTV(ctx, enabled, tvQuery(s, n, 0), nil)
 			examined += countResults(res)
 			process(decision.EvaluateEpisodes(rels, p, decision.EpisodeContext{Series: s, Wanted: ks, Blocklist: block, FreeSpace: free, Now: now}))
 		}
@@ -166,7 +169,7 @@ func (a *App) AutoSearchEpisodes(ctx context.Context, id int, keys []model.Episo
 			if grabbed[k] || ctx.Err() != nil {
 				continue
 			}
-			rels, res := a.Indexer.SearchTV(ctx, enabled, tvQuery(s, k.Season, k.Episode))
+			rels, res := a.Indexer.SearchTV(ctx, enabled, tvQuery(s, k.Season, k.Episode), nil)
 			examined += countResults(res)
 			// a release found here may also cover other selected episodes
 			process(decision.EvaluateEpisodes(rels, p, decision.EpisodeContext{Series: s, Wanted: remaining(ks, grabbed), Blocklist: block, FreeSpace: free, Now: now}))

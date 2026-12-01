@@ -308,6 +308,26 @@ type SearchResult struct {
 	Indexers  []indexer.IndexerResult `json:"indexers"`
 }
 
+// SearchProgress is a manual search while the indexers answer: the
+// releases found so far, evaluated and ranked as in the final list, and the
+// number of indexers still searching.
+type SearchProgress struct {
+	SearchResult
+	Pending int  `json:"pending"`
+	Done    bool `json:"done"`
+}
+
+// progressOf turns a progress of the interface into one of the indexers,
+// each answer evaluated with the rules of the final list.
+func progressOf(progress func(SearchProgress), evaluate func([]model.Release) []decision.Decision) indexer.Progress {
+	if progress == nil {
+		return nil
+	}
+	return func(rels []model.Release, results []indexer.IndexerResult, pending int) {
+		progress(SearchProgress{SearchResult: SearchResult{Decisions: evaluate(rels), Indexers: results}, Pending: pending})
+	}
+}
+
 // enabledIndexers returns the indexers to query.
 func (a *App) enabledIndexers() ([]indexer.Config, error) {
 	var enabled []indexer.Config

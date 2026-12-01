@@ -227,41 +227,13 @@ function selectedEpisodes() {
   return [...seriesSel].map((k) => { const [s, e] = k.split(':').map(Number); return { season: s, episode: e }; });
 }
 
-// decisionTable renders the results of a manual search (films and series).
-function decisionTable(r, grabAttrs, series) {
-  // releases of another film or series are not shown: the sites often
-  // return unrelated results for titles they do not know
-  const all = r.decisions || [];
-  lastDecisions = all.filter((d) => d.titleMatched !== false);
-  const hidden = all.length - lastDecisions.length;
-  const idx = (r.indexers || []).map((i) => `<span class="tag ${i.error ? 'r' : 'g'}" title="${esc(i.error || '')}">${esc(i.name)} : ${i.error ? esc(t('error')) : i.count}</span>`).join('');
-  const ok = lastDecisions.filter((d) => d.approved).length;
-  return `<div class="row" style="flex-wrap:wrap;margin-bottom:12px">${idx}<span class="spacer"></span>
-      <span class="muted">${esc(plural(lastDecisions.length, '{n} result', '{n} results'))} · <b class="ok-text">${esc(plural(ok, '{n} accepted', '{n} accepted'))}</b>${hidden ? ` · ${esc(plural(hidden, '{n} result for another title left out', '{n} results for other titles left out'))}` : ''}</span></div>
-      ${lastDecisions.length ? `<div class="scroll"><table><thead><tr><th>Release</th>${series ? `<th>${esc(t('Episodes'))}</th>` : ''}<th>${esc(t('Quality'))}</th><th>${esc(t('Size'))}</th><th>${esc(t('Seeds'))}</th><th>${esc(t('Age'))}</th><th>${esc(t('Indexer'))}</th><th title="${esc(t('The higher, the better ranked: quality, revision, languages, preferred terms and seeds (guide, “Release score”). Hover a score for its detail.'))}">${esc(t('Score'))}</th><th></th></tr></thead><tbody>
-      ${lastDecisions.map((d, i) => `<tr class="${d.approved ? '' : 'rejected'}">
-        <td><div class="rel-title">${safeUrl(d.release.infoUrl) ? `<a href="${esc(safeUrl(d.release.infoUrl))}" target="_blank" rel="noopener">${esc(d.release.title)}</a>` : esc(d.release.title)}</div>
-          <div>${(d.languages || []).map((l) => `<span class="tag l">${esc(l)}</span>`).join('')}${(d.parsed?.releaseGroup || d.episode?.releaseGroup) ? `<span class="tag">${esc(d.parsed?.releaseGroup || d.episode?.releaseGroup)}</span>` : ''}${d.release.downloadVolumeFactor === 0 ? '<span class="tag g">freeleech</span>' : ''}</div>
-          ${(d.rejections || []).map((x) => `<div class="why">✕ ${esc(x)}</div>`).join('')}${(d.warnings || []).map((x) => `<div class="warn">⚠ ${esc(x)}</div>`).join('')}</td>
-        ${series ? `<td class="nowrap">${d.label ? `<span class="tag">${esc(d.label === 'Complete' ? t('Complete series') : d.label)}</span>` : ''}</td>` : ''}
-        <td><span class="tag q">${esc(d.quality.name)}</span></td><td>${size(d.release.size)}</td>
-        <td>${d.release.seeders}</td><td>${ago(d.release.publishDate)}</td><td>${esc(d.release.indexer)}</td><td title="${esc(scoreDetail(d))}">${d.score}</td>
-        <td><button class="${d.approved ? 'primary' : ''} small nowrap" ${grabAttrs} data-i="${i}" title="${esc(d.approved ? '' : t('Download despite the reasons above'))}">${ICON.downloads}${esc(d.approved ? t('Download') : t('Download anyway'))}</button></td></tr>`).join('')}
-      </tbody></table></div>` : `<div class="empty"><h2>${esc(t('No release found'))}</h2><p>${esc(hidden ? (series ? t('Your sites only returned releases of other titles: this series is probably not on them.') : t('Your sites only returned releases of other titles: this film is probably not on them.')) :
-        (series ? t('Check your indexers, or the series title on the sites.') : t('Check your indexers, or the film title on the sites.')))}</p></div>`}`;
-}
-
 let lastSeriesKeys = [];
 async function seriesManualSearch(id, season, episode) {
   const title = episode ? t('Manual search · {label}', { label: epLabel(season, episode) }) : t('Manual search · {season}', { season: seasonName(season) });
-  const m = modal({ title, body: `<div class="loading"><span class="spinner"></span>${esc(t('Querying the indexers… (up to a minute)'))}</div>`, wide: true });
   const s = seriesCache[id];
   if (episode) lastSeriesKeys = [{ season, episode }];
   else lastSeriesKeys = ((s?.seasons || []).find((x) => x.number === season)?.episodes || []).filter((e) => aired(e) || e.file).map((e) => ({ season, episode: e.number }));
-  try {
-    const r = await api('POST', `/series/${id}/search?season=${season}&episode=${episode || 0}`);
-    m.body.innerHTML = decisionTable(r, `data-act="ep-grab" data-series="${id}"`, true);
-  } catch (e) { m.body.innerHTML = `<p class="bad-text">${esc(e.message)}</p>`; }
+  manualSearch(title, `/series/${id}/search/stream?season=${season}&episode=${episode || 0}`, `data-act="ep-grab" data-series="${id}"`, true);
 }
 
 // cancelModal asks whether to blocklist the release too (off by default).
@@ -320,7 +292,7 @@ Object.assign(actions, {
     if (!(await needSeriesFolder())) return;
     el.disabled = true;
     el.innerHTML = '<span class="spinner"></span>';
-    try { await api('POST', `/series/${el.dataset.series}/grab`, { release: d.release, episodes: lastSeriesKeys }); toast(t('Sent to {client}', { client: clientName() }), 'ok'); $('#modal-root').innerHTML = ''; refreshStatus(); }
+    try { await api('POST', `/series/${el.dataset.series}/grab`, { release: d.release, episodes: lastSeriesKeys }); toast(t('Sent to {client}', { client: clientName() }), 'ok'); closeManualSearch(); refreshStatus(); }
     catch (e) { fail(e); el.disabled = false; el.textContent = t('Retry'); }
   },
   'ep-play': async (el) => {

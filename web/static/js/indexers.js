@@ -23,12 +23,13 @@ async function sourceStatus() {
 async function drawIndexers() {
   const box = $('#idx');
   if (!box) return;
-  state.settings = await api('GET', '/settings');
-  const list = state.settings.indexers || [];
+  // from the most preferred indexer (priority 1) to the least
+  const [settings, list] = await Promise.all([api('GET', '/settings'), api('GET', '/indexers')]);
+  state.settings = settings;
   const paused = (await sourceStatus()).indexers || {};
   box.innerHTML = list.length ? `<div class="list">${list.map((c) => `<div class="item">
       <input type="checkbox" data-act="idx-toggle" data-id="${esc(c.id)}" ${c.enabled ? 'checked' : ''} title="${esc(t('Enabled'))}">
-      <div class="grow"><div class="name">${esc(c.name)}</div><div class="det">${esc(c.kind === 'torznab' ? 'Torznab · ' + c.baseUrl : (c.definitionId + (c.baseUrl ? ' · ' + c.baseUrl : '')))} · ${esc(t('priority {n}', { n: c.priority }))}${c.noProxy && state.settings.proxy?.type ? ' · ' + esc(t('without proxy')) : ''}</div></div>
+      <div class="grow"><div class="name">${esc(c.name)}${c.private ? ` <span class="tag r" title="${esc(t('Its results appear in the manual search when you tick “Private indexers”.'))}">${esc(cap(t('private')))}</span>` : ''}</div><div class="det">${esc(c.kind === 'torznab' ? 'Torznab · ' + c.baseUrl : (c.definitionId + (c.baseUrl ? ' · ' + c.baseUrl : '')))} · ${esc(t('priority {n}', { n: c.priority }))}${c.noProxy && state.settings.proxy?.type ? ' · ' + esc(t('without proxy')) : ''}</div></div>
       ${pauseBadge(paused[c.id], 'indexers', c.id)}
       <span id="test-${esc(c.id)}" class="muted"></span>
       <button class="small" data-act="idx-test" data-id="${esc(c.id)}">${esc(t('Test'))}</button>
@@ -123,6 +124,7 @@ async function indexerConfigModal(cfg) {
         <div class="hint">${esc(t('Jackett: “Copy Torznab Feed” button. Prowlarr: indexer › “Torznab URL” (e.g. http://localhost:9696/1/api).'))}</div></div>
         <div class="field"><label>${esc(t('API key'))}</label><input id="cfg-key" value="${esc(cfg.apiKey || '')}" autocomplete="off"></div>
         <div class="field"><label>${esc(t('Priority'))}</label><input id="cfg-prio" type="number" min="1" max="50" value="${cfg.priority || 25}"><div class="hint">${esc(t('1 = preferred, 50 = last resort.'))}</div></div>
+        <label class="check"><input type="checkbox" id="cfg-private" ${cfg.private ? 'checked' : ''}>${esc(t('Private tracker'))}</label><div class="hint muted" style="margin:-4px 0 10px 30px;font-size:12.5px">${esc(t('Its results appear in the manual search when you tick “Private indexers”, to keep your ratio for the titles the public sites do not have. The automatic search uses it like the others.'))}</div>
         <label class="check"><input type="checkbox" id="cfg-noproxy" ${cfg.noProxy ? 'checked' : ''}>${esc(t('Connect directly, without the proxy'))}</label><div class="hint muted" style="margin:-4px 0 10px 30px;font-size:12.5px">${esc(t('For a site that refuses VPN addresses (some private trackers). Only useful when a proxy is set in Settings › General.'))}</div>`;
     } else {
       def = await api('GET', '/indexers/definitions/' + encodeURIComponent(cfg.definitionId));
@@ -145,7 +147,7 @@ async function indexerConfigModal(cfg) {
   } catch (e) { m.body.innerHTML = `<p class="bad-text">${esc(e.message)}</p>`; return; }
   const collect = () => {
     const c = { ...cfg, name: $('#cfg-name', m.body).value.trim(), baseUrl: $('#cfg-url', m.body).value.trim(), priority: +$('#cfg-prio', m.body).value || 25, noProxy: !!$('#cfg-noproxy', m.body)?.checked };
-    if (cfg.kind === 'torznab') c.apiKey = $('#cfg-key', m.body).value.trim();
+    if (cfg.kind === 'torznab') { c.apiKey = $('#cfg-key', m.body).value.trim(); c.private = !!$('#cfg-private', m.body)?.checked; }
     else c.settings = readSettingFields(m.body);
     if (c.baseUrl && !/^https?:\/\//i.test(c.baseUrl)) c.baseUrl = 'https://' + c.baseUrl;
     if (c.baseUrl && !c.baseUrl.endsWith('/') && cfg.kind !== 'torznab') c.baseUrl += '/';

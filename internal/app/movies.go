@@ -116,8 +116,10 @@ func (a *App) RefreshMovie(ctx context.Context, id int) error {
 	return nil
 }
 
-// SearchReleases queries the indexers and evaluates every release.
-func (a *App) SearchReleases(ctx context.Context, id int) (*SearchResult, error) {
+// SearchReleases queries the indexers and evaluates every release. progress,
+// when not nil, receives the releases evaluated so far each time an indexer
+// answers (the manual search shows them at once).
+func (a *App) SearchReleases(ctx context.Context, id int, progress func(SearchProgress)) (*SearchResult, error) {
 	m, ok := a.Store.Movie(id)
 	if !ok {
 		return nil, i18n.New("film not found")
@@ -133,11 +135,12 @@ func (a *App) SearchReleases(ctx context.Context, id int) (*SearchResult, error)
 		return nil, err
 	}
 	s := a.Store.Settings()
+	dctx := decision.Context{Movie: m, Blocklist: a.Store.Blocklist(), FreeSpace: usableSpace(s.LibraryPath, s.MinFreeSpaceMB)}
+	evaluate := func(rels []model.Release) []decision.Decision { return decision.Evaluate(rels, s.Profile, dctx) }
 	rels, results := a.Indexer.SearchMovie(ctx, enabled, indexer.MovieQuery{
 		Title: m.Title, OriginalTitle: m.OriginalTitle, EnglishTitle: m.EnglishTitle, Year: m.Year, ImdbID: m.ImdbID, TmdbID: m.TmdbID,
-	})
-	ds := decision.Evaluate(rels, s.Profile, decision.Context{Movie: m, Blocklist: a.Store.Blocklist(), FreeSpace: usableSpace(s.LibraryPath, s.MinFreeSpaceMB)})
-	return &SearchResult{Decisions: ds, Indexers: results}, nil
+	}, progressOf(progress, evaluate))
+	return &SearchResult{Decisions: evaluate(rels), Indexers: results}, nil
 }
 
 // AutoSearch grabs the best approved release (Radarr's automatic search).
@@ -148,7 +151,7 @@ func (a *App) AutoSearch(ctx context.Context, id int) error {
 	defer a.setBusy(id, "")
 	m, _ := a.Store.Movie(id)
 	ctx = backoff.Automatic(ctx) // indexers that keep failing are left alone
-	res, err := a.SearchReleases(ctx, id)
+	res, err := a.SearchReleases(ctx, id, nil)
 	if err != nil {
 		return err
 	}

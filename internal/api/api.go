@@ -103,6 +103,7 @@ func (s *Server) Handler() http.Handler {
 	s.seriesRoutes(h)
 	s.indexerRoutes(h)
 	s.listRoutes(h)
+	s.searchRoutes(mux)
 
 	// activity
 	h("GET /api/history", func(w http.ResponseWriter, r *http.Request) (any, error) { return s.App.Store.History(), nil })
