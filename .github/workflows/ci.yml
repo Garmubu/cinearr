@@ -16,6 +16,7 @@ jobs:
           go-version: stable
       - run: go vet ./...
       - run: go test ./...
+      - run: go test -count=1 -v -run "TestWindowIdentity|TestCloseProfileWindows" ./internal/desktop
   # macOS on its own: GitHub sometimes has no macOS machine for a long time
   # (the job waits in the queue, then is cancelled). No other job waits for
   # it and it is not a required check of main, so a pull request can be
