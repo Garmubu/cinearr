@@ -2,6 +2,11 @@
 
 All notable changes for users are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.3]
+
+- Windows: the window of Cinearr has its own button in the taskbar instead of being shown as the browser that draws it (Brave, Chrome, Edge). Pinned to the taskbar, it starts Cinearr rather than the browser.
+- Windows: Cinearr started again while it runs (pinned button, Start Menu, desktop shortcut) brings its window forward instead of opening a second one.
+
 ## [0.6.2]
 
 - Manual search: the releases show as soon as each indexer answers, without waiting for the slowest one, with the number of indexers still searching under the list. The list does not change while the pointer is on it, so a row does not move under a click; closing the window stops the search.

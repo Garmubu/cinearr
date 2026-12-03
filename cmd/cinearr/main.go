@@ -87,6 +87,11 @@ func main() {
 
 	// single instance: if Cinearr already runs, just show it
 	if alreadyRunning(url) {
+		// its window, when it shows one (Windows), or a new one
+		if !*browser && desktop.ShowProfileWindow(windowProfile(dir)) {
+			logger.Printf("Cinearr is already running, showing its window")
+			return
+		}
 		logger.Printf("Cinearr is already running, opening the window")
 		openUI(url, dir, *browser, logger)
 		return

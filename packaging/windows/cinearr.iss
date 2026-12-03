@@ -121,8 +121,11 @@ Source: "{#SourceDir}\uninstall.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Cinearr"; Filename: "{app}\cinearr.exe"; Comment: "{cm:AppComment}"
-Name: "{autodesktop}\Cinearr"; Filename: "{app}\cinearr.exe"; Comment: "{cm:AppComment}"; Tasks: desktopicon
+; AppUserModelID: the identity of the window of Cinearr (desktop.AppID), so
+; that the taskbar groups the window with these shortcuts and pins Cinearr,
+; not the browser that draws the window
+Name: "{autoprograms}\Cinearr"; Filename: "{app}\cinearr.exe"; Comment: "{cm:AppComment}"; AppUserModelID: "Garmubu.Cinearr"
+Name: "{autodesktop}\Cinearr"; Filename: "{app}\cinearr.exe"; Comment: "{cm:AppComment}"; Tasks: desktopicon; AppUserModelID: "Garmubu.Cinearr"
 
 [Run]
 Filename: "{app}\cinearr.exe"; Description: "{cm:LaunchProgram,Cinearr}"; Flags: nowait postinstall skipifsilent
