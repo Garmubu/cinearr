@@ -61,6 +61,12 @@ func FindBrowser() string {
 	return ""
 }
 
+// AppID is the application identity of Cinearr on Windows (its
+// AppUserModelID): the window has it, and so does the shortcut the
+// installer creates (packaging/windows/cinearr.iss), so that the taskbar
+// shows Cinearr apart from the browser that draws it and pins Cinearr.
+const AppID = "Garmubu.Cinearr"
+
 // Window is a running application window.
 type Window struct {
 	cmd *exec.Cmd
@@ -92,6 +98,8 @@ func OpenWindow(url, profileDir string) (*Window, error) {
 	// started by a program (the installer after an update, for instance),
 	// the window would open behind the others
 	BringToFront(cmd.Process.Pid)
+	// on Windows, its own button in the taskbar, which can be pinned
+	keepIdentity(profileDir)
 	return &Window{cmd: cmd}, nil
 }
 
