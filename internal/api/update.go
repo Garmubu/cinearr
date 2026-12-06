@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"time"
 
 	"cinearr/internal/desktop"
@@ -56,4 +57,37 @@ func (s *Server) runUpdate(w http.ResponseWriter, r *http.Request) (any, error) 
 	}
 	desktop.BringToFront(cmd.Process.Pid)
 	return nil, nil
+}
+
+// notice is the last answer of GitHub for the update notice.
+type notice struct {
+	mu     sync.Mutex
+	at     time.Time
+	latest string
+	newer  bool
+}
+
+// updateNotice tells the interface, when it starts, whether a newer version
+// is published, to offer it in a small window. It never fails (GitHub out
+// of reach, local build: nothing to offer), asks GitHub at most every 12
+// hours (the interface may be reloaded) and not at all when the user
+// turned the notice off.
+func (s *Server) updateNotice(w http.ResponseWriter, r *http.Request) (any, error) {
+	if !s.App.Store.Settings().UpdateNotice || update.Repo == "" {
+		return map[string]any{"newer": false}, nil
+	}
+	n := &s.notice
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.at.IsZero() || time.Since(n.at) > 12*time.Hour {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		n.at, n.latest, n.newer = time.Now(), "", false
+		if rel, err := update.Latest(ctx); err != nil {
+			s.App.Log.Printf("[update] latest version not known: %v", err)
+		} else {
+			n.latest, n.newer = rel.Version(), update.Newer(rel.Version(), Version)
+		}
+	}
+	return map[string]any{"newer": n.newer, "latest": n.latest}, nil
 }

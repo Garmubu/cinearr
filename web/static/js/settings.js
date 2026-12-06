@@ -194,8 +194,9 @@ function drawSettingsTab() {
         <div class="row" style="flex-wrap:wrap;margin:6px 0 14px"><a class="btn" href="#/activity" data-act="show-log">${ICON.activity}${esc(t('Show the log'))}</a><button data-act="open-logs">${ICON.folder}${esc(t('Open the folder'))}</button>
           <a class="btn" href="/api/diagnostic" download>${ICON.downloads}${esc(t('Export a diagnostic'))}</a></div>
         <p class="muted" style="margin-bottom:0">${esc(t('This product uses the TMDB API but is not endorsed or certified by TMDB. Indexer definitions: Prowlarr project.'))}</p></div>
-        <div class="card"><h2>${esc(t('Version'))}</h2>
-        <div class="row" style="flex-wrap:wrap"><span>Cinearr ${esc(state.status?.version || '')}</span><button class="small" data-act="check-update">${ICON.refresh}${esc(t('Check for updates'))}</button><span id="update-result" class="muted"></span></div></div>
+        <div class="card" id="version-card"><h2>${esc(t('Version'))}</h2>
+        <div class="row" style="flex-wrap:wrap;margin-bottom:14px"><span>Cinearr ${esc(state.status?.version || '')}</span><button class="small" data-act="check-update">${ICON.refresh}${esc(t('Check for updates'))}</button><span id="update-result" class="muted"></span></div>
+        ${check(s, 'updateNotice', t('Tell me when a new version is available'), t('When Cinearr starts, it asks GitHub for the latest version and offers it in a small window at the bottom right.'))}</div>
         <div class="card danger-zone"><h2>${esc(t('Reset'))}</h2>
         <p class="muted">${esc(t('Erases every setting and empties the library lists, then starts the setup wizard again, to configure Cinearr from scratch. No file is deleted: the films and series of the folders you choose are added back.'))}</p>
         <button class="danger" data-act="reset-app">${ICON.refresh}${esc(t('Reset Cinearr'))}</button></div>`;
@@ -206,6 +207,12 @@ function drawSettingsTab() {
   if (settingsTab === 'subtitles') drawSubProviders();
   if (settingsTab === 'lists') drawImportLists();
   if (settingsTab === 'recycle') drawRecycle();
+  if (settingsTab === 'data' && updateCheckPending) {
+    // “Yes” in the update notice: the updates are checked for the user
+    updateCheckPending = false;
+    $('#version-card')?.scrollIntoView({ block: 'center' });
+    actions['check-update']();
+  }
 }
 
 async function saveSettings(quiet) {
