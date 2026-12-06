@@ -407,11 +407,11 @@ func fakeTracker() http.Handler {
 // ---------------------------------------------------------- qBittorrent fake
 
 type fakeTorrent struct {
-	Hash, Name, Category, State, ContentPath, SavePath string
-	Size                                               int64
-	Progress                                           float64
-	polls                                              int
-	files                                              []torrent.File
+	Hash, Name, Category, Tags, State, ContentPath, SavePath string
+	Size                                                     int64
+	Progress                                                 float64
+	polls                                                    int
+	files                                                    []torrent.File
 }
 
 type fakeQbit struct {
@@ -448,6 +448,13 @@ func (q *fakeQbit) handler() http.Handler {
 			io.WriteString(w, "Fails.")
 			return
 		}
+		// the per-title tag of Cinearr and the label of the indexer
+		tags := strings.Split(r.FormValue("tags"), ",")
+		if len(tags) != 2 || !strings.HasPrefix(tags[0], "cinearr-") || !strings.Contains(tags[1], ":") {
+			log.Printf("fake qBittorrent: unexpected tags %q", r.FormValue("tags"))
+			io.WriteString(w, "Fails.")
+			return
+		}
 		data, _ := io.ReadAll(f)
 		info, err := torrent.Parse(data)
 		if err != nil {
@@ -465,7 +472,7 @@ func (q *fakeQbit) handler() http.Handler {
 			fh.Close()
 		}
 		q.mu.Lock()
-		q.ts[h] = &fakeTorrent{Hash: h, Name: info.Name, Category: r.FormValue("category"), State: "downloading",
+		q.ts[h] = &fakeTorrent{Hash: h, Name: info.Name, Category: r.FormValue("category"), Tags: r.FormValue("tags"), State: "downloading",
 			ContentPath: content, SavePath: q.dir, Size: info.Size, files: info.Files}
 		q.mu.Unlock()
 		io.WriteString(w, "Ok.")
@@ -481,7 +488,7 @@ func (q *fakeQbit) handler() http.Handler {
 				t.Progress, t.State = 1, "uploading"
 			}
 			out = append(out, map[string]any{"hash": t.Hash, "name": t.Name, "size": t.Size, "progress": t.Progress, "dlspeed": 12 << 20,
-				"eta": int64((1 - t.Progress) * 600), "state": t.State, "category": t.Category, "save_path": t.SavePath,
+				"eta": int64((1 - t.Progress) * 600), "state": t.State, "category": t.Category, "tags": t.Tags, "save_path": t.SavePath,
 				"content_path": t.ContentPath, "num_seeds": 42})
 		}
 		json.NewEncoder(w).Encode(out)

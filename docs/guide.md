@@ -204,6 +204,8 @@ Posters are those of the original version of each film or series (an American fi
 
 Cinearr uses the client selected last. The address, account and folder of each client are kept: if you select another client, then come back to the first one, its settings are still there, even after saving. A client you never configured starts from its default address.
 
+**Tags and labels.** The torrents sent by Cinearr get the category of the settings (`cinearr` by default) and, in qBittorrent, a tag that names their film or series (`cinearr-27205`, `cinearr-tv-1920`). They also get a label naming the indexer they come from: `indexer:<name>` for a public site, `private-indexer:<name>` for a private tracker (in the language of the interface: `indexeur:<name>` and `indexeur-privé:<name>` in French), so that the client shows at a glance which torrents must keep seeding. Commas, which a label cannot hold, are removed from the name. qBittorrent and Transmission 4 or later show this label; Deluge and µTorrent take a single label, the category. Torrents sent before version 0.6.4 keep their tags.
+
 ### Languages
 
 *Settings › General* has two languages: the one of the interface and the one of the film and series pages (titles, summaries, episode names, from TMDB). When you change the language of the interface, the pages follow it if they were in the same language, and the new language comes first in the subtitle languages (*Settings › Subtitles*), the others staying after it: `en` becomes `fr, en` when you switch to French. When the language of the pages changes, every film and series of your library is reloaded in the background in the new language, with no restart; the *Library* page shows the progress.

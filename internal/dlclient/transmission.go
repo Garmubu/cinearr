@@ -178,8 +178,17 @@ func (c *transmission) Add(ctx context.Context, r AddRequest) error {
 	if c.downloadDir != "" {
 		args["download-dir"] = c.downloadDir
 	}
-	if c.labels && c.s.Category != "" {
-		args["labels"] = []string{c.s.Category}
+	if c.labels {
+		var labels []string
+		if c.s.Category != "" {
+			labels = append(labels, c.s.Category)
+		}
+		// the per-film tag stays out: Transmission finds its torrents by
+		// hash, and a label per film would crowd its list
+		labels = append(labels, r.Labels...)
+		if len(labels) > 0 {
+			args["labels"] = labels
+		}
 	}
 	c.mu.Unlock()
 	var out struct {

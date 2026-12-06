@@ -54,7 +54,7 @@ func (q *qbitClient) Add(ctx context.Context, r AddRequest) error {
 	if err := q.prepare(ctx); err != nil {
 		return err
 	}
-	o := qbit.AddOptions{Tags: r.Tag}
+	o := qbit.AddOptions{Tags: strings.Join(r.tags(), ",")}
 	if len(r.File) > 0 {
 		return q.c.AddTorrentFile(ctx, r.FileName, r.File, o)
 	}

@@ -372,3 +372,59 @@ func TestJoinRemote(t *testing.T) {
 		}
 	}
 }
+
+// ---------------------------------------------------------------- labels
+
+// qBittorrent gets the per-film tag and the label of the indexer in its
+// tags field; Transmission 4 gets the category and the label.
+func TestLabels(t *testing.T) {
+	var mu sync.Mutex
+	var tags []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/auth/login":
+			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "x"})
+			io.WriteString(w, "Ok.")
+		case "/api/v2/app/version":
+			io.WriteString(w, "v5.1.2")
+		case "/api/v2/app/webapiVersion":
+			io.WriteString(w, "2.11.4")
+		case "/api/v2/torrents/categories":
+			io.WriteString(w, `{"cinearr":{}}`)
+		case "/api/v2/torrents/add":
+			if err := r.ParseMultipartForm(1 << 20); err != nil {
+				t.Errorf("add: %v", err)
+			}
+			mu.Lock()
+			tags = append(tags, r.FormValue("tags"))
+			mu.Unlock()
+			io.WriteString(w, "Ok.")
+		default:
+			io.WriteString(w, "Ok.")
+		}
+	}))
+	defer srv.Close()
+	c := New(Settings{Kind: QBittorrent, URL: srv.URL, Username: "u", Password: "p", Category: "cinearr"})
+	ctx := context.Background()
+	magnet := "magnet:?xt=urn:btih:" + hashA
+	if err := c.Add(ctx, AddRequest{Magnet: magnet, Hash: hashA, Tag: "cinearr-27205", Labels: []string{"indexer:YTS"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Add(ctx, AddRequest{Magnet: magnet, Hash: hashA, Tag: "cinearr-27205"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"cinearr-27205,indexer:YTS", "cinearr-27205"}; strings.Join(tags, "|") != strings.Join(want, "|") {
+		t.Errorf("tags = %q, want %q", tags, want)
+	}
+
+	f := &fakeTransmission{version: "4.0.5 (a6fe2a64aa)"}
+	ts := httptest.NewServer(f.handler(t))
+	defer ts.Close()
+	tc := New(Settings{Kind: Transmission, URL: ts.URL, Username: "user", Password: "pass", Category: "cinearr"})
+	if err := tc.Add(ctx, AddRequest{Magnet: magnet, Hash: hashA, Tag: "cinearr-27205", Labels: []string{"private-indexer:Ultra"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := json.Marshal(f.added["labels"]); string(got) != `["cinearr","private-indexer:Ultra"]` {
+		t.Errorf("Transmission labels = %s", got)
+	}
+}
