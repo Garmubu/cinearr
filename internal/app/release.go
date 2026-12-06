@@ -39,6 +39,34 @@ func (a *App) searcherFor(ctx context.Context, rel model.Release) (indexer.Searc
 	return nil, i18n.Errorf("indexer %q not found (deleted?)", rel.Indexer)
 }
 
+// indexerTag is the label that names, in the torrent client, the indexer a
+// release comes from, the private trackers apart: the user sees which
+// torrents must keep seeding. A label cannot hold a comma.
+func indexerTag(name string, private bool) string {
+	name = strings.Join(strings.Fields(strings.ReplaceAll(name, ",", " ")), " ")
+	switch {
+	case name == "":
+		return ""
+	case private:
+		return i18n.Tf("private-indexer:%s", name)
+	}
+	return i18n.Tf("indexer:%s", name)
+}
+
+// releasePrivate reports whether rel comes from a private tracker: as the
+// search marked it, or as its indexer is now.
+func (a *App) releasePrivate(ctx context.Context, rel model.Release) bool {
+	if rel.Private {
+		return true
+	}
+	for _, c := range a.Store.Settings().Indexers {
+		if c.ID == rel.IndexerID {
+			return a.Indexer.IsPrivate(ctx, c)
+		}
+	}
+	return false
+}
+
 // send fetches the .torrent (or magnet) of a release for the film or the
 // series r, inspects its file list and adds it to the torrent client. A
 // release on the blocklist is refused; one refused for its content goes on
@@ -67,6 +95,10 @@ func (a *App) send(ctx context.Context, r Ref, rel model.Release) (*model.Downlo
 		return nil, i18n.New("no usable link for this release")
 	}
 
+	var labels []string
+	if tag := indexerTag(rel.Indexer, a.releasePrivate(ctx, rel)); tag != "" {
+		labels = append(labels, tag)
+	}
 	q := parser.ParseQuality(rel.Title).Quality
 	dl := &model.Download{ReleaseTitle: rel.Title, Indexer: rel.Indexer, QualityID: q.ID, QualityName: q.Name,
 		Size: rel.Size, Added: time.Now(), State: "queued"}
@@ -94,7 +126,7 @@ func (a *App) send(ctx context.Context, r Ref, rel model.Release) (*model.Downlo
 		dl.Size = info.Size
 		dl.Checked = true
 		name := cleanFileName(rel.Title) + ".torrent"
-		if err := dc.Add(ctx, dlclient.AddRequest{File: res.Torrent, FileName: name, Hash: info.InfoHash, Tag: r.tag()}); err != nil {
+		if err := dc.Add(ctx, dlclient.AddRequest{File: res.Torrent, FileName: name, Hash: info.InfoHash, Tag: r.tag(), Labels: labels}); err != nil {
 			return nil, err
 		}
 	} else {
@@ -106,7 +138,7 @@ func (a *App) send(ctx context.Context, r Ref, rel model.Release) (*model.Downlo
 			return nil, i18n.New("release already on the blocklist")
 		}
 		dl.Hash = mg.InfoHash
-		if err := dc.Add(ctx, dlclient.AddRequest{Magnet: res.Magnet, Hash: mg.InfoHash, Tag: r.tag()}); err != nil {
+		if err := dc.Add(ctx, dlclient.AddRequest{Magnet: res.Magnet, Hash: mg.InfoHash, Tag: r.tag(), Labels: labels}); err != nil {
 			return nil, err
 		}
 	}

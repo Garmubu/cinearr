@@ -119,6 +119,20 @@ type AddRequest struct {
 	FileName string
 	Hash     string // info-hash, known in advance
 	Tag      string // per-film tag (qBittorrent)
+	// Labels are labels added beside the tag (the indexer of the release),
+	// by the clients that take several: qBittorrent, Transmission 4+.
+	Labels []string
+}
+
+// tags lists the tag and the labels of r that are set.
+func (r AddRequest) tags() []string {
+	var out []string
+	for _, t := range append([]string{r.Tag}, r.Labels...) {
+		if t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // TestResult is returned by Test.

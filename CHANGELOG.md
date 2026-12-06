@@ -2,6 +2,10 @@
 
 All notable changes for users are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.4]
+
+- The torrents sent to qBittorrent (and to Transmission 4 or later) get a label naming the indexer they come from, `indexer:<name>` or `private-indexer:<name>` for a private tracker (`indexeur:` and `indexeur-privé:` in French): the client shows at a glance which torrents must keep seeding.
+
 ## [0.6.3]
 
 - Windows: the window of Cinearr has its own button in the taskbar instead of being shown as the browser that draws it (Brave, Chrome, Edge). Pinned to the taskbar, it starts Cinearr rather than the browser.
