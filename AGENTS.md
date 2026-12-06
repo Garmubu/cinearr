@@ -85,7 +85,7 @@ internal/
   diag/                 log, detailed mode, crash capture, secret redaction (redact.go)
   proxy/                HTTP/SOCKS5 proxy for the indexers (and optionally TMDB, subtitles); local addresses direct
   backoff/              pause of the indexers and subtitle providers that keep failing (Radarr's escalation)
-  update/               latest release on GitHub, version comparison, checked downloads (updater and settings)
+  update/               latest release on GitHub, version comparison, checked downloads (updater, settings, and the update notice: `GET /api/update/notice` in api/update.go, `js/update.js`)
   desktop/              application window, native dialogs, folder picker
 tools/e2e/              end-to-end harness (fakes) and Python drivers
 cmd/cinearr-update/     update.exe (Windows): downloads the new installer and runs it in update mode

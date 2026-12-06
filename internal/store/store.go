@@ -114,6 +114,9 @@ type Settings struct {
 	Proxy proxy.Settings `json:"proxy"`
 	Port  int            `json:"port"`
 	Debug bool           `json:"debug"` // verbose log
+	// UpdateNotice offers, in a small window at the start of the
+	// interface, a newer version published on GitHub.
+	UpdateNotice bool `json:"updateNotice"`
 }
 
 // Defaults returns a first-run configuration.
@@ -133,6 +136,7 @@ func Defaults() Settings {
 		ListIntervalHours:  24,
 		Port:               7979,
 		Proxy:              proxy.Defaults(),
+		UpdateNotice:       true,
 	}
 }
 

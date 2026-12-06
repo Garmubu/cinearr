@@ -392,6 +392,28 @@ with sync_playwright() as p:
     wait_text(pg, '#recycle-box', 'La corbeille est vide.')
     assert not os.path.exists(rbin), 'the empty recycle bin is still there'
 
+    # ---- update notice: a small window at the start, never blocking
+    pg.route('**/api/update/notice', lambda r: r.fulfill(status=200, content_type='application/json',
+        body='{"newer":true,"latest":"9.9.9"}'))
+    pg.route('**/api/update', lambda r: r.fulfill(status=200, content_type='application/json',
+        body='{"current":"0.6.4","latest":"9.9.9","newer":true,"url":"https://github.com/Garmubu/cinearr/releases/tag/v9.9.9","installer":true}'))
+    pg.goto(BASE + '#/library'); pg.reload(); pg.wait_for_selector('#update-notice', timeout=10000)
+    assert 'Une nouvelle version de Cinearr (9.9.9) est disponible' in pg.inner_text('#update-notice'), pg.inner_text('#update-notice')
+    assert not pg.query_selector('.modal'), 'the notice must not be a modal'
+    pg.screenshot(path=shots + '29e-update-notice.png')
+    pg.click('#update-notice [data-act=update-notice-no]')
+    assert not pg.query_selector('#update-notice')
+    pg.reload(); pg.wait_for_selector('#lib'); time.sleep(3)
+    assert not pg.query_selector('#update-notice'), 'shown again after "No" in the same run'
+    pg.evaluate("sessionStorage.clear()")
+    pg.reload(); pg.wait_for_selector('#update-notice', timeout=10000)
+    pg.click('#update-notice [data-act=update-notice-yes]')
+    wait_text(pg, '#update-result', '9.9.9')
+    assert pg.evaluate('location.hash') == '#/settings/data', pg.evaluate('location.hash')
+    assert pg.query_selector('#update-result [data-act=run-update]'), pg.inner_html('#update-result')
+    assert not pg.query_selector('#update-notice')
+    pg.unroute('**/api/update/notice'); pg.unroute('**/api/update')
+
     # ---- reset empties the library lists, never the files
     files_before = [os.path.join(d, f) for d, _, fs in os.walk(info['library']) for f in fs]
     assert files_before, 'no film file before the reset'

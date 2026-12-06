@@ -26,5 +26,6 @@ window.addEventListener('hashchange', route);
   await setLanguage(lang || 'en');
   route();
   checkCrash();
+  setTimeout(updateNotice, 2000);
   setInterval(refreshStatus, 3000);
 })();

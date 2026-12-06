@@ -4,6 +4,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [0.6.4]
 
+- When a new version is published, a small window at the bottom right offers it when Cinearr starts, without blocking anything: **Yes** opens *Settings › Data and diagnostics* with the updates already checked, so that only **Update now** is left; **No** hides it until the next start. It can be turned off there (*Tell me when a new version is available*).
 - Settings: a *Recycle bin* tab lists what the recycle bins of the films and series folders hold (name, folder, size, day, and the total size), and deletes for good the ticked items (*Delete the selection*) or everything (*Empty the recycle bin*), after a confirmation. The number of days the files are kept moves to this tab.
 - The torrents sent to qBittorrent (and to Transmission 4 or later) get a label naming the indexer they come from, `indexer:<name>` or `private-indexer:<name>` for a private tracker (`indexeur:` and `indexeur-privé:` in French): the client shows at a glance which torrents must keep seeding.
 

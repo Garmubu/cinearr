@@ -38,6 +38,7 @@ type Server struct {
 	AllowAnyHost bool
 	ForceDebug   bool // -debug on the command line
 	lastSeen     atomic.Int64
+	notice       notice // the update notice (update.go)
 }
 
 // LastSeen is the time of the last API call made by the interface.
@@ -88,6 +89,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	h("GET /api/status", s.status)
 	h("GET /api/update", s.checkUpdate)
+	h("GET /api/update/notice", s.updateNotice)
 	h("POST /api/update", s.runUpdate)
 	h("POST /api/quit", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if s.Quit != nil {
