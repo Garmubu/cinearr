@@ -138,7 +138,7 @@ function deleteModal(title, name, filesLabel, path, done, back, after) {
   const days = state.settings?.recycleDays || 0;
   const binNote = filesLabel ? `<div class="hint muted" style="margin:-4px 0 0 30px;font-size:12.5px">${esc(days > 0
     ? plural(days, 'The files go to the recycle bin of the library folder for {n} day.', 'The files go to the recycle bin of the library folder for {n} days.')
-    : t('The files are deleted for good (recycle bin disabled in Settings › Library).'))}</div>` : '';
+    : t('The files are deleted for good (recycle bin disabled in Settings › Recycle bin).'))}</div>` : '';
   const md = modal({ title, body: `<p>${te('Remove {title} from the library?', { title: name || '' })}</p>${filesLabel ? `<label class="check"><input type="checkbox" id="del-files">${esc(filesLabel)}</label>${binNote}` : ''}`,
     footer: `<button data-no>${esc(t('Cancel'))}</button><button class="primary" data-yes>${esc(t('Delete'))}</button>` });
   md.el.querySelector('[data-no]').onclick = md.close;

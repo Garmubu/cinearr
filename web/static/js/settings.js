@@ -45,7 +45,7 @@ function readBinds(obj, root = document) {
 
 let edit = null; // settings being edited (all tabs)
 let settingsTab = 'general';
-const SETTINGS_TABS = () => [['general', t('General')], ['client', t('Torrent client')], ['library', t('Library')], ['lists', t('Lists')], ['quality', t('Quality')],
+const SETTINGS_TABS = () => [['general', t('General')], ['client', t('Torrent client')], ['library', t('Library')], ['recycle', t('Recycle bin')], ['lists', t('Lists')], ['quality', t('Quality')],
   ['subtitles', t('Subtitles')], ['player', t('Player')], ['data', t('Data and diagnostics')]];
 
 async function viewSettings(v, tab) {
@@ -142,8 +142,10 @@ function drawSettingsTab() {
         <div class="grid2">
           ${field(s, 'rejectedExtensions', t('Other refused file extensions'), esc(t('Comma separated, e.g. .url, .iso, .wmv: a download containing such a file is refused and its release blocklisted.')), 'lower-list')}
           ${field(s, 'minFreeSpaceMB', t('Free space to keep (MB)'), esc(t('A download or a copy into the films or series folder must leave this space free. 0 = only check that the file fits.')), 'number')}
-          ${field(s, 'recycleDays', t('Recycle bin (days)'), esc(t('Files removed from the library or replaced by a better release are kept this many days in the hidden folder “.cinearr-recycle” of the films or series folder. 0 = deleted at once.')), 'number')}
         </div></div>`;
+      break;
+    case 'recycle':
+      html = recycleTab(s);
       break;
     case 'lists':
       html = listsTab(s);
@@ -203,6 +205,7 @@ function drawSettingsTab() {
   if (settingsTab === 'player') drawPlayers();
   if (settingsTab === 'subtitles') drawSubProviders();
   if (settingsTab === 'lists') drawImportLists();
+  if (settingsTab === 'recycle') drawRecycle();
 }
 
 async function saveSettings(quiet) {
