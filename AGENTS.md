@@ -45,6 +45,7 @@ internal/
     series.go           series routes, library scan, reset
     media.go            playback and subtitle routes, shared by films and episodes
     lists.go            import lists: kinds, state, test, read now, CSV file
+    recycle.go          Recycle bin tab: content of the bins, deletion by the ids of the listing (never by path)
     search.go           manual searches streamed as the indexers answer (NDJSON, …/search/stream)
     indexers.go         indexers, proxy test, paused sources
     diagnostic.go       log, crash report, diagnostic zip (secrets redacted)
@@ -60,7 +61,7 @@ internal/
     scan.go             reading of the library folders (at launch and on demand), rebuild of a damaged library; scan_movies.go and scan_series.go read each folder
     subfiles.go         subtitles of a video: tracks inside it, files of the release (copied at import), language of a file found by hand
     folders.go          checks of the films and series folders (system folders, nesting, download folder), folder change
-    recycle.go          recycle bin of the library folders
+    recycle.go          recycle bin of the library folders; recycle_bin.go lists the bins and empties them (day folders only, links never followed)
     media.go            subtitles (search, save, automatic) and playback of a film or an episode
     lists.go            import lists: reading every ListIntervalHours, additions, titles already handled, CSV file import
   decision/             decision engine: decision.go (films, Radarr), episodes.go (series, Sonarr)

@@ -55,7 +55,7 @@ type handle func(pattern string, fn func(w http.ResponseWriter, r *http.Request)
 
 // Handler returns the HTTP handler. The routes of each part of the
 // interface are in their own file (settings.go, discover.go, movies.go,
-// series.go, media.go, indexers.go, diagnostic.go).
+// series.go, media.go, indexers.go, lists.go, recycle.go, diagnostic.go).
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	h := func(pattern string, fn func(w http.ResponseWriter, r *http.Request) (any, error)) {
@@ -103,6 +103,7 @@ func (s *Server) Handler() http.Handler {
 	s.seriesRoutes(h)
 	s.indexerRoutes(h)
 	s.listRoutes(h)
+	s.recycleRoutes(h)
 	s.searchRoutes(mux)
 
 	// activity

@@ -168,7 +168,7 @@ with sync_playwright() as p:
     assert pg.evaluate("fetch('/api/settings').then(r => r.json()).then(s => s.tmdbKey)") == 'demo-key'
     # without changes, every tab visited, leaving is free
     pg.goto(BASE + '#/settings/general'); pg.wait_for_selector('#f-tmdbKey')
-    for tab in ['client', 'library', 'lists', 'quality', 'subtitles', 'player', 'data', 'general']:
+    for tab in ['client', 'library', 'recycle', 'lists', 'quality', 'subtitles', 'player', 'data', 'general']:
         pg.click(f'[data-act=set-tab][data-tab={tab}]'); time.sleep(.3)
     pg.click('#nav a[href="#/discover"]'); pg.wait_for_selector('#disc')
     assert not pg.query_selector('#unsaved'), 'settings seen as changed without any change'
@@ -361,6 +361,36 @@ with sync_playwright() as p:
     pg.click('[data-act=list-file]')
     wait_text(pg, '#list-file-state', '1 titre', 20)
     assert 'watchlist.csv' in pg.inner_text('#list-file-state')
+
+    # ---- recycle bin: its content, deletion of a selection, then of everything
+    rbin = os.path.join(info['library'], '.cinearr-recycle')
+    old = os.path.join(rbin, '2026-12-01', 'Old Film (1999)', 'Old Film (1999).mkv')
+    other = os.path.join(rbin, '2026-12-02', 'Other Film (2001)', 'Other Film (2001).mkv')
+    for p, n in [(old, 3 << 20), (old[:-4] + '.fr.srt', 2048), (other, 1 << 20)]:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, 'wb') as f:
+            f.truncate(n)
+    pg.goto(BASE + '#/settings/recycle'); pg.wait_for_selector('#recycle-box table')
+    assert pg.locator('#recycle-box tbody tr').count() == 2
+    assert '2 éléments' in pg.inner_text('#recycle-total'), pg.inner_text('#recycle-total')
+    assert '+ 1 fichier associé' in pg.inner_text('#recycle-box'), pg.inner_text('#recycle-box')
+    assert pg.is_disabled('#recycle-delete')
+    pg.click('[data-act=recycle-check][data-id*="Old Film"]')
+    assert not pg.is_disabled('#recycle-delete')
+    pg.screenshot(path=shots + '29d-recycle.png')
+    pg.click('#recycle-delete'); pg.wait_for_selector('.modal [data-yes]')
+    assert 'définitivement' in pg.inner_text('.modal'), pg.inner_text('.modal')
+    pg.click('.modal [data-yes]')
+    for _ in range(100):
+        if pg.locator('#recycle-box tbody tr').count() == 1:
+            break
+        time.sleep(.1)
+    assert pg.locator('#recycle-box tbody tr').count() == 1, pg.inner_text('#recycle-box')
+    assert not os.path.exists(old) and not os.path.exists(old[:-4] + '.fr.srt') and os.path.exists(other)
+    pg.click('[data-act=recycle-empty]'); pg.wait_for_selector('.modal [data-yes]')
+    pg.click('.modal [data-yes]')
+    wait_text(pg, '#recycle-box', 'La corbeille est vide.')
+    assert not os.path.exists(rbin), 'the empty recycle bin is still there'
 
     # ---- reset empties the library lists, never the files
     files_before = [os.path.join(d, f) for d, _, fs in os.walk(info['library']) for f in fs]
