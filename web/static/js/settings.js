@@ -55,11 +55,8 @@ async function viewSettings(v, tab) {
     const [s, q] = await Promise.all([api('GET', '/settings'), state.qualities.length ? state.qualities : api('GET', '/qualities'), loadClients()]);
     state.settings = s;
     state.qualities = q;
-    edit = JSON.parse(JSON.stringify(s));
   } catch (e) { v.innerHTML = `<div class="page"><p class="bad-text">${esc(e.message)}</p></div>`; return; }
-  editClients(edit);
-  plEdit = edit.player;
-  subEdit = edit.subtitles;
+  startEdit(state.settings);
   v.innerHTML = `<div class="page"><div class="page-head"><h1>${esc(t('Settings'))}</h1><div class="spacer"></div><button class="primary" data-act="save-settings">${esc(t('Save'))}</button></div>
     <div class="tabs" role="tablist">${SETTINGS_TABS().map(([k, l]) => `<button role="tab" class="tab ${k === settingsTab ? 'active' : ''}" aria-selected="${k === settingsTab}" data-act="set-tab" data-tab="${k}">${esc(l)}</button>`).join('')}</div>
     <div id="set-body" class="set-body"></div></div>`;
@@ -221,10 +218,7 @@ async function saveSettings(quiet) {
   const beforePages = state.settings?.language;
   const saved = await api('PUT', '/settings', edit);
   state.settings = saved;
-  edit = JSON.parse(JSON.stringify(saved));
-  editClients(edit);
-  plEdit = edit.player;
-  subEdit = edit.subtitles;
+  startEdit(saved);
   if ((saved.uiLanguage || 'en') !== before) {
     await setLanguage(saved.uiLanguage);
     await refreshStatus();
@@ -252,6 +246,14 @@ const RADARR_PROFILES = {
 let CLIENTS = [];
 let dcEdit = null; // client being edited (settings page or wizard draft)
 let dcOthers = {}; // settings of the clients not selected, by kind (kept when switching)
+
+// startEdit edits a copy of the settings s, every tab included.
+function startEdit(s) {
+  edit = JSON.parse(JSON.stringify(s));
+  editClients(edit);
+  plEdit = edit.player;
+  subEdit = edit.subtitles;
+}
 
 // editClients starts editing the torrent client of a settings object.
 function editClients(s) {
@@ -487,14 +489,7 @@ function subConfigModal(cfg, index) {
     return out;
   };
   const res = $('#sub-cfg-res', m.el);
-  if (!p.link) m.el.querySelector('[data-test]').onclick = async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    res.innerHTML = `<span class="spinner"></span> ${esc(t('Testing…'))}`;
-    try { const r = await api('POST', '/subtitles/test', read()); res.innerHTML = `<span class="ok-text">✓ ${esc(cap(r.message))}</span>`; }
-    catch (err) { res.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`; }
-    btn.disabled = false;
-  };
+  if (!p.link) m.el.querySelector('[data-test]').onclick = (e) => testInto(res, e.currentTarget, async () => cap((await api('POST', '/subtitles/test', read())).message));
   m.el.querySelector('[data-save]').onclick = () => {
     const c = read();
     const missing = (p.fields || []).filter((f) => f.required && !c.settings[f.key]);

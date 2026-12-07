@@ -15,6 +15,13 @@ def call(method, path, body=None):
             return json.loads(r.read() or b'null')
     except urllib.error.HTTPError as e:
         raise SystemExit(f'{method} {path}: {e.code} {e.read().decode()}')
+def search(path):
+    """A manual search as the interface runs it: the last line of the stream."""
+    req = urllib.request.Request(B + path, method='POST', headers={'X-Cinearr': '1'})
+    with urllib.request.urlopen(req, timeout=180) as r:
+        lines = [json.loads(l) for l in r.read().decode().splitlines() if l.strip()]
+    assert lines and lines[-1].get('done'), lines[-1:]
+    return lines[-1]
 st = call('GET', '/settings')
 st.update({'setupDone': True, 'tmdbKey': 'demo', 'uiLanguage': 'en', 'libraryPath': info['library'], 'seriesPath': info['series']})
 st['downloadClient'].update({'kind': 'qbittorrent', 'url': info['qbit'], 'username': 'a', 'password': 'b'})
@@ -31,7 +38,7 @@ full = call('GET', '/series/1920')
 assert [x['number'] for x in full['seasons']] == [0, 1, 2, 3], [x['number'] for x in full['seasons']]
 assert len(full['seasons'][2]['episodes']) == 22
 # manual search for the season: the pack is accepted (whole season missing)
-m = call('POST', '/series/1920/search?season=2&episode=0')
+m = search('/series/1920/search/stream?season=2&episode=0')
 for x in m['decisions']:
     print(('OK ' if x['approved'] else 'NO '), x['release']['title'], x.get('label'), x.get('rejections'))
 pack = [x for x in m['decisions'] if x['release']['title'] == 'Twin.Peaks.S02.1080p.BluRay.x264-SHORTBREHD'][0]

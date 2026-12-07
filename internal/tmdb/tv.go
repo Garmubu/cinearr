@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/url"
 	"strconv"
-	"strings"
 
 	"cinearr/internal/i18n"
 )
@@ -113,28 +112,13 @@ type TVDetails struct {
 		TvdbID int    `json:"tvdb_id"`
 	} `json:"external_ids"`
 	AlternativeTitles struct {
-		Results []struct {
-			Title   string `json:"title"`
-			Country string `json:"iso_3166_1"`
-		} `json:"results"`
+		Results []altTitle `json:"results"`
 	} `json:"alternative_titles"`
 	Translations struct {
-		Translations []struct {
-			Language string `json:"iso_639_1"`
-			Country  string `json:"iso_3166_1"`
-			Data     struct {
-				Name string `json:"name"`
-			} `json:"data"`
-		} `json:"translations"`
+		Translations []translation `json:"translations"`
 	} `json:"translations"`
 	Credits Credits `json:"credits"`
-	Videos  struct {
-		Results []struct {
-			Key  string `json:"key"`
-			Site string `json:"site"`
-			Type string `json:"type"`
-		} `json:"results"`
-	} `json:"videos"`
+	Videos  videos  `json:"videos"`
 	// the same fields as a film summary, for the interface
 	Title       string `json:"title"`
 	ReleaseDate string `json:"release_date"`
@@ -158,53 +142,12 @@ func (c *Client) TV(ctx context.Context, id int) (*TVDetails, error) {
 
 // AllTitles returns every known title of the series.
 func (d *TVDetails) AllTitles() []string {
-	seen := map[string]bool{}
-	var out []string
-	add := func(t string) {
-		t = strings.TrimSpace(t)
-		if t != "" && !seen[strings.ToLower(t)] {
-			seen[strings.ToLower(t)] = true
-			out = append(out, t)
-		}
-	}
-	add(d.Name)
-	add(d.OriginalName)
-	for _, t := range d.AlternativeTitles.Results {
-		add(t.Title)
-	}
-	for _, t := range d.Translations.Translations {
-		add(t.Data.Name)
-	}
-	return out
+	return allTitles(d.Name, d.OriginalName, d.AlternativeTitles.Results, d.Translations.Translations)
 }
 
 // EnglishTitle returns the English title of the series.
 func (d *TVDetails) EnglishTitle() string {
-	best := ""
-	for _, t := range d.Translations.Translations {
-		if t.Language != "en" || strings.TrimSpace(t.Data.Name) == "" {
-			continue
-		}
-		if t.Country == "US" {
-			return t.Data.Name
-		}
-		if best == "" {
-			best = t.Data.Name
-		}
-	}
-	if best == "" && d.OriginalLanguage == "en" {
-		best = d.OriginalName
-	}
-	if best == "" {
-		alt := map[string]string{}
-		for _, t := range d.AlternativeTitles.Results {
-			if _, ok := alt[t.Country]; !ok {
-				alt[t.Country] = t.Title
-			}
-		}
-		best = englishAlternative(alt)
-	}
-	return best
+	return englishTitle(d.OriginalName, d.OriginalLanguage, d.AlternativeTitles.Results, d.Translations.Translations)
 }
 
 // EpisodeCredits returns the cast (regular and guest stars) and the crew

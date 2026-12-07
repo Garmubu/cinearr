@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"time"
@@ -42,11 +41,6 @@ func (s *Server) movieRoutes(h handle) {
 	h("POST /api/movies/{id}/refresh", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		return nil, s.App.RefreshMovie(ctx, id)
 	}))
-	h("POST /api/movies/{id}/search", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		defer cancel()
-		return s.App.SearchReleases(ctx, id, nil)
-	}))
 	h("POST /api/movies/{id}/autosearch", s.withID(func(_ context.Context, id int, r *http.Request) (any, error) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -59,7 +53,7 @@ func (s *Server) movieRoutes(h handle) {
 	}))
 	h("POST /api/movies/{id}/grab", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		var rel model.Release
-		if err := json.NewDecoder(r.Body).Decode(&rel); err != nil {
+		if err := readJSON(r, &rel); err != nil {
 			return nil, err
 		}
 		ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
@@ -87,7 +81,7 @@ func (s *Server) addMovie(w http.ResponseWriter, r *http.Request) (any, error) {
 		TmdbID int  `json:"tmdbId"`
 		Search bool `json:"search"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+	if err := readJSON(r, &v); err != nil {
 		return nil, err
 	}
 	return s.App.AddMovie(r.Context(), v.TmdbID, v.Search)

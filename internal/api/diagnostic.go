@@ -299,7 +299,7 @@ func (s *Server) diagnosticRoutes(h handle, mux *http.ServeMux) {
 		var v struct {
 			On bool `json:"on"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+		if err := readJSON(r, &v); err != nil {
 			return nil, err
 		}
 		st := s.App.Store.Settings()

@@ -13,7 +13,6 @@ function recycleTab(s) {
     <div class="card"><div id="recycle-box"><div class="loading"><span class="spinner"></span></div></div></div>`;
 }
 
-const recycleDay = (d) => { const x = new Date(d + 'T00:00:00'); return isNaN(x) ? d : x.toLocaleDateString(LOCALES[LANG], { dateStyle: 'medium' }); };
 const recycleSelected = () => (recycleData?.items || []).filter((it) => recycleSel.has(it.id));
 
 async function drawRecycle() {
@@ -42,7 +41,7 @@ function renderRecycle() {
       <th>${esc(t('Name'))}</th><th>${esc(t('Size'))}</th><th>${esc(t('Date'))}</th></tr></thead><tbody>
     ${b.items.map((it) => `<tr><td><input type="checkbox" data-act="recycle-check" data-id="${esc(it.id)}" ${recycleSel.has(it.id) ? 'checked' : ''} aria-label="${esc(it.name)}"></td>
       <td class="rel-title">${esc(it.name)}<div class="muted">${esc([kind(it.kind), it.folder, it.others ? plural(it.others, '+ 1 associated file', '+ {n} associated files') : ''].filter(Boolean).join(' · '))}</div></td>
-      <td class="nowrap">${esc(size(it.size))}</td><td class="nowrap muted">${esc(recycleDay(it.day))}</td></tr>`).join('')}</tbody></table>`;
+      <td class="nowrap">${esc(size(it.size))}</td><td class="nowrap muted">${esc(dayDate(it.day))}</td></tr>`).join('')}</tbody></table>`;
   recycleButtons();
 }
 

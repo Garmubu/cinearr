@@ -2,6 +2,10 @@
 
 All notable changes for users are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.6]
+
+- Code cleanup, with no change in use: the search routes left from before the progressive search are removed, the films and series share their title code (TMDB), the API reads every request the same way (an unreadable request now gets a translated message), and the interface shares its test buttons, its settings copy and its date display (the air date of an episode is no longer shown a day early west of Greenwich).
+
 ## [0.6.5]
 
 - When a new version is published, a small window at the bottom right offers it when Cinearr starts, without blocking anything: **Yes** opens *Settings › Data and diagnostics* with the updates already checked, so that only **Update now** is left; **No** hides it until the next start. It can be turned off there (*Tell me when a new version is available*).

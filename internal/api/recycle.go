@@ -1,8 +1,6 @@
 package api
 
 import (
-	"encoding/json"
-	"io"
 	"net/http"
 
 	"cinearr/internal/i18n"
@@ -21,8 +19,8 @@ func (s *Server) recycleRoutes(h handle) {
 			IDs []string `json:"ids"`
 			All bool     `json:"all"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&req); err != nil {
-			return nil, i18n.New("invalid request")
+		if err := readJSON(r, &req); err != nil {
+			return nil, err
 		}
 		if !req.All && len(req.IDs) == 0 {
 			return nil, i18n.New("nothing selected")

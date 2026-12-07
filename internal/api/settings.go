@@ -63,7 +63,7 @@ func (s *Server) settingsRoutes(h handle) {
 
 func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) (any, error) {
 	var v store.Settings
-	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+	if err := readJSON(r, &v); err != nil {
 		return nil, err
 	}
 	cur := s.App.Store.Settings()
@@ -186,7 +186,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) (any, erro
 
 func (s *Server) testClient(w http.ResponseWriter, r *http.Request) (any, error) {
 	var v store.Settings
-	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+	if err := readJSON(r, &v); err != nil {
 		return nil, err
 	}
 	c := dlclient.New(v.Client)
@@ -308,7 +308,7 @@ func (s *Server) subtitleCatalog(w http.ResponseWriter, r *http.Request) (any, e
 // testSubtitleProvider checks the settings of one provider.
 func (s *Server) testSubtitleProvider(w http.ResponseWriter, r *http.Request) (any, error) {
 	var c subtitles.Config
-	if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+	if err := readJSON(r, &c); err != nil {
 		return nil, err
 	}
 	p, err := subtitles.BuildOne(c)
@@ -333,7 +333,7 @@ func (s *Server) testTMDB(w http.ResponseWriter, r *http.Request) (any, error) {
 		Key      string `json:"key"`
 		Language string `json:"language"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+	if err := readJSON(r, &v); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)

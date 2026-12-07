@@ -165,6 +165,19 @@ function ago(d) {
 const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '');
 
 function date(d) { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleString(LOCALES[LANG], { dateStyle: 'short', timeStyle: 'short' }); }
+// dayDate shows a day ("2026-12-07"): read in local time, so that it is not
+// the day before west of Greenwich.
+function dayDate(d) { const x = new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? d + 'T00:00:00' : d); return isNaN(x) ? '' : x.toLocaleDateString(LOCALES[LANG], { dateStyle: 'medium' }); }
+
+// testInto runs the test of a dialog: a spinner in out while fn runs, then
+// "✓" and the text fn returns, or the error; btn is disabled meanwhile.
+async function testInto(out, btn, fn) {
+  btn.disabled = true;
+  out.innerHTML = `<span class="spinner"></span> ${esc(t('Testing…'))}`;
+  try { out.innerHTML = `<span class="ok-text">✓ ${esc(await fn())}</span>`; }
+  catch (err) { out.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`; }
+  btn.disabled = false;
+}
 const plural = (n, one, many) => t(n === 1 ? one : many, { n });
 
 const STATUS = () => ({ available: t('Available'), downloading: t('Downloading'), importing: t('Importing'), wanted: t('Wanted'), failed: t('Failed') });
@@ -344,10 +357,7 @@ function showUnsaved() {
       try { await saveSettings(true); toast(t('Settings saved'), 'ok'); leaveSettings(); } catch (err) { fail(err); e.currentTarget.disabled = false; }
     });
     box.querySelector('[data-unsaved=discard]').addEventListener('click', () => {
-      edit = JSON.parse(JSON.stringify(state.settings));
-      editClients(edit);
-      plEdit = edit.player;
-      subEdit = edit.subtitles;
+      startEdit(state.settings);
       drawSettingsTab(); // the fields show the saved values again
       leaveSettings();
     });

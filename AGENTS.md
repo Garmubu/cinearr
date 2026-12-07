@@ -71,7 +71,7 @@ internal/
   indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, search
   dlclient/             torrent clients behind one interface: qbittorrent, transmission, deluge, utorrent
   qbit/                 qBittorrent Web API client (used by dlclient)
-  tmdb/                 TMDB client: tmdb.go (films), tv.go (series, seasons), entries.go (lists, collections, credits, find by id)
+  tmdb/                 TMDB client: tmdb.go (films), tv.go (series, seasons), titles.go (alternative titles and translations of both), entries.go (lists, collections, credits, find by id)
   lists/                import lists (Radarr's and Sonarr's): Letterboxd, Trakt, TMDB, RSS, JSON, Radarr/Sonarr, CSV files; resolve.go finds the TMDB id of a title
   subtitles/            Bazarr scores (subtitles.go), provider catalog (catalog.go), providers; lang.go: language codes, language of a file name or of a subtitle text
   mediainfo/            subtitle tracks inside a video (Matroska and MP4 headers), no external tool
@@ -140,6 +140,6 @@ tools/release/          package.sh: every file of a release
 
 - `gofmt`, comments and identifiers in English, short doc comments on exported identifiers and on non-obvious functions.
 - Errors: lowercase messages (product names excepted), wrapped with `%w` when they carry a cause.
-- JSON fields in camelCase. API handlers return `(any, error)`; the error message is shown to the user, so it must be translated and understandable.
+- JSON fields in camelCase. API handlers read their JSON body with `readJSON` and return `(any, error)`; the error message is shown to the user, so it must be translated and understandable.
 - Prefer small shared helpers over copies: films and series share the downloads, monitoring, import, subtitle and playback code in `internal/app` through `Ref` (`ref.go`), and the playback and subtitle routes in `internal/api/media.go`.
 - Keep the binary small and the interface fast: no heavy assets, lazy loading of posters, no polling faster than the existing loops.

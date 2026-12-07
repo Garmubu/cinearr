@@ -159,14 +159,7 @@ async function indexerConfigModal(cfg) {
     if (a) { e.preventDefault(); $('#cfg-url', m.body).value = a.dataset.mirror; }
   });
   const res = $('#cfg-result', m.el);
-  m.el.querySelector('[data-test]').onclick = async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    res.innerHTML = `<span class="spinner"></span> ${esc(t('Testing…'))}`;
-    try { await api('POST', '/indexers/test', collect()); res.innerHTML = `<span class="ok-text">✓ ${esc(cap(t('site reachable')))}</span>`; }
-    catch (err) { res.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`; }
-    btn.disabled = false;
-  };
+  m.el.querySelector('[data-test]').onclick = (e) => testInto(res, e.currentTarget, async () => { await api('POST', '/indexers/test', collect()); return cap(t('site reachable')); });
   m.el.querySelector('[data-save]').onclick = async () => {
     try { await api('POST', '/indexers', collect()); toast(t('Indexer saved'), 'ok'); m.close(); refreshStatus(); drawIndexers(); }
     catch (err) { fail(err); }
