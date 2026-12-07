@@ -77,16 +77,11 @@ func (a *App) identifyMovie(ctx context.Context, title string, year int, imdb st
 	return bestMatch(list, title, year), nil
 }
 
-// bestMatch picks the TMDB result with the same title (and year, ±1).
+// bestMatch picks the TMDB result with the same title (and year, ±1),
+// else the first one of that year (±1).
 func bestMatch(list []tmdb.Summary, title string, year int) int {
-	key := parser.CleanMovieTitle(title)
-	for _, s := range list {
-		if year > 0 && s.Year > 0 && abs(year-s.Year) > 1 {
-			continue
-		}
-		if parser.CleanMovieTitle(s.Title) == key || parser.CleanMovieTitle(s.OriginalTitle) == key {
-			return s.ID
-		}
+	if id := exactMatch(list, title, year); id != 0 {
+		return id
 	}
 	if year > 0 {
 		for _, s := range list {

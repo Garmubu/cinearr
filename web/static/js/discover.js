@@ -181,12 +181,18 @@ async function previewMovie(id) {
         ${cast ? `<p class="muted">${esc(t('Starring:'))} ${esc(cast)}</p>` : ''}
         ${d.imdb_id ? `<p class="muted">IMDb : <span class="mono">${esc(d.imdb_id)}</span></p>` : ''}
       </div></div>`;
-    const foot = document.createElement('footer');
-    foot.innerHTML = `<button data-close2>${esc(t('Close'))}</button><button class="primary" data-addnow>${ICON.plus}${esc(t('Add to the library'))}</button>`;
-    m.el.append(foot);
-    foot.querySelector('[data-close2]').onclick = m.close;
-    foot.querySelector('[data-addnow]').onclick = async (e) => { await addMovie(id, e.currentTarget); m.close(); };
+    previewFooter(m, (btn) => addMovie(id, btn));
   } catch (e) { m.body.innerHTML = `<p class="bad-text">${esc(e.message)}</p>`; }
+}
+
+// previewFooter adds Close and "Add to the library" to the preview m of a
+// film or a series.
+function previewFooter(m, add) {
+  const foot = document.createElement('footer');
+  foot.innerHTML = `<button data-close2>${esc(t('Close'))}</button><button class="primary" data-addnow>${ICON.plus}${esc(t('Add to the library'))}</button>`;
+  m.el.append(foot);
+  foot.querySelector('[data-close2]').onclick = m.close;
+  foot.querySelector('[data-addnow]').onclick = async (e) => { await add(e.currentTarget); m.close(); };
 }
 
 Object.assign(actions, {

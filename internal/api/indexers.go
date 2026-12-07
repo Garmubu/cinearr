@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -45,7 +44,7 @@ func (s *Server) indexerRoutes(h handle) {
 	})
 	h("POST /api/indexers/test", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var c indexer.Config
-		if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+		if err := readJSON(r, &c); err != nil {
 			return nil, err
 		}
 		if c.ID == "" {
@@ -62,7 +61,7 @@ func (s *Server) indexerRoutes(h handle) {
 	})
 	h("POST /api/proxy/test", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var p proxy.Settings
-		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+		if err := readJSON(r, &p); err != nil {
 			return nil, err
 		}
 		p, err := proxy.Normalize(p)
@@ -127,7 +126,7 @@ func (s *Server) indexerRoutes(h handle) {
 
 func (s *Server) saveIndexer(w http.ResponseWriter, r *http.Request) (any, error) {
 	var c indexer.Config
-	if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+	if err := readJSON(r, &c); err != nil {
 		return nil, err
 	}
 	if c.Kind == "" {

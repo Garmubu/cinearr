@@ -6,7 +6,6 @@ const epKey = (s, e) => `${s}:${e}`;
 const epLabel = (s, e) => `S${pad2(s)}E${pad2(e)}`;
 const today = () => new Date().toISOString().slice(0, 10);
 const aired = (e) => !!e.airDate && e.airDate.slice(0, 10) <= today();
-function dayDate(d) { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleDateString(LOCALES[LANG], { dateStyle: 'medium' }); }
 const TV_STATE = () => ({ 'Returning Series': t('Returning series'), Ended: t('Ended'), Canceled: t('Cancelled'), 'In Production': t('In production'), Planned: t('Planned'), Pilot: t('Pilot') });
 const seasonName = (n) => (n === 0 ? t('Specials') : t('Season {n}', { n }));
 
@@ -62,11 +61,7 @@ async function previewSeries(id) {
         ${cast ? `<p class="muted">${esc(t('Starring:'))} ${esc(cast)}</p>` : ''}
         <p class="muted">${esc(t('Adding the series downloads nothing: you then choose the seasons or episodes to search.'))}</p>
       </div></div>`;
-    const foot = document.createElement('footer');
-    foot.innerHTML = `<button data-close2>${esc(t('Close'))}</button><button class="primary" data-addnow>${ICON.plus}${esc(t('Add to the library'))}</button>`;
-    m.el.append(foot);
-    foot.querySelector('[data-close2]').onclick = m.close;
-    foot.querySelector('[data-addnow]').onclick = async (e) => { await addSeries(id, e.currentTarget); m.close(); };
+    previewFooter(m, (btn) => addSeries(id, btn));
   } catch (e) { m.body.innerHTML = `<p class="bad-text">${esc(e.message)}</p>`; }
 }
 

@@ -248,28 +248,13 @@ type Details struct {
 		Name string `json:"name"`
 	} `json:"genres"`
 	AlternativeTitles struct {
-		Titles []struct {
-			Title   string `json:"title"`
-			Country string `json:"iso_3166_1"`
-		} `json:"titles"`
+		Titles []altTitle `json:"titles"`
 	} `json:"alternative_titles"`
 	Translations struct {
-		Translations []struct {
-			Language string `json:"iso_639_1"`
-			Country  string `json:"iso_3166_1"`
-			Data     struct {
-				Title string `json:"title"`
-			} `json:"data"`
-		} `json:"translations"`
+		Translations []translation `json:"translations"`
 	} `json:"translations"`
 	Credits Credits `json:"credits"`
-	Videos  struct {
-		Results []struct {
-			Key  string `json:"key"`
-			Site string `json:"site"`
-			Type string `json:"type"`
-		} `json:"results"`
-	} `json:"videos"`
+	Videos  videos  `json:"videos"`
 }
 
 // Origin are the countries of a film or a series: of origin, else of
@@ -316,17 +301,6 @@ type Credits struct {
 	Crew       []Person `json:"crew"`
 }
 
-// englishAlternative returns the title known in an English-speaking
-// country, used when TMDB has no English translation title.
-func englishAlternative(titles map[string]string) string {
-	for _, c := range []string{"US", "GB", "CA", "AU"} {
-		if t := strings.TrimSpace(titles[c]); t != "" {
-			return t
-		}
-	}
-	return ""
-}
-
 // Movie returns the details of a film, with alternative titles,
 // translations, credits and videos.
 func (c *Client) Movie(ctx context.Context, id int) (*Details, error) {
@@ -343,54 +317,12 @@ func (c *Client) Movie(ctx context.Context, id int) (*Details, error) {
 // AllTitles returns every known title (local, original, alternative,
 // translations), used to match release names.
 func (d *Details) AllTitles() []string {
-	seen := map[string]bool{}
-	var out []string
-	add := func(t string) {
-		t = strings.TrimSpace(t)
-		if t != "" && !seen[strings.ToLower(t)] {
-			seen[strings.ToLower(t)] = true
-			out = append(out, t)
-		}
-	}
-	add(d.Title)
-	add(d.OriginalTitle)
-	for _, t := range d.AlternativeTitles.Titles {
-		add(t.Title)
-	}
-	for _, t := range d.Translations.Translations {
-		add(t.Data.Title)
-	}
-	return out
+	return allTitles(d.Title, d.OriginalTitle, d.AlternativeTitles.Titles, d.Translations.Translations)
 }
 
 // EnglishTitle returns the English title (the one most trackers use).
 func (d *Details) EnglishTitle() string {
-	best := ""
-	for _, t := range d.Translations.Translations {
-		if t.Language != "en" || strings.TrimSpace(t.Data.Title) == "" {
-			continue
-		}
-		if t.Country == "US" {
-			return t.Data.Title
-		}
-		if best == "" {
-			best = t.Data.Title
-		}
-	}
-	if best == "" && d.OriginalLanguage == "en" {
-		best = d.OriginalTitle
-	}
-	if best == "" {
-		// "La vie de Jésus" is "The Life of Jesus" in the alternative titles
-		alt := map[string]string{}
-		for _, t := range d.AlternativeTitles.Titles {
-			if _, ok := alt[t.Country]; !ok {
-				alt[t.Country] = t.Title
-			}
-		}
-		best = englishAlternative(alt)
-	}
-	return best
+	return englishTitle(d.OriginalTitle, d.OriginalLanguage, d.AlternativeTitles.Titles, d.Translations.Translations)
 }
 
 // FindByImdb resolves an IMDb id (tt...) to a TMDB film.

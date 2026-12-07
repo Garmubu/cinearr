@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"time"
@@ -36,7 +35,7 @@ func (s *Server) mediaRoutes(h handle, base string, ref func(id int, r *http.Req
 	})
 	route("POST", "/subtitles", func(ctx context.Context, m app.Ref, r *http.Request) (any, error) {
 		var c subtitles.Candidate
-		if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+		if err := readJSON(r, &c); err != nil {
 			return nil, err
 		}
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)

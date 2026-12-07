@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"time"
 
@@ -42,7 +41,7 @@ func (s *Server) listRoutes(h handle) {
 	})
 	h("POST /api/lists/test", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var c lists.Config
-		if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+		if err := readJSON(r, &c); err != nil {
 			return nil, err
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)

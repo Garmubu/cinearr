@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -90,7 +89,7 @@ func (s *Server) seriesRoutes(h handle) {
 		var v struct {
 			TmdbID int `json:"tmdbId"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+		if err := readJSON(r, &v); err != nil {
 			return nil, err
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
@@ -121,7 +120,7 @@ func (s *Server) seriesRoutes(h handle) {
 		var v struct {
 			Episodes []model.EpisodeKey `json:"episodes"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+		if err := readJSON(r, &v); err != nil {
 			return nil, err
 		}
 		if len(v.Episodes) == 0 {
@@ -147,18 +146,12 @@ func (s *Server) seriesRoutes(h handle) {
 		})
 		return nil, nil
 	}))
-	h("POST /api/series/{id}/search", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
-		season, episode := episodeArgs(r)
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		defer cancel()
-		return s.App.SearchEpisodeReleases(ctx, id, season, episode, nil)
-	}))
 	h("POST /api/series/{id}/grab", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		var v struct {
 			Release  model.Release      `json:"release"`
 			Episodes []model.EpisodeKey `json:"episodes"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+		if err := readJSON(r, &v); err != nil {
 			return nil, err
 		}
 		ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
@@ -212,7 +205,7 @@ func (s *Server) seriesRoutes(h handle) {
 		var v struct {
 			Players bool `json:"players"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+		if err := readJSON(r, &v); err != nil {
 			return nil, err
 		}
 		var indexers []string

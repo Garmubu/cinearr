@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -169,6 +170,15 @@ func pathID(r *http.Request) (int, error) {
 		return 0, i18n.New("invalid identifier")
 	}
 	return id, nil
+}
+
+// readJSON reads the JSON body of a request into v (8 MB at most). A body
+// that does not fit gives an error the interface can show.
+func readJSON(r *http.Request, v any) error {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(v); err != nil {
+		return i18n.New("invalid request")
+	}
+	return nil
 }
 
 func (s *Server) withID(fn func(ctx context.Context, id int, r *http.Request) (any, error)) func(http.ResponseWriter, *http.Request) (any, error) {

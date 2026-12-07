@@ -125,14 +125,7 @@ function listConfigModal(cfg, index) {
     return out;
   };
   const res = $('#list-cfg-res', m.el);
-  m.el.querySelector('[data-test]').onclick = async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    res.innerHTML = `<span class="spinner"></span> ${esc(t('Testing…'))}`;
-    try { const r = await api('POST', '/lists/test', read()); res.innerHTML = `<span class="ok-text">✓ ${esc(cap(r.message))}</span>`; }
-    catch (err) { res.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`; }
-    btn.disabled = false;
-  };
+  m.el.querySelector('[data-test]').onclick = (e) => testInto(res, e.currentTarget, async () => cap((await api('POST', '/lists/test', read())).message));
   m.el.querySelector('[data-save]').onclick = () => {
     const c = read();
     const missing = (k.fields || []).filter((f) => f.required && !c.settings[f.key]);

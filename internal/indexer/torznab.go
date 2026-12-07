@@ -146,18 +146,7 @@ func (t *Torznab) Search(ctx context.Context, q cardigann.Query) ([]model.Releas
 		params.Set("t", "search")
 		params.Set("q", q.Keywords)
 	}
-	if len(q.Categories) > 0 {
-		var cs []string
-		for _, c := range q.Categories {
-			cs = append(cs, strconv.Itoa(c))
-		}
-		params.Set("cat", strings.Join(cs, ","))
-	}
-	data, err := t.fetch(ctx, params)
-	if err != nil {
-		return nil, err
-	}
-	return t.parse(data)
+	return t.run(ctx, params, q.Categories)
 }
 
 // searchTV runs a series search (t=tvsearch with season and episode, or a
@@ -191,9 +180,15 @@ func (t *Torznab) searchTV(ctx context.Context, caps *torznabCaps, q cardigann.Q
 		params.Set("t", "search")
 		params.Set("q", strings.TrimSpace(q.Keywords+" "+q.EpisodeString()))
 	}
-	if len(q.Categories) > 0 {
-		var cs []string
-		for _, c := range q.Categories {
+	return t.run(ctx, params, q.Categories)
+}
+
+// run queries the feed with params and the categories asked, and reads
+// the releases it answers.
+func (t *Torznab) run(ctx context.Context, params url.Values, categories []int) ([]model.Release, error) {
+	if len(categories) > 0 {
+		cs := make([]string, 0, len(categories))
+		for _, c := range categories {
 			cs = append(cs, strconv.Itoa(c))
 		}
 		params.Set("cat", strings.Join(cs, ","))
