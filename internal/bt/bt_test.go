@@ -95,6 +95,8 @@ func newSession(t *testing.T, c Config) *Session {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
+	sessions = append(sessions, s)
+	t.Cleanup(func() { sessions = nil })
 	return s
 }
 
@@ -117,11 +119,19 @@ func content(t *testing.T, dir, name string, size int) string {
 	return root
 }
 
+// sessions are the sessions of the running test, shown when it fails.
+var sessions []*Session
+
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	for end := time.Now().Add(30 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		if cond() {
 			return
+		}
+	}
+	for i, s := range sessions {
+		for _, st := range s.List() {
+			t.Logf("session %d: %+v", i, st)
 		}
 	}
 	t.Fatalf("timeout: %s", what)

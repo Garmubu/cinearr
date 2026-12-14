@@ -349,8 +349,9 @@ func (r *runner) connected(ev event) {
 	}
 	for p := range r.peers {
 		if p.id == ev.id {
-			ev.conn.Close()
-			return
+			// the same client again: its old connection is the one that is
+			// likely dead (it stopped, then came back)
+			r.drop(p)
 		}
 	}
 	if c := r.known[ev.addr]; c != nil {
