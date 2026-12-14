@@ -37,6 +37,9 @@ type Settings struct {
 	// Metadata sends TMDB, the subtitle providers and the indexer
 	// definitions through the proxy too.
 	Metadata bool `json:"metadata"`
+	// Torrents sends the trackers and the peers of the integrated torrent
+	// client through the proxy (Dial): its downloads leave from the VPN.
+	Torrents bool `json:"torrents"`
 }
 
 // Defaults: no proxy; once one is set, the indexers use it.
@@ -145,6 +148,9 @@ func scope(s Settings) string {
 	}
 	if s.Metadata {
 		p = append(p, "TMDB and subtitles")
+	}
+	if s.Torrents {
+		p = append(p, "the integrated torrent client")
 	}
 	if len(p) == 0 {
 		return "nothing"

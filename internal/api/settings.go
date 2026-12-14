@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -31,7 +32,17 @@ func (s *Server) settingsRoutes(h handle) {
 	h("GET /api/settings", func(w http.ResponseWriter, r *http.Request) (any, error) { return s.App.Store.Settings(), nil })
 	h("PUT /api/settings", s.saveSettings)
 	h("POST /api/settings/test-client", s.testClient)
-	h("GET /api/download-clients", func(w http.ResponseWriter, r *http.Request) (any, error) { return dlclient.Clients, nil })
+	h("GET /api/download-clients", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		list := append([]dlclient.Info(nil), dlclient.Clients...)
+		for i := range list {
+			if list[i].Builtin {
+				if home, err := os.UserHomeDir(); err == nil {
+					list[i].DefaultPath = filepath.Join(home, "Downloads", "Cinearr")
+				}
+			}
+		}
+		return list, nil
+	})
 	h("POST /api/settings/test-tmdb", s.testTMDB)
 	h("GET /api/subtitles/providers", s.subtitleCatalog)
 	h("GET /api/i18n/{code}", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -104,6 +115,9 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) (any, erro
 		return nil, err
 	}
 	v.Proxy = px
+	if err := checkBuiltin(&v); err != nil {
+		return nil, err
+	}
 	if v.RecycleDays < 0 || v.RecycleDays > 365 {
 		return nil, i18n.New("the recycle bin keeps files between 0 and 365 days")
 	}
@@ -184,15 +198,37 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) (any, erro
 	return s.App.Store.Settings(), nil
 }
 
+// checkBuiltin checks the settings of the integrated client: a download
+// folder of its own, a port, limits that make sense.
+func checkBuiltin(v *store.Settings) error {
+	c := &v.Client
+	if c.Kind != dlclient.Builtin {
+		return nil
+	}
+	c.SavePath = strings.TrimSpace(c.SavePath)
+	if c.SavePath == "" || !filepath.IsAbs(c.SavePath) {
+		return i18n.New("the integrated client needs a download folder (a full path)")
+	}
+	if c.Port == 0 {
+		c.Port = dlclient.DefaultPort
+	}
+	if c.Port < 1024 || c.Port > 65535 {
+		return i18n.New("the port of the integrated client is between 1024 and 65535")
+	}
+	if c.DownLimit < 0 || c.UpLimit < 0 {
+		return i18n.New("a speed limit cannot be negative")
+	}
+	return nil
+}
+
 func (s *Server) testClient(w http.ResponseWriter, r *http.Request) (any, error) {
 	var v store.Settings
 	if err := readJSON(r, &v); err != nil {
 		return nil, err
 	}
-	c := dlclient.New(v.Client)
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	res, err := c.Test(ctx)
+	c, res, err := s.App.TestClient(ctx, v.Client)
 	if err != nil {
 		return nil, err
 	}

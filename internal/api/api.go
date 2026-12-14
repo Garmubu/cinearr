@@ -107,6 +107,7 @@ func (s *Server) Handler() http.Handler {
 	s.indexerRoutes(h)
 	s.listRoutes(h)
 	s.recycleRoutes(h)
+	s.torrentRoutes(h)
 	s.searchRoutes(mux)
 
 	// activity

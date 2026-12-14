@@ -4,7 +4,7 @@ This file describes Cinearr for AI assistants (Codex, Claude Code, Gemini CLI, C
 
 ## The project in one paragraph
 
-Cinearr is a single desktop executable that does the job of Radarr (films), Sonarr (series), Prowlarr (indexers) and Bazarr (subtitles), drives the user's own torrent client (qBittorrent, Transmission, Deluge, µTorrent) and opens their video player (VLC, MPC-HC, mpv). It is written in **Go with the standard library only**; the interface is a **vanilla JavaScript single-page app** embedded in the binary and shown in a Chromium-based browser in application mode. Much of the logic is **ported** from the *arr projects and Bazarr (see `CREDITS.md`).
+Cinearr is a single desktop executable that does the job of Radarr (films), Sonarr (series), Prowlarr (indexers) and Bazarr (subtitles), drives the user's own torrent client (qBittorrent, Transmission, Deluge, µTorrent) or downloads by itself with its integrated client (`internal/bt`, beta), and opens their video player (VLC, MPC-HC, mpv). It is written in **Go with the standard library only**; the interface is a **vanilla JavaScript single-page app** embedded in the binary and shown in a Chromium-based browser in application mode. Much of the logic is **ported** from the *arr projects and Bazarr (see `CREDITS.md`).
 
 ## Commands
 
@@ -69,7 +69,8 @@ internal/
   quality/              quality catalogue and definitions, file extension risks
   indexer/              manager (parallel searches, progress as each indexer answers, private trackers), repository (Prowlarr definitions), torznab.go
   indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, search
-  dlclient/             torrent clients behind one interface: qbittorrent, transmission, deluge, utorrent
+  dlclient/             torrent clients behind one interface: qbittorrent, transmission, deluge, utorrent, builtin (the integrated client)
+  bt/                   integrated BitTorrent client (beta): meta.go (metainfo, safe paths), storage.go (files, single writer), wire.go and peer.go (peer protocol), tracker.go (HTTP and UDP), runner.go (loop of a torrent: pieces, choking, ut_metadata, seeding), session.go (queue of one download at a time, persistence, incoming connections)
   qbit/                 qBittorrent Web API client (used by dlclient)
   tmdb/                 TMDB client: tmdb.go (films), tv.go (series, seasons), titles.go (alternative titles and translations of both), entries.go (lists, collections, credits, find by id)
   lists/                import lists (Radarr's and Sonarr's): Letterboxd, Trakt, TMDB, RSS, JSON, Radarr/Sonarr, CSV files; resolve.go finds the TMDB id of a title
@@ -83,7 +84,7 @@ internal/
   dom/, yaml/           HTML/CSS-selector and YAML parsers for Cardigann definitions
   torrent/              bencode, info-hash, magnets, safety inspection of file lists
   diag/                 log, detailed mode, crash capture, secret redaction (redact.go)
-  proxy/                HTTP/SOCKS5 proxy for the indexers (and optionally TMDB, subtitles); local addresses direct
+  proxy/                HTTP/SOCKS5 proxy for the indexers (and optionally TMDB, subtitles, the integrated client: Dial in dial.go); local addresses direct
   backoff/              pause of the indexers and subtitle providers that keep failing (Radarr's escalation)
   update/               latest release on GitHub, version comparison, checked downloads (updater, settings, and the update notice: `GET /api/update/notice` in api/update.go, `js/update.js`)
   desktop/              application window, native dialogs, folder picker
@@ -132,7 +133,7 @@ tools/release/          package.sh: every file of a release
 ## Testing notes
 
 - `internal/parser/testdata/radarr_cases.json` holds 683 cases extracted from Radarr's NUnit fixtures: they must all pass.
-- `tools/e2e/main.go` starts the real application on `127.0.0.1:7980` with fake TMDB (films Inception…, series Twin Peaks), a fake Cardigann tracker (including a malicious release) and fake qBittorrent and Transmission that “download” sparse files. `tools/e2e/fakebin/vlc` is a fake player that records its arguments.
+- `tools/e2e/main.go` starts the real application on `127.0.0.1:7980` with fake TMDB (films Inception…, series Twin Peaks), a fake Cardigann tracker (including a malicious release) and fake qBittorrent and Transmission that “download” sparse files; `swarm.go` seeds a real release with a second session of the integrated client, which the interface test downloads, imports and seeds for real. `internal/bt` tests transfers between sessions on the loopback (download, magnet, queue, restart, SOCKS5 proxy, unsafe paths). `tools/e2e/fakebin/vlc` is a fake player that records its arguments.
 - `packaging/linux/uninstall_test.go` runs `uninstall.sh` in a temporary home and checks that only the program and the data folder of Cinearr go.
 - `tools/e2e/series_api.py` tests the series flow through the API; `tools/e2e/drive_ui.py` drives the whole interface (in French) and fails on any console error; `tools/e2e/screenshots.py` regenerates `docs/screenshots/` from the demonstration data (`E2E_DEMO=1`: open films, public-domain classics, a Creative Commons series; generated posters).
 

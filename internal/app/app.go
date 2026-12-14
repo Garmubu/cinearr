@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"cinearr/internal/bt"
 	"cinearr/internal/decision"
 	"cinearr/internal/diag"
 	"cinearr/internal/dlclient"
@@ -33,6 +35,7 @@ type App struct {
 	mu              sync.Mutex
 	dc              dlclient.Client
 	dcKey           string
+	engine          *bt.Session // the integrated torrent client, once chosen
 	tm              *tmdb.Client
 	tmKey           string
 	subProvs        []subtitles.Provider
@@ -104,16 +107,89 @@ func (a *App) ForgetState(indexers []string) {
 }
 
 // Downloader returns the torrent client built from the current settings.
+// The integrated client is started the first time it is the one chosen.
 func (a *App) Downloader() dlclient.Client {
-	s := a.Store.Settings().Client
+	st := a.Store.Settings()
+	s := st.Client
 	key := fmt.Sprintf("%+v", s)
+	var cfg bt.Config
+	if s.Kind == dlclient.Builtin {
+		cfg = engineConfig(st)
+		key += fmt.Sprintf("|%+v", cfg)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.dc == nil || a.dcKey != key {
-		a.dc = dlclient.New(s)
+		if s.Kind == dlclient.Builtin {
+			e := a.engineLocked()
+			e.Configure(cfg)
+			if err := e.Start(); err != nil {
+				a.Log.Printf("[bt] not started: %v", err)
+			}
+			a.dc = dlclient.NewBuiltin(e, s)
+		} else {
+			a.dc = dlclient.New(s)
+		}
 		a.dcKey = key
 	}
 	return a.dc
+}
+
+// engineConfig is the configuration of the integrated client from the
+// settings: its port, limits, seeding rules and, when chosen, the proxy.
+func engineConfig(st store.Settings) bt.Config {
+	c := st.Client
+	cfg := bt.Config{Port: c.Port, DownLimit: int64(max(c.DownLimit, 0)) << 10, UpLimit: int64(max(c.UpLimit, 0)) << 10,
+		MaxPeers: 50, RatioLimit: c.RatioLimit}
+	if cfg.Port <= 0 {
+		cfg.Port = dlclient.DefaultPort
+	}
+	if c.RatioLimit == -2 { // "setting of the client": a ratio of 1
+		cfg.RatioLimit = 1
+	}
+	if c.SeedingTimeLimit > 0 {
+		cfg.SeedTime = time.Duration(c.SeedingTimeLimit) * time.Minute
+	}
+	if st.Proxy.Torrents && st.Proxy.URL() != nil {
+		cfg.Proxy = st.Proxy
+	}
+	return cfg
+}
+
+func (a *App) engineLocked() *bt.Session {
+	if a.engine == nil {
+		a.engine = bt.NewSession(filepath.Join(a.Store.Dir(), "torrents"), a.Log.Printf)
+	}
+	return a.engine
+}
+
+// Engine returns the integrated client (nil until it is chosen).
+func (a *App) Engine() *bt.Session {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.engine
+}
+
+// TestClient tests the settings of a torrent client before they are saved.
+func (a *App) TestClient(ctx context.Context, s dlclient.Settings) (dlclient.Client, dlclient.TestResult, error) {
+	var c dlclient.Client
+	if s.Kind == dlclient.Builtin {
+		a.mu.Lock()
+		c = dlclient.NewBuiltin(a.engineLocked(), s)
+		a.mu.Unlock()
+	} else {
+		c = dlclient.New(s)
+	}
+	res, err := c.Test(ctx)
+	return c, res, err
+}
+
+// Close stops the integrated client, if it runs: the trackers are told and
+// the state of its torrents is saved.
+func (a *App) Close() {
+	if e := a.Engine(); e != nil {
+		e.Close()
+	}
 }
 
 // TMDB returns a client built from the current settings.

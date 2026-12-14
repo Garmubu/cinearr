@@ -163,6 +163,7 @@ func main() {
 	shutdown, done := context.WithTimeout(context.Background(), 5*time.Second)
 	defer done()
 	_ = srv.Shutdown(shutdown)
+	a.Close()
 }
 
 // watchHeartbeat stops the application once the interface has not called
