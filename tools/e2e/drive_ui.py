@@ -392,6 +392,45 @@ with sync_playwright() as p:
     wait_text(pg, '#recycle-box', 'La corbeille est vide.')
     assert not os.path.exists(rbin), 'the empty recycle bin is still there'
 
+    # ---- integrated torrent client (beta): a real download from a real
+    # peer, the import, then seeding, stop, seed again and removal
+    pg.goto(BASE + '#/settings/client'); pg.wait_for_selector('[data-act=dc-kind][data-kind=builtin]')
+    assert pg.inner_text('[data-act=dc-kind][data-kind=builtin]') == 'Intégré (bêta)'
+    pg.click('[data-act=dc-kind][data-kind=builtin]'); pg.wait_for_selector('#dc-port')
+    assert not pg.query_selector('#dc-url')
+    pg.fill('#dc-save', info['btDownloads']); pg.fill('#dc-port', '7991')
+    pg.click('[data-act=test-client]'); pg.wait_for_selector('#dc-res .ok-text')
+    assert 'Client intégré prêt' in pg.inner_text('#dc-res'), pg.inner_text('#dc-res')
+    pg.screenshot(path=shots + '29f-builtin-settings.png')
+    pg.click('.page-head [data-act=save-settings]'); time.sleep(.8)
+    st = pg.evaluate("fetch('/api/settings').then(r => r.json())")
+    assert st['downloadClient']['kind'] == 'builtin' and st['downloadClient']['port'] == 7991, st['downloadClient']
+    demo = pg.evaluate("fetch('/api/indexers').then(r => r.json())")[0]
+    rel = {'guid': 'e2e-real', 'title': 'Inception.2010.1080p.BluRay.x264-REAL', 'downloadUrl': info['realTorrent'],
+           'indexerId': demo['id'], 'indexer': demo['name'], 'size': 64 << 20, 'seeders': 1}
+    code = pg.evaluate("([u, b]) => fetch(u, {method: 'POST', headers: {'X-Cinearr': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(b)}).then(r => r.status)",
+                       ['/api/movies/27205/grab', rel])
+    assert code == 200, code
+    pg.goto(BASE + '#/downloads'); pg.wait_for_selector('#bt .item', timeout=15000)
+    for _ in range(300):
+        m = [x for x in pg.evaluate("fetch('/api/movies').then(r => r.json())") if x['tmdbId'] == 27205][0]
+        if m['status'] == 'available' and (m.get('file') or {}).get('releaseTitle', '').endswith('-REAL'):
+            break
+        time.sleep(.2)
+    assert m['status'] == 'available' and m['file']['releaseTitle'].endswith('-REAL'), (m['status'], m.get('file'), m.get('statusMessage'))
+    assert m['file']['size'] == 64 << 20
+    wait_text(pg, '#bt', 'Partage')
+    assert '1 pair' in pg.inner_text('#bt') or '0 pair' in pg.inner_text('#bt'), pg.inner_text('#bt')
+    pg.screenshot(path=shots + '29g-builtin-downloads.png')
+    pg.click('#bt [data-act=bt-stop]'); wait_text(pg, '#bt .item .tag', 'Terminé')
+    pg.click('#bt [data-act=bt-resume]'); wait_text(pg, '#bt .item .tag', 'Partage')
+    pg.click('#bt [data-act=bt-remove]'); pg.wait_for_selector('.modal [data-yes]')
+    assert not pg.is_checked('#bt-files')
+    pg.click('.modal [data-yes]')
+    wait_text(pg, '#bt', 'Aucun torrent dans le client intégré.')
+    assert os.path.exists(os.path.join(info['btDownloads'], 'Inception.2010.1080p.BluRay.x264-REAL')), 'files deleted without asking'
+    assert os.path.exists(m['file']['path'])
+
     # ---- update notice: a small window at the start, never blocking
     pg.route('**/api/update/notice', lambda r: r.fulfill(status=200, content_type='application/json',
         body='{"newer":true,"latest":"9.9.9"}'))

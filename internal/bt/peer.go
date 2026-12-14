@@ -1,0 +1,223 @@
+package bt
+
+import (
+	"context"
+	"encoding/binary"
+	"net"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// blockKey names a block: its piece and its offset in the piece.
+type blockKey struct {
+	piece int
+	begin int
+}
+
+// peer is a connection to another client. Its reader and writer run in
+// their own goroutines; the rest of its state belongs to the loop of the
+// torrent (runner).
+type peer struct {
+	r        *runner
+	conn     net.Conn
+	addr     string
+	id       [20]byte
+	incoming bool
+	ext      bool // extension protocol (BEP 10)
+
+	send      chan []byte   // messages to write
+	serve     chan blockReq // blocks asked by the peer, read then sent
+	quit      chan struct{}
+	closeOnce sync.Once
+	choking   atomic.Bool  // we choke the peer: its requests are dropped
+	sent      atomic.Int64 // payload sent to the peer
+
+	// state of the loop
+	amInterested, peerChoking, peerInterested bool
+	have                                      bitfield
+	rawBitfield                               []byte // before the metadata of a magnet link
+	haveN                                     int
+	pending                                   map[blockKey]time.Time
+	utMetadata                                int // id of ut_metadata for the peer (0: none)
+	metaSize                                  int
+	metaAsked                                 time.Time
+	down                                      rate
+	up                                        rate
+	lastBlock                                 time.Time
+	added                                     time.Time
+	snubbed                                   bool
+	optimistic                                bool
+}
+
+type blockReq struct {
+	piece, begin, length int
+}
+
+func newPeer(r *runner, c net.Conn, addr string, id [20]byte, ext, incoming bool) *peer {
+	p := &peer{r: r, conn: c, addr: addr, id: id, ext: ext, incoming: incoming,
+		send: make(chan []byte, 512), serve: make(chan blockReq, 256), quit: make(chan struct{}),
+		peerChoking: true, pending: map[blockKey]time.Time{}, added: time.Now(), lastBlock: time.Now()}
+	p.choking.Store(true)
+	return p
+}
+
+// start runs the reader and the writer of the peer.
+func (p *peer) start(ctx context.Context, events chan<- event) {
+	go p.writeLoop(ctx)
+	go p.readLoop(ctx, events)
+}
+
+func (p *peer) close() {
+	p.closeOnce.Do(func() {
+		close(p.quit)
+		p.conn.Close()
+	})
+}
+
+// write queues a message; a peer that does not read its messages is
+// dropped.
+func (p *peer) write(b []byte) {
+	select {
+	case p.send <- b:
+	case <-p.quit:
+	default:
+		p.close()
+	}
+}
+
+func (p *peer) readLoop(ctx context.Context, events chan<- event) {
+	var lenBuf [4]byte
+	for {
+		_ = p.conn.SetReadDeadline(time.Now().Add(3 * time.Minute))
+		m, err := readMessage(p.conn, &lenBuf)
+		if err == nil && m.id == msgPiece {
+			err = p.r.s.down.wait(ctx, len(m.payload))
+		}
+		select {
+		case events <- event{p: p, m: m, err: err}:
+		case <-ctx.Done():
+			p.close()
+			return
+		case <-p.quit:
+			return
+		}
+		if err != nil {
+			p.close()
+			return
+		}
+	}
+}
+
+func (p *peer) writeLoop(ctx context.Context) {
+	keepAlive := time.NewTicker(90 * time.Second)
+	defer keepAlive.Stop()
+	write := func(b []byte) bool {
+		_ = p.conn.SetWriteDeadline(time.Now().Add(2 * time.Minute))
+		if _, err := p.conn.Write(b); err != nil {
+			p.close()
+			return false
+		}
+		return true
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			p.close()
+			return
+		case <-p.quit:
+			return
+		case b := <-p.send:
+			if !write(b) {
+				return
+			}
+		case req := <-p.serve:
+			if p.choking.Load() {
+				continue
+			}
+			buf := make([]byte, req.length)
+			st := p.r.storage()
+			if st == nil || st.ReadAt(buf, int64(req.piece)*p.r.meta.PieceLength+int64(req.begin)) != nil {
+				continue
+			}
+			if p.r.s.up.wait(ctx, req.length) != nil {
+				return
+			}
+			head := make([]byte, 8)
+			binary.BigEndian.PutUint32(head, uint32(req.piece))
+			binary.BigEndian.PutUint32(head[4:], uint32(req.begin))
+			if !write(frame(msgPiece, head, buf)) {
+				return
+			}
+			p.sent.Add(int64(req.length))
+			p.r.sentTotal.Add(int64(req.length))
+		case <-keepAlive.C:
+			if !write([]byte{0, 0, 0, 0}) {
+				return
+			}
+		}
+	}
+}
+
+// rate is a transfer rate, averaged over a few seconds.
+type rate struct {
+	total  int64
+	last   int64
+	perSec float64
+}
+
+func (r *rate) add(n int) { r.total += int64(n) }
+
+// tick updates the rate, once a second.
+func (r *rate) tick() {
+	r.perSec = r.perSec*0.7 + float64(r.total-r.last)*0.3
+	r.last = r.total
+}
+
+// limiter keeps a transfer under a rate (bytes per second, 0: no limit).
+type limiter struct {
+	mu     sync.Mutex
+	rate   int64
+	tokens float64
+	last   time.Time
+}
+
+func (l *limiter) set(rate int64) {
+	l.mu.Lock()
+	l.rate = rate
+	l.mu.Unlock()
+}
+
+// wait takes n bytes, waiting for them when the limit is reached.
+func (l *limiter) wait(ctx context.Context, n int) error {
+	l.mu.Lock()
+	if l.rate <= 0 {
+		l.mu.Unlock()
+		return nil
+	}
+	now := time.Now()
+	if !l.last.IsZero() {
+		l.tokens += now.Sub(l.last).Seconds() * float64(l.rate)
+	}
+	l.last = now
+	if max := float64(l.rate); l.tokens > max {
+		l.tokens = max
+	}
+	l.tokens -= float64(n)
+	var delay time.Duration
+	if l.tokens < 0 {
+		delay = time.Duration(-l.tokens / float64(l.rate) * float64(time.Second))
+	}
+	l.mu.Unlock()
+	if delay <= 0 {
+		return nil
+	}
+	t := time.NewTimer(delay)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}

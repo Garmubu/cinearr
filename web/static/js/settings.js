@@ -67,7 +67,7 @@ async function viewSettings(v, tab) {
 function readTab() {
   if (!edit || !$('#set-body')) return edit;
   readBinds(edit, $('#set-body'));
-  if ($('#dc-url')) edit.downloadClient = readClientForm(dcEdit);
+  if ($('#dc-form')) edit.downloadClient = readClientForm(dcEdit);
   if ($('#player-box')) readPlayerForm(plEdit);
   if ($('[data-q]')) {
     const allowed = $$('[data-q]').filter((e) => e.checked).map((e) => +e.dataset.q);
@@ -112,8 +112,9 @@ function drawSettingsTab() {
         </div>
         ${check(s, 'proxy.indexers', t('Indexers: searches and .torrent files'), t('Sites can be excluded one by one in their settings (Indexers page).'))}
         ${check(s, 'proxy.metadata', t('Also TMDB and the subtitle providers'))}
+        ${check(s, 'proxy.torrents', t('Also the downloads of the integrated client'), t('Its trackers and peers then go through the proxy (SOCKS5 recommended); if the proxy fails, they stop instead of leaving without it.'))}
         <div class="row"><button class="small" data-act="proxy-test">${esc(t('Test the proxy'))}</button><span id="proxy-test" class="muted"></span></div>
-        <p class="hint muted" style="margin-top:10px">${esc(t('The proxy is used by Cinearr only. The downloads themselves are made by your torrent client: to hide them too, set the VPN or the proxy in the client.'))}</p>
+        <p class="hint muted" style="margin-top:10px">${esc(t('The proxy is used by Cinearr only. With another torrent client than the integrated one, the downloads are made by that client: to hide them too, set the VPN or the proxy in it.'))}</p>
         </div>
         <div class="card"><h2>${esc(t('Downloads'))}</h2>
         ${check(s, 'searchOnAdd', t('Search and download as soon as a film is added'), t('Off: the film is only added to the library; start the automatic or manual search from its page.'))}
@@ -271,10 +272,12 @@ const clientInfo = (kind) => CLIENTS.find((c) => c.id === kind) || CLIENTS[0] ||
 
 function clientForm(c, full) {
   const info = clientInfo(c.kind);
+  const choice = `<div class="choice" role="radiogroup" aria-label="${esc(t('Torrent client'))}">${CLIENTS.map((x) => `<button type="button" role="radio" aria-checked="${x.id === info.id}" class="choice-item ${x.id === info.id ? 'active' : ''}" data-act="dc-kind" data-kind="${esc(x.id)}">${esc(x.builtin ? t(x.name) : x.name)}</button>`).join('')}</div>`;
+  if (info.builtin) return choice + builtinForm(c, info, full);
   const catLabel = info.id === 'qbittorrent' ? t('Category') : t('Label');
   const catHint = info.id === 'transmission' ? t('A label with Transmission 4; a sub-folder with older versions.') :
     info.id === 'deluge' ? t('Needs Deluge’s “Label” plugin (lower case only).') : t('Handy to find Cinearr’s torrents in the client.');
-  return `<div class="choice" role="radiogroup" aria-label="${esc(t('Torrent client'))}">${CLIENTS.map((x) => `<button type="button" role="radio" aria-checked="${x.id === info.id}" class="choice-item ${x.id === info.id ? 'active' : ''}" data-act="dc-kind" data-kind="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div>
+  return `${choice}
     <div class="callout">${esc(t(info.help || ''))}</div>
     <div class="grid2">${inputRow('dc-url', t('Web interface address'), c.url, te('Default: {url}', { url: info.defaultUrl || '' }))}
     ${full ? inputRow('dc-cat', catLabel, c.category, esc(catHint)) : ''}
@@ -285,6 +288,21 @@ function clientForm(c, full) {
       <div class="hint">${te(info.timeLimit ? 'Ratio and duration in minutes (-2 = setting of {name}, -1 = unlimited).' : 'Ratio (-2 = setting of {name}, -1 = unlimited).', { name: info.name })}</div></div>` : ''}</div>
     ${info.sequential ? checkRow('dc-seq', t('Sequential download (lets you start watching before the end)'), c.sequential) : ''}
     <div class="row" style="margin-top:6px"><button data-act="test-client">${esc(t('Test the connection'))}</button><span id="dc-res" class="muted"></span></div>`;
+}
+
+// builtinForm is the form of the integrated client: its folder, its port,
+// its limits and the proxy, no address.
+function builtinForm(c, info, full) {
+  const px = full && edit ? edit.proxy : null;
+  return `<div class="callout"><span class="tag warn">${esc(t('beta'))}</span> ${esc(t(info.help || ''))}</div>
+    <div class="grid2">${inputRow('dc-save', t('Download folder'), c.savePath || info.defaultPath || '', esc(t('The torrents are downloaded there, then imported into the library.')), 'text', `<button data-act="pick" data-target="dc-save" aria-label="${esc(t('Browse'))}">${ICON.folder}</button>`)}
+    ${inputRow('dc-port', t('Listening port'), c.port || 51420, esc(t('Open it (TCP) in your router so that more peers can reach Cinearr. Not used through the proxy.')), 'number')}
+    ${full ? inputRow('dc-down', t('Download limit (KiB/s)'), c.downLimit || 0, esc(t('0 = no limit.')), 'number') + inputRow('dc-up', t('Upload limit (KiB/s)'), c.upLimit || 0, esc(t('0 = no limit.')), 'number') : ''}
+    ${full ? `<div class="field"><label>${esc(t('Seeding after the download'))}</label><div class="row"><input id="dc-ratio" type="number" step="0.1" value="${c.ratioLimit}" title="${esc(t('Ratio (-1 = unlimited)'))}"><input id="dc-time" type="number" value="${c.seedingTimeLimit}" title="${esc(t('Minutes (-1 = unlimited)'))}"></div>
+      <div class="hint">${esc(t('Ratio and duration in minutes (-1 = unlimited). The finished torrents seed while the next one downloads.'))}</div></div>` : ''}</div>
+    ${px ? checkRow('dc-proxy', t('Downloads through the proxy (VPN) of Settings › General'), !!px.torrents, px.type ? t('No other peer can call Cinearr then, and the UDP trackers are skipped.') : t('No proxy is set yet in Settings › General.')) : ''}
+    ${checkRow('dc-seq', t('Sequential download (lets you start watching before the end)'), c.sequential)}
+    <div class="row" style="margin-top:6px"><button data-act="test-client">${esc(t('Test'))}</button><span id="dc-res" class="muted"></span></div>`;
 }
 
 function inputRow(id, label, value, hint = '', type = 'text', extra = '') {
@@ -304,6 +322,10 @@ function readClientForm(c) {
   if (el('dc-ratio')) c.ratioLimit = +el('dc-ratio').value;
   if (el('dc-time')) c.seedingTimeLimit = +el('dc-time').value;
   if (el('dc-seq')) c.sequential = el('dc-seq').checked;
+  if (el('dc-port')) c.port = +el('dc-port').value || 0;
+  if (el('dc-down')) c.downLimit = Math.max(0, +el('dc-down').value || 0);
+  if (el('dc-up')) c.upLimit = Math.max(0, +el('dc-up').value || 0);
+  if (el('dc-proxy') && edit?.proxy) edit.proxy.torrents = el('dc-proxy').checked;
   return c;
 }
 
@@ -315,8 +337,15 @@ function switchClient(kind) {
   const c = readClientForm(dcEdit);
   if (c.kind === kind) return;
   dcOthers[c.kind] = { ...c };
+  const info = clientInfo(kind);
   const next = dcOthers[kind] ? { ...dcOthers[kind] } :
-    { ...c, url: clientInfo(kind).defaultUrl || '', username: '', password: '', savePath: '' };
+    { ...c, url: info.defaultUrl || '', username: '', password: '', savePath: info.builtin ? info.defaultPath || '' : '' };
+  if (info.builtin && !dcOthers[kind]) {
+    // no "setting of the client" here: a ratio of 1, no time limit
+    if (next.ratioLimit === -2) next.ratioLimit = 1;
+    if (next.seedingTimeLimit === -2) next.seedingTimeLimit = -1;
+    next.port = next.port || 51420;
+  }
   delete dcOthers[kind];
   for (const k of Object.keys(c)) delete c[k];
   Object.assign(c, next, { kind });

@@ -11,7 +11,7 @@ Cinearr is a lightweight application that runs on your own computer, on Windows,
 - **Films and series** from TMDB: add what you want to watch, pick whole seasons or single episodes.
 - **Automatic or manual search** on hundreds of public and private torrent sites, or on your own Torznab feeds.
 - **Clear decisions**: every release is accepted or refused with a reason (quality, size, language, seeds…), following a quality profile you set.
-- **Your torrent client**: qBittorrent, Transmission, Deluge or µTorrent.
+- **Your torrent client**: qBittorrent, Transmission, Deluge or µTorrent, or the integrated client (beta), which downloads one torrent at a time by itself.
 - **Safe downloads**: fake releases, executables, shortcuts, scripts and password traps are detected and refused before and after the download.
 - **Proxy and VPN support**: searches and `.torrent` downloads can go through an HTTP or SOCKS5 proxy (the one of your VPN), site by site, to reach sites blocked in your country.
 - **Tidy library**: films and episodes stored in clean folders, files you add by hand picked up automatically, upgrades to a better quality, a recycle bin for removed files.

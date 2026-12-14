@@ -50,6 +50,7 @@ func main() {
 	qbitURL := serve(newFakeQbit(dlDir).handler())
 	trURL := serve(newFakeTransmission(dlDir).handler())
 	listsURL := serve(fakeLists())
+	fakeSwarm(*root)
 	tmdb.APIBase = tmdbURL
 
 	def := strings.ReplaceAll(definition, "TRACKER", trackerURL)
@@ -69,7 +70,8 @@ func main() {
 		log.Fatal(err)
 	}
 	info, _ := json.Marshal(map[string]string{"qbit": qbitURL, "transmission": trURL, "tracker": trackerURL, "library": filepath.Join(*root, "library"),
-		"series": filepath.Join(*root, "series"), "data": dataDir, "lists": listsURL})
+		"series": filepath.Join(*root, "series"), "data": dataDir, "lists": listsURL,
+		"realTorrent": trackerURL + "/real.torrent", "btDownloads": filepath.Join(*root, "bt-downloads")})
 	fmt.Println("E2E", string(info))
 	log.Fatal(http.Serve(ln, srv.Handler()))
 }
@@ -390,6 +392,10 @@ func fakeTracker() http.Handler {
 		}
 		b.WriteString(`</table></body></html>`)
 		io.WriteString(w, b.String())
+	})
+	mux.HandleFunc("/real.torrent", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/x-bittorrent")
+		_, _ = w.Write(realTorrent)
 	})
 	mux.HandleFunc("/dl/", func(w http.ResponseWriter, r *http.Request) {
 		var i int

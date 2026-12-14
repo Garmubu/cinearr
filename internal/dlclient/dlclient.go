@@ -25,6 +25,7 @@ const (
 	Transmission = "transmission"
 	Deluge       = "deluge"
 	UTorrent     = "utorrent"
+	Builtin      = "builtin"
 )
 
 // Settings to reach the client.
@@ -44,6 +45,10 @@ type Settings struct {
 	// -1 = unlimited).
 	RatioLimit       float64 `json:"ratioLimit"`
 	SeedingTimeLimit int     `json:"seedingTimeLimit"` // minutes
+	// Integrated client: listening port and speed limits (KiB/s, 0: none).
+	Port      int `json:"port"`
+	DownLimit int `json:"downLimit"`
+	UpLimit   int `json:"upLimit"`
 }
 
 // Info describes a client for the interface.
@@ -55,7 +60,11 @@ type Info struct {
 	SavePath   bool   `json:"savePath"`   // honours a download folder
 	Sequential bool   `json:"sequential"` // sequential download option
 	TimeLimit  bool   `json:"timeLimit"`  // seeding time limit
-	Help       string `json:"help"`
+	// Builtin is the integrated client (no address, a port and limits),
+	// still in beta.
+	Builtin     bool   `json:"builtin,omitempty"`
+	DefaultPath string `json:"defaultPath,omitempty"` // download folder proposed
+	Help        string `json:"help"`
 }
 
 // Clients lists the supported clients, most used first.
@@ -68,6 +77,8 @@ var Clients = []Info{
 		Help: "In Deluge: Preferences › Plugins, enable “WebUi” (port 8112). The default password of the web interface is “deluge”. Also enable the “Label” plugin so that torrents are labelled."},
 	{ID: UTorrent, Name: "µTorrent", DefaultURL: "http://127.0.0.1:8080", Username: true, TimeLimit: true,
 		Help: "In µTorrent: Options › Preferences › Advanced › Web UI, tick “Enable Web UI”, set a username and a password, and tick “Alternative listening port” (8080). The download folder is set in µTorrent."},
+	{ID: Builtin, Name: "Integrated (beta)", SavePath: true, Sequential: true, TimeLimit: true, Builtin: true,
+		Help: "Cinearr downloads by itself, one torrent at a time, the others waiting their turn; the finished ones keep seeding. Beta: .torrent files and magnet links that name trackers (no DHT). It only runs while Cinearr is open."},
 }
 
 // Lookup returns the description of a client (qBittorrent by default).
@@ -81,7 +92,12 @@ func Lookup(kind string) Info {
 }
 
 // Name returns the display name of a client kind.
-func Name(kind string) string { return Lookup(kind).Name }
+func Name(kind string) string {
+	if kind == Builtin {
+		return i18n.T("Integrated client")
+	}
+	return Lookup(kind).Name
+}
 
 // Torrent is the state of a torrent, normalised across clients.
 type Torrent struct {
@@ -174,6 +190,8 @@ func New(s Settings) Client {
 		return newDeluge(s)
 	case UTorrent:
 		return newUTorrent(s)
+	case Builtin:
+		return NewBuiltin(nil, s) // the app gives its engine; without it, nothing works
 	default:
 		return newQBit(s)
 	}

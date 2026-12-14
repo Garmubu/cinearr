@@ -76,7 +76,7 @@ function saveStep() {
   const body = $('#setup-body');
   if (!body || !draft) return;
   readBinds(draft, body);
-  if ($('#dc-url')) readClientForm(draft.downloadClient);
+  if ($('#dc-form')) readClientForm(draft.downloadClient);
   if ($('#player-box')) readPlayerForm(draft.player);
 }
 
