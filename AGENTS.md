@@ -64,6 +64,7 @@ internal/
     recycle.go          recycle bin of the library folders; recycle_bin.go lists the bins and empties them (day folders only, links never followed)
     media.go            subtitles (search, save, automatic) and playback of a film or an episode
     lists.go            import lists: reading every ListIntervalHours, additions, titles already handled, CSV file import
+    shares.go           integrated client: space its imported torrents take (hard link or copy), deletion of their files without ever a file of the library (keeper)
   decision/             decision engine: decision.go (films, Radarr), episodes.go (series, Sonarr)
   parser/               release name parser: parser.go, quality.go, language.go, releasegroup.go (Radarr), episode.go (series)
   quality/              quality catalogue and definitions, file extension risks

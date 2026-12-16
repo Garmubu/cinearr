@@ -596,9 +596,10 @@ func (s *Session) MoveToTop(hash string) error {
 	return err
 }
 
-// Remove deletes a torrent; with deleteData, its files too (only those of
-// the torrent, in its download folder).
-func (s *Session) Remove(hash string, deleteData bool) error {
+// Remove deletes a torrent; with deleteData, its files too: only those of
+// the torrent, in its download folder, and never one that keep (given the
+// file and the download folder) protects.
+func (s *Session) Remove(hash string, deleteData bool, keep func(path, dir string) bool) error {
 	s.mu.Lock()
 	t, err := s.find(hash)
 	if err != nil {
@@ -622,7 +623,11 @@ func (s *Session) Remove(hash string, deleteData bool) error {
 	s.save()
 	s.wakeUp()
 	if deleteData && t.meta != nil {
-		return newStorage(t.savePath, t.meta).remove()
+		var k func(string) bool
+		if keep != nil {
+			k = func(p string) bool { return keep(p, t.savePath) }
+		}
+		return newStorage(t.savePath, t.meta).remove(k)
 	}
 	return nil
 }

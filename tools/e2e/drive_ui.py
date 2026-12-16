@@ -425,14 +425,18 @@ with sync_playwright() as p:
     pg.click('#bt [data-act=bt-open]'); wait_text(pg, '#bt .bt-details', 'Indexeur : indexeur:Demo Tracker')
     assert 'Tracker : Public' in pg.inner_text('#bt .bt-details'), pg.inner_text('#bt .bt-details')
     pg.screenshot(path=shots + '29g-builtin-downloads.png')
+    assert 'Dans la bibliothèque : Inception · Même fichier que la bibliothèque (aucune place en plus)' in pg.inner_text('#bt'), pg.inner_text('#bt')
     pg.click('#bt [data-act=bt-stop]'); wait_text(pg, '#bt .item .tag', 'Terminé')
     pg.click('#bt [data-act=bt-resume]'); wait_text(pg, '#bt .item .tag', 'Partage')
     pg.click('#bt [data-act=bt-remove]'); pg.wait_for_selector('.modal [data-yes]')
     assert not pg.is_checked('#bt-files')
+    pg.click('.modal [data-no]')
+    pg.click('#bt [data-act=bt-unshare]'); pg.wait_for_selector('.modal [data-yes]')
+    assert 'ne libère aucune place' in pg.inner_text('.modal') and 'reste dans la bibliothèque' in pg.inner_text('.modal'), pg.inner_text('.modal')
     pg.click('.modal [data-yes]')
     wait_text(pg, '#bt', 'Aucun torrent dans le client intégré.')
-    assert os.path.exists(os.path.join(info['btDownloads'], 'Inception.2010.1080p.BluRay.x264-REAL')), 'files deleted without asking'
-    assert os.path.exists(m['file']['path'])
+    assert not os.path.exists(os.path.join(info['btDownloads'], 'Inception.2010.1080p.BluRay.x264-REAL')), 'sharing files left'
+    assert os.path.getsize(m['file']['path']) == 64 << 20, 'the film of the library was touched'
 
     # ---- update notice: a small window at the start, never blocking
     pg.route('**/api/update/notice', lambda r: r.fulfill(status=200, content_type='application/json',

@@ -179,8 +179,9 @@ func (s *storage) Close() {
 }
 
 // remove deletes the files of the torrent, and its folders left empty:
-// nothing else of the download folder.
-func (s *storage) remove() error {
+// nothing else of the download folder, and no file keep protects (the
+// files of the library).
+func (s *storage) remove(keep func(path string) bool) error {
 	s.Close()
 	var firstErr error
 	dirs := map[string]bool{}
@@ -189,7 +190,7 @@ func (s *storage) remove() error {
 			continue
 		}
 		p, err := s.path(i)
-		if err != nil {
+		if err != nil || keep != nil && keep(p) {
 			continue
 		}
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) && firstErr == nil {

@@ -126,7 +126,7 @@ func (a *App) Downloader() dlclient.Client {
 			if err := e.Start(); err != nil {
 				a.Log.Printf("[bt] not started: %v", err)
 			}
-			a.dc = dlclient.NewBuiltin(e, s)
+			a.dc = dlclient.NewBuiltin(e, s, a.keepFile)
 		} else {
 			a.dc = dlclient.New(s)
 		}
@@ -175,7 +175,7 @@ func (a *App) TestClient(ctx context.Context, s dlclient.Settings) (dlclient.Cli
 	var c dlclient.Client
 	if s.Kind == dlclient.Builtin {
 		a.mu.Lock()
-		c = dlclient.NewBuiltin(a.engineLocked(), s)
+		c = dlclient.NewBuiltin(a.engineLocked(), s, a.keepFile)
 		a.mu.Unlock()
 	} else {
 		c = dlclient.New(s)

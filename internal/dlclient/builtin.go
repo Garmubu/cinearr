@@ -14,12 +14,17 @@ import (
 
 // builtin is the integrated client (internal/bt), run by Cinearr itself.
 type builtin struct {
-	e *bt.Session
-	s Settings
+	e    *bt.Session
+	s    Settings
+	keep func(path, dir string) bool
 }
 
-// NewBuiltin drives the integrated client e (the app's) with the settings s.
-func NewBuiltin(e *bt.Session, s Settings) Client { return &builtin{e: e, s: s} }
+// NewBuiltin drives the integrated client e (the app's) with the settings
+// s; keep protects files from the deletion of the files of a torrent (the
+// files of the library).
+func NewBuiltin(e *bt.Session, s Settings, keep func(path, dir string) bool) Client {
+	return &builtin{e: e, s: s, keep: keep}
+}
 
 // DefaultPort is the listening port proposed for the integrated client.
 const DefaultPort = 51420
@@ -121,7 +126,7 @@ func (c *builtin) Remove(ctx context.Context, hash string, deleteData bool) erro
 	if c.e == nil {
 		return errNotStarted
 	}
-	if err := c.e.Remove(hash, deleteData); err != nil && !errors.Is(err, bt.ErrUnknown) {
+	if err := c.e.Remove(hash, deleteData, c.keep); err != nil && !errors.Is(err, bt.ErrUnknown) {
 		return err
 	}
 	return nil
