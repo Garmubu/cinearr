@@ -2,6 +2,10 @@
 
 All notable changes for users are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.1]
+
+- Integrated client: each torrent shows the amount received out of its size while it downloads, and once finished the amount sent, its ratio (even at 0) and how long it has been seeding; the sources and the peers connected are given out of those the trackers announce. A click on a torrent shows its details (dates, folder, indexer, private or public tracker, totals). The list of the films and episodes downloading also gives the number of peers.
+
 ## [0.7.0]
 
 - **Integrated torrent client (beta)**: a fifth choice in *Settings › Torrent client*, *Integrated (beta)*, lets Cinearr download by itself, without another program. One torrent downloads at a time, the others waiting in a queue; the finished ones keep seeding. It takes `.torrent` files and magnet links that name trackers (no DHT yet), can send its trackers and peers through the SOCKS5 proxy of your VPN, and has a listening port, speed limits and seeding rules. The *Downloads* page shows its torrents with their peers, sources, speeds, ratio and place in the queue, with buttons to pause, resume, download first, stop or resume seeding and remove.

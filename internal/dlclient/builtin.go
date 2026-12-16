@@ -65,7 +65,7 @@ func (c *builtin) Add(ctx context.Context, r AddRequest) error {
 	if c.e == nil {
 		return errNotStarted
 	}
-	o := bt.AddOptions{SavePath: c.s.SavePath, Sequential: c.s.Sequential}
+	o := bt.AddOptions{SavePath: c.s.SavePath, Sequential: c.s.Sequential, Labels: r.Labels}
 	var err error
 	if len(r.File) > 0 {
 		_, err = c.e.AddTorrent(r.File, o)
@@ -86,7 +86,7 @@ func (c *builtin) Torrents(ctx context.Context, hashes []string) ([]Torrent, err
 			continue
 		}
 		t := Torrent{Hash: st.Hash, Name: st.Name, Size: st.Size, Progress: st.Progress, DlSpeed: st.DownRate, ETA: st.ETA,
-			Seeds: st.Seeds, Completed: st.Done, SeedingDone: st.SeedingDone, ContentPath: st.ContentPath, Message: st.Error, State: st.State}
+			Seeds: st.Seeds, Peers: st.Peers - st.Seeds, PeersKnown: true, Completed: st.Done, SeedingDone: st.SeedingDone, ContentPath: st.ContentPath, Message: st.Error, State: st.State}
 		switch st.State {
 		case bt.StateDownloading, bt.StateStalled, bt.StateMetadata, bt.StateQueued, bt.StatePaused:
 			t.Status = st.State

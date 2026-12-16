@@ -140,9 +140,10 @@ function toast(msg, kind = '') {
 const fail = (e) => toast(e.message || String(e), 'bad');
 const clientName = () => state.status?.client || t('the torrent client');
 
-function size(n) {
-  if (!n) return '—';
+// size shows a number of bytes ("—" for none, "0 B" with zero set).
+function size(n, zero = false) {
   const u = LANG === 'fr' ? ['o', 'Ko', 'Mo', 'Go', 'To'] : ['B', 'KB', 'MB', 'GB', 'TB'];
+  if (!n) return zero ? '0 ' + u[0] : '—';
   let i = 0;
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
   return (i >= 3 ? n.toLocaleString(LOCALES[LANG], { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(n)) + ' ' + u[i];

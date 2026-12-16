@@ -108,6 +108,10 @@ type Torrent struct {
 	DlSpeed  int64
 	ETA      int64 // seconds, < 0 when unknown
 	Seeds    int
+	// Peers are the peers connected that are not seeds, when the client
+	// tells them (PeersKnown: the integrated client).
+	Peers      int
+	PeersKnown bool
 	// Status is one of downloading, stalled, metadata, queued, paused,
 	// completed, error.
 	Status    string

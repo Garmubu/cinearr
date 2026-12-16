@@ -22,7 +22,7 @@ function viewDownloads(v) {
         <div class="grow"><div class="row"><a class="name" href="${x.href}" style="color:var(--text)">${esc(x.name)}</a>
           <span class="tag q">${esc(d.qualityName || '')}</span>${d.checked ? `<span class="tag g" title="${esc(t('File list checked'))}">${ICON.shield.replace('<svg', '<svg width="11" height="11"')} ${esc(cap(t('safe')))}</span>` : ''}
           ${st ? `<span class="tag ${d.state === 'error' ? 'r' : ''}">${esc(st)}</span>` : ''}<span class="spacer"></span>
-          <span class="muted">${x.importing ? esc(t('Importing…')) : `${p} % · ${speed(d.dlSpeed)} · ${eta(d.eta)} · ${esc(plural(d.seeds ?? 0, '{n} seed', '{n} seeds'))}`}</span></div>
+          <span class="muted">${x.importing ? esc(t('Importing…')) : `${p} % · ${speed(d.dlSpeed)} · ${eta(d.eta)} · ${esc(plural(d.seeds ?? 0, '{n} seed', '{n} seeds'))}${d.peers != null ? ` · ${esc(plural(d.peers, '{n} peer', '{n} peers'))}` : ''}`}</span></div>
           <div class="progress" style="margin:8px 0 6px"><i style="width:${p}%"></i></div>
           <div class="det rel-title">${esc(d.releaseTitle || '')}</div></div>
         <button class="ghost danger" ${x.cancel} title="${esc(t('Cancel'))}" aria-label="${esc(t('Cancel'))}">${ICON.x}</button></div>`;
@@ -57,16 +57,30 @@ async function drawTorrents() {
     ${r.torrents.length ? `<div class="list">${r.torrents.map(btItem).join('')}</div>` : `<p class="muted">${esc(t('No torrent in the integrated client.'))}</p>`}`;
 }
 
+const btOpen = new Set(); // torrents whose details are shown
+
+// connectedOf says how many sources (or peers) are connected, out of those
+// the trackers announce.
+function connectedOf(n, total, one, many) {
+  return plural(n, one, many).replace('{total}', Math.max(total, n));
+}
+
 function btItem(x) {
   const p = x.done ? 100 : Math.floor(x.progress * 100);
   const active = ['downloading', 'stalled', 'metadata'].includes(x.state);
   const parts = [];
-  if (!x.done) parts.push(`${p} %`);
-  if (active) parts.push('↓ ' + speed(x.downRate), eta(x.eta));
-  if (x.state === 'seeding' || x.upRate) parts.push('↑ ' + speed(x.upRate));
-  if (active || x.state === 'seeding') parts.push(`${plural(x.peers, '{n} peer', '{n} peers')} (${plural(x.seeds, '{n} seed', '{n} seeds')})`);
-  if (x.swarmSeeds || x.swarmPeers) parts.push(t('swarm: {seeds} seeds, {peers} leechers', { seeds: x.swarmSeeds, peers: x.swarmPeers }));
-  if (x.uploaded) parts.push(t('ratio {ratio}', { ratio: x.ratio.toFixed(2) }));
+  if (!x.done) {
+    parts.push(t('{done} of {size} ({pct} %)', { done: size(x.progress * x.size, true), size: size(x.size), pct: p }));
+    if (active) parts.push('↓ ' + speed(x.downRate), eta(x.eta));
+  } else {
+    if (x.state === 'seeding') parts.push('↑ ' + speed(x.upRate));
+    parts.push(t('sent: {size}', { size: size(x.uploaded, true) }), t('ratio {ratio}', { ratio: x.ratio.toFixed(2) }));
+    if (x.state === 'seeding' && x.completed) parts.push(t('seeding for {time}', { time: ago(x.completed) }));
+  }
+  if (active || x.state === 'seeding') {
+    parts.push(connectedOf(x.seeds, x.swarmSeeds, 'Sources: 1 connected of {total}', 'Sources: {n} connected of {total}'),
+      connectedOf(x.peers - x.seeds, x.swarmPeers, 'Peers: 1 connected of {total}', 'Peers: {n} connected of {total}'));
+  }
   const b = (act, icon, label, cls = '') => `<button class="ghost ${cls}" data-act="${act}" data-hash="${esc(x.hash)}" title="${esc(label)}" aria-label="${esc(label)}">${icon}</button>`;
   let buttons = '';
   if (!x.done) {
@@ -78,11 +92,18 @@ function btItem(x) {
   buttons += b('bt-remove', ICON.x, t('Remove'), 'danger');
   const tag = x.state === 'error' ? 'r' : x.done ? 'g' : '';
   const note = x.error ? `<div class="det bad-text">${esc(x.error)}</div>` : x.trackerError && !x.peers && active ? `<div class="det warn-text">${esc(x.trackerError)}</div>` : '';
-  return `<div class="item" data-torrent="${esc(x.hash)}"><div class="grow"><div class="row"><span class="name rel-title">${esc(x.name)}</span>
+  const open = btOpen.has(x.hash);
+  const row = (label, value) => value ? `<div><span class="muted">${esc(label)}</span> ${esc(value)}</div>` : '';
+  const details = open ? `<div class="bt-details">
+      ${row(t('Added:'), date(x.added))}${x.done ? row(t('Downloaded:'), date(x.completed)) : ''}
+      ${row(t('Folder:'), x.contentPath)}${row(t('Indexer:'), (x.labels || []).join(', '))}
+      ${row(t('Tracker:'), x.private ? cap(t('private')) : cap(t('public')))}
+      ${row(t('Transferred:'), t('{down} received, {up} sent', { down: size(x.downloaded, true), up: size(x.uploaded, true) }))}</div>` : '';
+  return `<div class="item" data-torrent="${esc(x.hash)}"><div class="grow bt-head" data-act="bt-open" data-hash="${esc(x.hash)}" aria-expanded="${open}" title="${esc(t('Details'))}"><div class="row"><span class="name rel-title">${esc(x.name)}</span>
       <span class="tag ${tag}">${esc(BT_STATE()[x.state] || x.state)}</span>${x.queue ? `<span class="tag">${esc(t('#{n} in the queue', { n: x.queue }))}</span>` : ''}${x.private ? `<span class="tag">${esc(cap(t('private')))}</span>` : ''}
       <span class="spacer"></span><span class="muted">${esc(size(x.size))}</span></div>
     <div class="progress" style="margin:8px 0 6px"><i style="width:${p}%"></i></div>
-    <div class="det muted">${esc(parts.join(' · '))}</div>${note}</div>
+    <div class="det muted">${esc(parts.join(' · '))}</div>${note}${details}</div>
     <div class="row" style="gap:2px">${buttons}</div></div>`;
 }
 
@@ -97,6 +118,10 @@ function cancelDownload(id) {
 }
 
 Object.assign(actions, {
+  'bt-open': (el) => {
+    if (btOpen.has(el.dataset.hash)) btOpen.delete(el.dataset.hash); else btOpen.add(el.dataset.hash);
+    drawTorrents();
+  },
   'bt-pause': (el) => btAction(el.dataset.hash, 'pause'),
   'bt-resume': (el) => btAction(el.dataset.hash, 'resume'),
   'bt-top': (el) => btAction(el.dataset.hash, 'top'),
