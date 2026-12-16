@@ -239,7 +239,7 @@ func TestQueue(t *testing.T) {
 	waitFor(t, "paused", func() bool { st, _ := b.Get(h1); return st.State == StatePaused })
 	b.Resume(h1)
 	waitFor(t, "first done", func() bool { st, _ := b.Get(h1); return st.Done })
-	if err := b.Remove(h1, true); err != nil {
+	if err := b.Remove(h1, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dest, "Film (2001)")); !os.IsNotExist(err) {

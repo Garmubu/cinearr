@@ -195,7 +195,7 @@ func New(s Settings) Client {
 	case UTorrent:
 		return newUTorrent(s)
 	case Builtin:
-		return NewBuiltin(nil, s) // the app gives its engine; without it, nothing works
+		return NewBuiltin(nil, s, nil) // the app gives its engine; without it, nothing works
 	default:
 		return newQBit(s)
 	}

@@ -52,12 +52,20 @@ async function drawTorrents() {
   const down = r.torrents.reduce((a, x) => a + x.downRate, 0);
   const up = r.torrents.reduce((a, x) => a + x.upRate, 0);
   const net = r.proxy ? t('through the proxy (VPN)') : r.port ? t('listening on port {port}', { port: r.port }) : t('no listening port');
+  const free = r.freeable >= MIB ? ` · ${t('{size} freeable', { size: size(r.freeable) })}` : '';
   box.innerHTML = `<div class="page-head" style="margin-top:28px"><h2 style="margin:0">${esc(t('Integrated client'))} <span class="tag warn">${esc(t('beta'))}</span></h2><div class="spacer"></div>
-      <span class="muted">↓ ${esc(speed(down))} · ↑ ${esc(speed(up))} · ${esc(net)}</span></div>
+      <span class="muted">↓ ${esc(speed(down))} · ↑ ${esc(speed(up))} · ${esc(net)}${esc(free)}</span></div>
     ${r.torrents.length ? `<div class="list">${r.torrents.map(btItem).join('')}</div>` : `<p class="muted">${esc(t('No torrent in the integrated client.'))}</p>`}`;
 }
 
 const btOpen = new Set(); // torrents whose details are shown
+const MIB = 1 << 20;
+
+// btShare is what deleting the files of an imported torrent would do.
+const btShare = (x) => (x.done ? btData?.shares?.[x.hash] : null);
+function shareText(sh) {
+  return sh.freeable >= MIB ? t('Separate copy: {size} freeable', { size: size(sh.freeable) }) : t('Same file as the library (no extra space)');
+}
 
 // connectedOf says how many sources (or peers) are connected, out of those
 // the trackers announce.
@@ -89,6 +97,8 @@ function btItem(x) {
   } else {
     buttons += x.state === 'seeding' ? b('bt-stop', ICON.pause, t('Stop seeding')) : b('bt-resume', ICON.play, t('Seed'));
   }
+  const sh = btShare(x);
+  if (sh) buttons += b('bt-unshare', ICON.trash, t('Delete the sharing files'));
   buttons += b('bt-remove', ICON.x, t('Remove'), 'danger');
   const tag = x.state === 'error' ? 'r' : x.done ? 'g' : '';
   const note = x.error ? `<div class="det bad-text">${esc(x.error)}</div>` : x.trackerError && !x.peers && active ? `<div class="det warn-text">${esc(x.trackerError)}</div>` : '';
@@ -103,7 +113,7 @@ function btItem(x) {
       <span class="tag ${tag}">${esc(BT_STATE()[x.state] || x.state)}</span>${x.queue ? `<span class="tag">${esc(t('#{n} in the queue', { n: x.queue }))}</span>` : ''}${x.private ? `<span class="tag">${esc(cap(t('private')))}</span>` : ''}
       <span class="spacer"></span><span class="muted">${esc(size(x.size))}</span></div>
     <div class="progress" style="margin:8px 0 6px"><i style="width:${p}%"></i></div>
-    <div class="det muted">${esc(parts.join(' · '))}</div>${note}${details}</div>
+    <div class="det muted">${esc(parts.join(' · '))}</div>${sh ? `<div class="det muted">${esc(t('In the library: {title}', { title: sh.title }))} · ${esc(shareText(sh))}</div>` : ''}${note}${details}</div>
     <div class="row" style="gap:2px">${buttons}</div></div>`;
 }
 
@@ -121,6 +131,18 @@ Object.assign(actions, {
   'bt-open': (el) => {
     if (btOpen.has(el.dataset.hash)) btOpen.delete(el.dataset.hash); else btOpen.add(el.dataset.hash);
     drawTorrents();
+  },
+  'bt-unshare': (el) => {
+    const x = btData?.torrents.find((y) => y.hash === el.dataset.hash);
+    const sh = x && btShare(x);
+    if (!sh) return;
+    const effect = sh.freeable >= MIB ? t('Frees {size}.', { size: size(sh.freeable) }) : t('Stops the seeding but frees no space: these files are those of the library (hard link).');
+    const md = modal({ title: t('Delete the sharing files'),
+      body: `<p class="rel-title">${esc(x.name)}</p><p>${esc(t('The torrent leaves the integrated client and its files are deleted from the download folder. {title} stays in the library and can still be played.', { title: sh.title }))}</p>
+        <p><strong>${esc(effect)}</strong></p>${x.private ? `<p class="warn-text">${esc(t('Private tracker: the seeding stops, and with it your ratio there.'))}</p>` : ''}`,
+      footer: `<button data-no>${esc(t('Back'))}</button><button class="primary" data-yes>${esc(t('Delete the sharing files'))}</button>` });
+    md.el.querySelector('[data-no]').onclick = md.close;
+    md.el.querySelector('[data-yes]').onclick = async () => { md.close(); await btAction(x.hash, 'remove', '?files=1'); };
   },
   'bt-pause': (el) => btAction(el.dataset.hash, 'pause'),
   'bt-resume': (el) => btAction(el.dataset.hash, 'resume'),

@@ -19,6 +19,12 @@ func (s *Server) torrentRoutes(h handle) {
 		if e := s.App.Engine(); e != nil && e.Started() {
 			out["torrents"] = e.List()
 			out["port"] = e.Port()
+			shares := s.App.Shares()
+			var freeable int64
+			for _, sh := range shares {
+				freeable += sh.Freeable
+			}
+			out["shares"], out["freeable"] = shares, freeable
 		}
 		return out, nil
 	})
@@ -39,7 +45,7 @@ func (s *Server) torrentRoutes(h handle) {
 		case "stop":
 			err = e.StopSeeding(hash)
 		case "remove":
-			err = e.Remove(hash, r.URL.Query().Get("files") == "1")
+			err = s.App.RemoveTorrent(hash, r.URL.Query().Get("files") == "1")
 		default:
 			return nil, i18n.New("invalid request")
 		}
