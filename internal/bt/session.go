@@ -78,6 +78,7 @@ type Torrent struct {
 	seedingDone bool
 	sequential  bool
 	manualSeed  bool // seeding resumed by the user: the limits no longer apply
+	labels      []string
 	order       int64
 	uploaded    int64
 	downloaded  int64
@@ -116,6 +117,7 @@ type Status struct {
 	Paused       bool      `json:"paused"`
 	Private      bool      `json:"private"`
 	Sequential   bool      `json:"sequential"`
+	Labels       []string  `json:"labels,omitempty"`
 }
 
 // AddOptions are the options of a new torrent.
@@ -123,6 +125,7 @@ type AddOptions struct {
 	SavePath   string
 	Sequential bool
 	Paused     bool
+	Labels     []string // shown with the torrent (the indexer it comes from)
 }
 
 // Session is the integrated client: its torrents, the queue (one download
@@ -504,7 +507,7 @@ func (s *Session) addTorrent(t *Torrent, o AddOptions) (string, error) {
 	}
 	s.nextOrder++
 	t.order, t.added = s.nextOrder, time.Now()
-	t.savePath, t.sequential, t.paused = filepath.Clean(o.SavePath), o.Sequential, o.Paused
+	t.savePath, t.sequential, t.paused, t.labels = filepath.Clean(o.SavePath), o.Sequential, o.Paused, o.Labels
 	s.torrents[t.hash] = t
 	s.dirty = true
 	s.mu.Unlock()
@@ -706,7 +709,7 @@ func (s *Session) statusLocked(t *Torrent, queue map[*Torrent]int) Status {
 		TrackerError: t.stats.TrackerError, DownRate: t.stats.DownRate, UpRate: t.stats.UpRate, ETA: -1,
 		Peers: t.stats.Peers, Seeds: t.stats.Seeds, SwarmSeeds: t.stats.SwarmSeeds, SwarmPeers: t.stats.SwarmPeers,
 		Downloaded: t.downloaded, Uploaded: t.uploaded, Queue: queue[t], Added: t.added, Completed: t.completedAt,
-		SavePath: t.savePath, Done: t.done, SeedingDone: t.seedingDone, Paused: t.paused, Sequential: t.sequential,
+		SavePath: t.savePath, Done: t.done, SeedingDone: t.seedingDone, Paused: t.paused, Sequential: t.sequential, Labels: t.labels,
 		ContentPath: filepath.Join(t.savePath, filepath.FromSlash(t.name))}
 	if t.meta != nil {
 		st.Size, st.Private = t.meta.Length, t.meta.Private
@@ -766,6 +769,7 @@ type savedTorrent struct {
 	Downloaded  int64     `json:"downloaded"`
 	SeedSeconds int64     `json:"seedSeconds"`
 	Error       string    `json:"error,omitempty"`
+	Labels      []string  `json:"labels,omitempty"`
 }
 
 func (s *Session) save() {
@@ -775,7 +779,7 @@ func (s *Session) save() {
 		list = append(list, savedTorrent{Hash: strings.ToUpper(hex.EncodeToString(t.hash[:])), Name: t.name, SavePath: t.savePath,
 			Magnet: t.magnet, Trackers: t.trackers, Have: append([]byte(nil), t.have...), CheckedAt: t.checkedAt, Added: t.added,
 			Completed: t.completedAt, Paused: t.paused, Done: t.done, SeedingDone: t.seedingDone, ManualSeed: t.manualSeed,
-			Sequential: t.sequential, Order: t.order, Uploaded: t.uploaded, Downloaded: t.downloaded, SeedSeconds: t.seedSeconds, Error: t.err})
+			Sequential: t.sequential, Order: t.order, Uploaded: t.uploaded, Downloaded: t.downloaded, SeedSeconds: t.seedSeconds, Error: t.err, Labels: t.labels})
 	}
 	s.dirty = false
 	s.savedAt = time.Now()
@@ -815,7 +819,7 @@ func (s *Session) load() {
 		t := &Torrent{hash: h, name: v.Name, savePath: v.SavePath, magnet: v.Magnet, trackers: v.Trackers, have: v.Have,
 			checkedAt: v.CheckedAt, added: v.Added, completedAt: v.Completed, paused: v.Paused, done: v.Done,
 			seedingDone: v.SeedingDone, manualSeed: v.ManualSeed, sequential: v.Sequential, order: v.Order,
-			uploaded: v.Uploaded, downloaded: v.Downloaded, seedSeconds: v.SeedSeconds, err: v.Error}
+			uploaded: v.Uploaded, downloaded: v.Downloaded, seedSeconds: v.SeedSeconds, err: v.Error, labels: v.Labels}
 		if b, err := os.ReadFile(filepath.Join(s.dir, v.Hash+".torrent")); err == nil {
 			if m, err := ParseTorrent(b); err == nil && m.Hash == h {
 				t.meta = m

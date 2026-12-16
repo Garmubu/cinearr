@@ -420,7 +420,10 @@ with sync_playwright() as p:
     assert m['status'] == 'available' and m['file']['releaseTitle'].endswith('-REAL'), (m['status'], m.get('file'), m.get('statusMessage'))
     assert m['file']['size'] == 64 << 20
     wait_text(pg, '#bt', 'Partage')
-    assert '1 pair' in pg.inner_text('#bt') or '0 pair' in pg.inner_text('#bt'), pg.inner_text('#bt')
+    text = pg.inner_text('#bt')
+    assert 'envoyé : 0 o' in text and 'ratio 0.00' in text and 'partagé depuis' in text and 'Sources : 0 connectées sur 1' in text, text
+    pg.click('#bt [data-act=bt-open]'); wait_text(pg, '#bt .bt-details', 'Indexeur : indexeur:Demo Tracker')
+    assert 'Tracker : Public' in pg.inner_text('#bt .bt-details'), pg.inner_text('#bt .bt-details')
     pg.screenshot(path=shots + '29g-builtin-downloads.png')
     pg.click('#bt [data-act=bt-stop]'); wait_text(pg, '#bt .item .tag', 'Terminé')
     pg.click('#bt [data-act=bt-resume]'); wait_text(pg, '#bt .item .tag', 'Partage')

@@ -112,7 +112,8 @@ type Download struct {
 	ETA          int64     `json:"eta"`
 	DlSpeed      int64     `json:"dlSpeed"`
 	Seeds        int       `json:"seeds"`
-	Checked      bool      `json:"checked"` // file list verified for dangerous content
+	Peers        *int      `json:"peers,omitempty"` // connected peers, when the client tells them
+	Checked      bool      `json:"checked"`         // file list verified for dangerous content
 }
 
 // SubtitleFile is a subtitle saved next to the movie file.
