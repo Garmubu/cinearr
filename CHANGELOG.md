@@ -6,6 +6,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 - Integrated client: each torrent shows the amount received out of its size while it downloads, and once finished the amount sent, its ratio (even at 0) and how long it has been seeding; the sources and the peers connected are given out of those the trackers announce. A click on a torrent shows its details (dates, folder, indexer, private or public tracker, totals). The list of the films and episodes downloading also gives the number of peers.
 - Integrated client: a finished torrent imported into the library says whether its files take space of their own (a copy) or are the files of the library (hard link), and **Delete the sharing files** removes it with its files while the film or the episode stays in the library; the confirmation says how much it frees. The total space that can be freed is shown at the head of the section. No file of the library can be deleted that way.
+- Subtitles: a film downloaded in its original version, when that version is in your first subtitle language (a French film for `fr`), gets no automatic subtitles; the history says why. A foreign film keeps its subtitles, even from a MULTi release that also holds a dubbing in your language. The episodes of a series follow the same rule. With *Prefer subtitles for the deaf and hard of hearing* ticked, nothing changes.
 
 ## [0.7.0]
 

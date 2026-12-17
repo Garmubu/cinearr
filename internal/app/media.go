@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
 	"cinearr/internal/backoff"
+	"cinearr/internal/decision"
 	"cinearr/internal/desktop"
 	"cinearr/internal/i18n"
 	"cinearr/internal/model"
@@ -34,6 +36,7 @@ type media struct {
 	name      string // the film or the episode in the history
 	series    string // title of the series of an episode
 	label     string // S01E02, for an episode
+	original  string // original language of the film or series (TMDB, ISO 639-1)
 }
 
 // media reads a film or an episode of the library.
@@ -43,7 +46,7 @@ func (a *App) media(r Ref) (media, error) {
 		if !ok {
 			return media{}, i18n.New("film not found")
 		}
-		md := media{ref: r, file: m.File, subtitles: m.Subtitles, name: m.Title, player: fmt.Sprintf("%s (%d)", m.Title, m.Year),
+		md := media{ref: r, file: m.File, subtitles: m.Subtitles, name: m.Title, player: fmt.Sprintf("%s (%d)", m.Title, m.Year), original: m.OriginalLanguage,
 			video: subtitles.Video{ImdbID: m.ImdbID, TmdbID: m.TmdbID, Title: m.Title, Year: m.Year, AltTitles: []string{m.Title, m.EnglishTitle}},
 			links: subtitles.LinkParams{Title: m.Title, Original: m.OriginalTitle, Query: fmt.Sprintf("%s %d", m.Title, m.Year), Year: m.Year,
 				ImdbID: m.ImdbID, TmdbID: m.TmdbID}}
@@ -65,7 +68,7 @@ func (a *App) media(r Ref) (media, error) {
 	}
 	label := episodeLabel([]model.EpisodeKey{{Season: e.Season, Episode: e.Number}})
 	md := media{ref: r, file: e.File, subtitles: e.Subtitles, hash: e.DownloadHash, series: s.Title, label: label,
-		name: s.Title + " " + label, player: s.Title + " - " + label,
+		name: s.Title + " " + label, player: s.Title + " - " + label, original: s.OriginalLanguage,
 		video: subtitles.Video{ImdbID: s.ImdbID, TmdbID: s.TmdbID, Title: s.Title, Year: s.Year, AltTitles: []string{s.Title, s.EnglishTitle},
 			Season: e.Season, Episode: e.Number, TvdbID: s.TvdbID},
 		links: subtitles.LinkParams{Title: s.Title, Original: s.OriginalTitle, Query: fmt.Sprintf("%s S%02dE%02d", s.Title, e.Season, e.Number),
@@ -420,6 +423,15 @@ func (a *App) AutoSubtitles(ctx context.Context, r Ref) error {
 	if err != nil || md.file == nil || len(a.SubtitleProviders()) == 0 {
 		return err
 	}
+	// a film in its original version, when that version is in the user's
+	// own language (the first subtitle language), needs no subtitles; the
+	// subtitles for the deaf and hard of hearing are still wanted
+	if st := a.Store.Settings().Subtitles; len(st.Languages) > 0 && !st.HearingImpaired &&
+		originalInLanguage(md.file.Languages, md.original, st.Languages[0]) {
+		a.mediaHistory(md, "subtitle", "No subtitles downloaded: the film is in its original version, in your language (%s)",
+			"%s %s: no subtitles downloaded, the episode is in its original version, in your language (%s)", strings.ToUpper(st.Languages[0]))
+		return nil
+	}
 	ctx = backoff.Automatic(ctx) // providers that keep failing are left alone
 	cands, _, err := a.SearchSubtitles(ctx, r)
 	if err != nil {
@@ -433,6 +445,23 @@ func (a *App) AutoSubtitles(ctx context.Context, r Ref) error {
 	}
 	a.autoSubtitles(have, cands, func(c subtitles.Candidate) error { return a.DownloadSubtitle(ctx, r, c) })
 	return nil
+}
+
+// originalInLanguage reports whether a video is in the original version of
+// its film or series and that version is in lang, a subtitle language
+// ("fr", "pt-br"). langs are the audio languages of its release
+// (decision.EffectiveLanguages: "Original" for a MULTi or untagged release),
+// original the ISO 639-1 code of TMDB. Only the original language counts,
+// not a dubbing in lang: a MULTi release of a foreign film is watched in its
+// original version. It is the idea of Bazarr's "exclude if matching audio".
+func originalInLanguage(langs []string, original, lang string) bool {
+	original = strings.ToLower(strings.TrimSpace(original))
+	base, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(lang)), "-")
+	if original == "" || base != original {
+		return false
+	}
+	name := decision.LanguageName(original)
+	return slices.Contains(langs, "Original") || name != "" && slices.Contains(langs, name)
 }
 
 // ---------------------------------------------------------------------------
