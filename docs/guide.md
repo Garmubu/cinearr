@@ -31,7 +31,7 @@ flowchart LR
 4. **Safety**: the `.torrent` file list is inspected *before* the download; for magnet links, as soon as the client knows it.
 5. **Download**: the release is sent to your torrent client and followed every few seconds (progress, paused or stalled state, errors, torrents you delete in the client).
 6. **Import**: when it is finished, the files are checked again, then hard-linked into your library (the torrent keeps seeding without using twice the disk space), copied or moved.
-7. **Subtitles**: the missing languages are searched on your providers and the best one above your score threshold is saved next to the video.
+7. **Subtitles**: the missing languages are searched on your providers and the best one above your score threshold is saved next to the video (none for a film in its original version when that version is in your language).
 8. **Play**: the *Play* button opens the film or the episode in your player, with your audio and subtitle languages.
 
 ## Install, update and uninstall
@@ -291,6 +291,8 @@ Nothing restricts you to this list:
 - **Add a subtitle file** accepts `.srt`, `.ass`, `.ssa`, `.vtt`, `.sub` or a `.zip`: the file is saved next to the video, converted to UTF-8, and the player loads it.
 
 In the results of a subtitle search, your subtitle languages come first, in the order of *Settings › Subtitles*, and the best scores first within each language.
+
+**A film in your own language needs no subtitles**: when the downloaded file is in the original version of the film (a release tagged with that language, a MULTi or a release without a language tag) and that version is in your first subtitle language, no subtitles are searched automatically after the import, in any language; the history of the film says so. With `fr, en`, a French film in its original version gets none, while an English film still gets its French and English subtitles, even from a MULTi release that also holds a French dubbing. The same goes for the episodes of a series. When *Prefer subtitles for the deaf and hard of hearing* is ticked, the subtitles are searched as for any other film. **Search subtitles** on the page of the film still finds them when you want some.
 
 The official releases include an OpenSubtitles.com application key: you only enter your OpenSubtitles account, if you have one. Without an account, OpenSubtitles allows 5 downloads a day; with a free account, 20.
 
