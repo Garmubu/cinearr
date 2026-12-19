@@ -37,12 +37,21 @@ var Languages = []Language{
 	{Code: "es", Name: "Español", TMDB: "es-ES", Release: "Spanish", Audio: "spa,es,eng,en"},
 	{Code: "it", Name: "Italiano", TMDB: "it-IT", Release: "Italian", Audio: "ita,it,eng,en"},
 	{Code: "de", Name: "Deutsch", TMDB: "de-DE", Release: "German", Audio: "ger,deu,de,eng,en"},
+	{Code: "pt", Name: "Português (Portugal)", TMDB: "pt-PT", Release: "Portuguese", Audio: "por,pt,eng,en"},
+	{Code: "pt-br", Name: "Português (Brasil)", TMDB: "pt-BR", Release: "Portuguese (Brazil)", Audio: "por,pt,eng,en"},
 }
 
-// Lookup returns a supported language (English when unknown).
+// Lookup returns a supported language (English when unknown): the exact
+// variant when there is one ("pt-BR"), else the base language ("fr-CA" is
+// "fr", "pt-PT" is "pt").
 func Lookup(code string) Language {
-	code = strings.ToLower(code)
-	if i := strings.IndexAny(code, "-_"); i > 0 {
+	code = strings.ReplaceAll(strings.ToLower(code), "_", "-")
+	for _, l := range Languages {
+		if l.Code == code {
+			return l
+		}
+	}
+	if i := strings.IndexByte(code, '-'); i > 0 {
 		code = code[:i]
 	}
 	for _, l := range Languages {

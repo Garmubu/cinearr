@@ -63,7 +63,7 @@ func (c *utorrent) auth(ctx context.Context) (string, error) {
 	case resp.StatusCode >= 300 && resp.StatusCode < 400:
 		return "", redirected("µTorrent", resp)
 	case resp.StatusCode == http.StatusNotFound:
-		return "", i18n.Errorf("µTorrent: %s/token.html not found, check that the web interface is enabled and the address", c.base)
+		return "", i18n.Errorf("µTorrent: %s/token.html not found, check the address and that the web interface is enabled", c.base)
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
 		return "", fmt.Errorf("µTorrent: HTTP %d", resp.StatusCode)
 	}

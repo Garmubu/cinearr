@@ -54,7 +54,7 @@ func main() {
 		desktop.Info(title, i18n.Tf("Cinearr %s is up to date.", update.Version))
 		return
 	}
-	q := i18n.Tf("Cinearr %s is available (installed: %s).\n\nUpdate now? Cinearr closes during the update and opens again afterwards. Your settings and your library are kept.\n\nWhat's new: %s", r.Version(), update.Version, r.URL)
+	q := i18n.Tf("Cinearr %s is available (installed: %s).\n\nUpdate now? Cinearr closes during the update and opens again afterwards. Your settings and your library are kept.\n\nWhat’s new: %s", r.Version(), update.Version, r.URL)
 	if desktop.Ask(title, q, false) != desktop.Yes {
 		return
 	}

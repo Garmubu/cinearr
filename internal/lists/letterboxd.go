@@ -52,7 +52,7 @@ func letterboxdURL(s string) (string, string, error) {
 		}
 	}
 	if strings.HasPrefix(p, "/film/") {
-		return "", "", i18n.New("this address is a film, not a list: give the address of a watchlist or of a list")
+		return "", "", i18n.New("this address points to a film, not a list: enter the address of a watchlist or a list")
 	}
 	return u.Scheme + "://" + u.Host, p + "/", nil
 }

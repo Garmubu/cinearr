@@ -28,12 +28,12 @@ async function viewSetup(v) {
       body = `<div class="choice lang-choice" role="radiogroup" aria-label="Language">${UI_LANGUAGES.map(([c, n]) => `<button type="button" role="radio" aria-checked="${c === LANG}" class="choice-item ${c === LANG ? 'active' : ''}" data-act="pick-lang" data-lang="${c}">${ICON.globe}${esc(n)}</button>`).join('')}</div>
         <h1>${esc(t('Welcome to Cinearr'))}</h1>
         <p class="motto" lang="fr">${esc(MOTTO)}</p>
-        <p class="lead">${esc(t('Search a film or a series: Cinearr finds the best release on your sites, has your torrent client download it, stores it in your library, fetches the subtitles and opens it in your video player.'))}</p>
-        <div class="callout">${esc(t('A few minutes of setup:'))}<ol>${state.status?.tmdbBuiltin ? '' : `<li>${esc(t('a free TMDB key (film information)'))}</li>`}<li>${esc(t('access to your torrent client (qBittorrent, Transmission, Deluge or µTorrent)'))}</li><li>${esc(t('the folders of your films and series'))}</li><li>${esc(t('the video player'))}</li><li>${esc(t('your sites (indexers)'))}</li><li>${esc(t('the subtitle providers (optional)'))}</li></ol></div>`;
+        <p class="lead">${esc(t('Cinearr finds films and series on your sites, sends them to your torrent client, adds them to your library with subtitles and plays them in your video player.'))}</p>
+        <div class="callout">${esc(t('A few minutes of setup:'))}<ol>${state.status?.tmdbBuiltin ? '' : `<li>${esc(t('a free TMDB key (film information)'))}</li>`}<li>${esc(t('your torrent client (qBittorrent, Transmission, Deluge, µTorrent or the integrated client)'))}</li><li>${esc(t('the folders of your films and series'))}</li><li>${esc(t('the video player'))}</li><li>${esc(t('your sites (indexers)'))}</li><li>${esc(t('the subtitle providers (optional)'))}</li></ol></div>`;
       break;
     case 'tmdb':
-      body = `<h1>${esc(t('Film database'))}</h1><p class="lead">${esc(t('TMDB provides the pages, posters and IMDb id of every film (used to find the right releases).'))}</p>
-        ${state.status?.tmdbBuiltin ? `<div class="callout">${esc(t('Cinearr provides its own TMDB key: you can continue without entering one. If that key ever stops working, Cinearr will tell you, and you can then enter your own, free:'))}` : '<div class="callout">'}<ol><li>${t('Create an account on <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">themoviedb.org</a>')}</li>
+      body = `<h1>${esc(t('Film database'))}</h1><p class="lead">${esc(t('TMDB provides the details, posters and IMDb ID of each film, used to find the right releases.'))}</p>
+        ${state.status?.tmdbBuiltin ? `<div class="callout">${esc(t('Cinearr includes its own TMDB key, so you can continue without entering one. If it stops working, Cinearr will notify you and you can enter your own free key:'))}` : '<div class="callout">'}<ol><li>${t('Create an account on <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">themoviedb.org</a>')}</li>
         <li>${esc(t('Settings › API › request a “Developer” key (personal use)'))}</li><li>${esc(t('Copy the “API Key” or the “API Read Access Token”'))}</li></ol></div>
         ${field(s, 'tmdbKey', state.status?.tmdbBuiltin ? t('Your TMDB key (optional)') : t('TMDB key'), '', 'password')}
         ${select(s, 'language', t('Language of the film pages'), LANGS)}
@@ -49,11 +49,11 @@ async function viewSetup(v) {
         ${field(s, 'seriesPath', t('Series folder'), esc(t('Optional now: needed before downloading episodes.')), 'text', `<button data-act="pick" data-target="${fieldId('seriesPath')}">${ICON.folder}${esc(t('Browse'))}</button>`)}`;
       break;
     case 'player':
-      body = `<h1>${esc(t('Video player'))}</h1><p class="lead">${esc(t('Choose the player that will open your films. If it is not installed, Cinearr downloads it for you (portable version, stored in its data folder, without touching the rest of the system).'))}</p>
+      body = `<h1>${esc(t('Video player'))}</h1><p class="lead">${esc(t('Choose the player used to open your films. If it is not installed, Cinearr can download a portable version into its data folder, without changing the rest of the system.'))}</p>
         <div id="player-box"><div class="loading"><span class="spinner"></span>${esc(t('Looking for installed players…'))}</div></div>`;
       break;
     case 'indexers':
-      body = `<h1>${esc(t('Your sites'))}</h1><p class="lead">${esc(t('Indexers are the sites where films are searched. Hundreds of definitions (public and private sites) are offered, from the Prowlarr project.'))}</p>
+      body = `<h1>${esc(t('Your sites'))}</h1><p class="lead">${esc(t('Indexers are the sites where films are searched for. Hundreds of definitions for public and private sites are available from the Prowlarr project.'))}</p>
         <div id="idx"></div><div class="row" style="margin-top:12px"><button class="primary" data-act="add-indexer">${ICON.plus}${esc(t('Add an indexer'))}</button></div>`;
       break;
     case 'subtitles':

@@ -65,7 +65,7 @@ func ParseCSV(data []byte) ([]Item, error) {
 		}
 	}
 	if cols == nil {
-		return nil, i18n.New("no title or id column in this file: the first line must name the columns (Title, Year, IMDb or TMDB id…)")
+		return nil, i18n.New("no title or ID column in this file: the first line must contain the column names (Title, Year, IMDb or TMDB ID…)")
 	}
 	return out, nil
 }

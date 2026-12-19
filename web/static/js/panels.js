@@ -77,7 +77,7 @@ function importSubtitleModal(path) {
   const mine = (state.settings?.subtitles?.languages || []).map((x) => x.toLowerCase());
   const langs = [...new Set([...mine, ...SUB_LANGS])];
   const m = modal({ title: t('Add a subtitle file'),
-    body: `<p class="muted" style="margin-top:0">${esc(t('A subtitle downloaded from any site (.srt, .ass, .ssa, .vtt, .sub, or a .zip containing one): it is saved next to the video and the player loads it.'))}</p>
+    body: `<p class="muted" style="margin-top:0">${esc(t('A subtitle file downloaded from any site (.srt, .ass, .ssa, .vtt, .sub, or a .zip containing one). It is saved next to the video and loaded by the player.'))}</p>
       <div class="field"><label for="imp-lang">${esc(t('Language'))}</label><select id="imp-lang">${langs.map((l) => `<option value="${esc(l)}">${esc(l.toUpperCase())}</option>`).join('')}</select></div>
       <div class="field"><label for="imp-file">${esc(t('File'))}</label><input type="file" id="imp-file" accept=".srt,.ass,.ssa,.vtt,.sub,.zip"></div>
       <span id="imp-res"></span>`,
@@ -137,8 +137,8 @@ function needSeriesFolder() {
 function deleteModal(title, name, filesLabel, path, done, back, after) {
   const days = state.settings?.recycleDays || 0;
   const binNote = filesLabel ? `<div class="hint muted" style="margin:-4px 0 0 30px;font-size:12.5px">${esc(days > 0
-    ? plural(days, 'The files go to the recycle bin of the library folder for {n} day.', 'The files go to the recycle bin of the library folder for {n} days.')
-    : t('The files are deleted for good (recycle bin disabled in Settings › Recycle bin).'))}</div>` : '';
+    ? plural(days, 'The files are moved to the library recycle bin and kept for {n} day.', 'The files are moved to the library recycle bin and kept for {n} days.')
+    : t('The files are permanently deleted (the recycle bin is disabled in Settings › Recycle bin).'))}</div>` : '';
   const md = modal({ title, body: `<p>${te('Remove {title} from the library?', { title: name || '' })}</p>${filesLabel ? `<label class="check"><input type="checkbox" id="del-files">${esc(filesLabel)}</label>${binNote}` : ''}`,
     footer: `<button data-no>${esc(t('Cancel'))}</button><button class="primary" data-yes>${esc(t('Delete'))}</button>` });
   md.el.querySelector('[data-no]').onclick = md.close;
@@ -151,8 +151,8 @@ function deleteModal(title, name, filesLabel, path, done, back, after) {
 function resetModal() {
   const md = modal({ title: t('Reset Cinearr'),
     body: `<p>${esc(t('Cinearr returns to its first launch and the setup wizard starts again.'))}</p>
-      <p class="muted">${esc(t('Erased: the settings (TMDB key, torrent client, folders, indexers, subtitle providers, player, language), the lists of films and series of the library, the history and the blocklist.'))}</p>
-      <p class="ok-text">${esc(t('Kept: every file on disk. The films and series of the folders you choose in the wizard are added to the library again.'))}</p>
+      <p class="muted">${esc(t('Erased: settings (TMDB key, torrent client, folders, indexers, subtitle providers, player, language), the film and series lists, the history and the blocklist.'))}</p>
+      <p class="ok-text">${esc(t('Kept: all files on disk. Films and series in the folders chosen in the wizard are added back to the library.'))}</p>
       <label class="check"><input type="checkbox" id="reset-players">${esc(t('Also delete the players downloaded by Cinearr'))}</label>`,
     footer: `<button data-no>${esc(t('Cancel'))}</button><button class="danger" data-yes>${esc(t('Reset'))}</button>` });
   md.el.querySelector('[data-no]').onclick = md.close;

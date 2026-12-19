@@ -58,6 +58,8 @@ Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
 Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "pt"; MessagesFile: "compiler:Languages\Portuguese.isl"
+Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [CustomMessages]
 en.AppComment=Find, download and watch films and series
@@ -65,30 +67,40 @@ fr.AppComment=Trouver, télécharger et regarder des films et des séries
 es.AppComment=Buscar, descargar y ver películas y series
 it.AppComment=Trovare, scaricare e guardare film e serie
 de.AppComment=Filme und Serien finden, herunterladen und ansehen
+pt.AppComment=Encontrar, transferir e ver filmes e séries
+ptbr.AppComment=Encontrar, baixar e assistir a filmes e séries
 
 en.AlreadyTitle=Cinearr is already installed
 fr.AlreadyTitle=Cinearr est déjà installé
 es.AlreadyTitle=Cinearr ya está instalado
 it.AlreadyTitle=Cinearr è già installato
 de.AlreadyTitle=Cinearr ist bereits installiert
+pt.AlreadyTitle=O Cinearr já está instalado
+ptbr.AlreadyTitle=O Cinearr já está instalado
 
 en.AlreadyText=Cinearr %1 is installed in:%n%2%n%nTo update it, use:%n%3%n%nTo uninstall it (and reinstall it afterwards if you wish), use:%n%4
 fr.AlreadyText=Cinearr %1 est installé dans :%n%2%n%nPour le mettre à jour, utilisez :%n%3%n%nPour le désinstaller (puis le réinstaller si vous le souhaitez), utilisez :%n%4
-es.AlreadyText=Cinearr %1 está instalado en:%n%2%n%nPara actualizarlo, usa:%n%3%n%nPara desinstalarlo (y reinstalarlo después si quieres), usa:%n%4
+es.AlreadyText=Cinearr %1 está instalado en:%n%2%n%nPara actualizarlo, use:%n%3%n%nPara desinstalarlo (y reinstalarlo después si lo desea), use:%n%4
 it.AlreadyText=Cinearr %1 è installato in:%n%2%n%nPer aggiornarlo, usa:%n%3%n%nPer disinstallarlo (e reinstallarlo poi, se vuoi), usa:%n%4
 de.AlreadyText=Cinearr %1 ist installiert in:%n%2%n%nZum Aktualisieren verwenden Sie:%n%3%n%nZum Deinstallieren (und danach bei Bedarf Neuinstallieren) verwenden Sie:%n%4
+pt.AlreadyText=O Cinearr %1 está instalado em:%n%2%n%nPara o atualizar, utilize:%n%3%n%nPara o desinstalar (e reinstalar depois, se pretender), utilize:%n%4
+ptbr.AlreadyText=O Cinearr %1 está instalado em:%n%2%n%nPara atualizá-lo, use:%n%3%n%nPara desinstalá-lo (e reinstalá-lo depois, se desejar), use:%n%4
 
 en.BtnUpdate=Update Cinearr
 fr.BtnUpdate=Mettre à jour Cinearr
 es.BtnUpdate=Actualizar Cinearr
 it.BtnUpdate=Aggiorna Cinearr
 de.BtnUpdate=Cinearr aktualisieren
+pt.BtnUpdate=Atualizar o Cinearr
+ptbr.BtnUpdate=Atualizar o Cinearr
 
 en.BtnUninstall=Uninstall Cinearr
 fr.BtnUninstall=Désinstaller Cinearr
 es.BtnUninstall=Desinstalar Cinearr
 it.BtnUninstall=Disinstalla Cinearr
 de.BtnUninstall=Cinearr deinstallieren
+pt.BtnUninstall=Desinstalar o Cinearr
+ptbr.BtnUninstall=Desinstalar o Cinearr
 
 en.AskDeleteDataTitle=Also delete the data of Cinearr?
 en.AskDeleteData=Settings, list of films and series, history and logs.%n%nKeep them to find everything again after a reinstallation. Your films, series and downloads are never deleted.
@@ -110,6 +122,14 @@ de.AskDeleteDataTitle=Auch die Daten von Cinearr löschen?
 de.AskDeleteData=Einstellungen, Film- und Serienliste, Verlauf und Protokolle.%n%nBehalten Sie sie, um nach einer Neuinstallation alles wiederzufinden. Ihre Filme, Serien und Downloads werden nie gelöscht.
 de.BtnKeepData=Daten behalten
 de.BtnDeleteData=Daten löschen
+pt.AskDeleteDataTitle=Eliminar também os dados do Cinearr?
+pt.AskDeleteData=Definições, lista de filmes e séries, histórico e registos.%n%nMantenha-os para recuperar tudo após uma reinstalação. Os seus filmes, séries e transferências nunca são eliminados.
+pt.BtnKeepData=Manter os dados
+pt.BtnDeleteData=Eliminar os dados
+ptbr.AskDeleteDataTitle=Excluir também os dados do Cinearr?
+ptbr.AskDeleteData=Configurações, lista de filmes e séries, histórico e registros.%n%nMantenha-os para recuperar tudo após uma reinstalação. Seus filmes, séries e downloads nunca são excluídos.
+ptbr.BtnKeepData=Manter os dados
+ptbr.BtnDeleteData=Excluir os dados
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

@@ -356,7 +356,7 @@ func TestScanYearOfFolder(t *testing.T) {
 	if _, ok := st.Movie(74001); ok {
 		t.Fatal("the film the scan had added for this file is still in the library")
 	}
-	if !strings.Contains(notes(r), "is in fact Ubu roi (1965)") {
+	if !strings.Contains(notes(r), "is actually Ubu roi (1965)") {
 		t.Errorf("notes: %q", r.Notes)
 	}
 	if r := scan(); len(r.Notes) != 0 || len(r.Added) != 0 {
@@ -388,7 +388,7 @@ func TestScanYearOfFolder(t *testing.T) {
 	if m, _ := st.Movie(65001); m.File == nil || !strings.Contains(m.File.Path, "Ubu roi (1990)") {
 		t.Fatalf("link lost: %+v", m)
 	}
-	if !strings.Contains(notes(r), "the year 1990") {
+	if !strings.Contains(notes(r), "the year in its name (1990)") {
 		t.Errorf("notes: %q", r.Notes)
 	}
 

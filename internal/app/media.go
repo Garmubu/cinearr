@@ -155,7 +155,7 @@ func (a *App) searchSubtitles(ctx context.Context, v subtitles.Video) ([]subtitl
 			}
 		}
 		if !series {
-			msgs = append(msgs, i18n.T("None of your subtitle providers has series: add Addic7ed (Gestdown), OpenSubtitles.com or another provider marked “Series” in Settings › Subtitles."))
+			msgs = append(msgs, i18n.T("None of your subtitle providers supports series: add Addic7ed (Gestdown), OpenSubtitles.com or another provider marked “Series” in Settings › Subtitles."))
 		}
 	}
 	return cs, msgs, nil
@@ -428,8 +428,8 @@ func (a *App) AutoSubtitles(ctx context.Context, r Ref) error {
 	// subtitles for the deaf and hard of hearing are still wanted
 	if st := a.Store.Settings().Subtitles; len(st.Languages) > 0 && !st.HearingImpaired &&
 		originalInLanguage(md.file.Languages, md.original, st.Languages[0]) {
-		a.mediaHistory(md, "subtitle", "No subtitles downloaded: the film is in its original version, in your language (%s)",
-			"%s %s: no subtitles downloaded, the episode is in its original version, in your language (%s)", strings.ToUpper(st.Languages[0]))
+		a.mediaHistory(md, "subtitle", "Subtitles not downloaded: original version in your language (%s)",
+			"%s %s: subtitles not downloaded, original version in your language (%s)", strings.ToUpper(st.Languages[0]))
 		return nil
 	}
 	ctx = backoff.Automatic(ctx) // providers that keep failing are left alone

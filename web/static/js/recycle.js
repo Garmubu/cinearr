@@ -9,7 +9,7 @@ const recycleSel = new Set(); // ids of the ticked items
 // recycleTab is the content of the tab.
 function recycleTab(s) {
   return `<div class="card"><h2>${esc(t('Recycle bin'))}</h2>
-      <div class="grid2">${field(s, 'recycleDays', t('Recycle bin (days)'), esc(t('Files removed from the library or replaced by a better release are kept this many days in the hidden folder “.cinearr-recycle” of the films or series folder. 0 = deleted at once.')), 'number')}</div></div>
+      <div class="grid2">${field(s, 'recycleDays', t('Recycle bin (days)'), esc(t('Number of days files removed from the library or replaced by a better release are kept in the hidden “.cinearr-recycle” folder of the film or series folder. 0 = delete immediately.')), 'number')}</div></div>
     <div class="card"><div id="recycle-box"><div class="loading"><span class="spinner"></span></div></div></div>`;
 }
 
@@ -29,7 +29,7 @@ function renderRecycle() {
   const ids = new Set(b.items.map((it) => it.id));
   [...recycleSel].forEach((id) => { if (!ids.has(id)) recycleSel.delete(id); });
   if (!b.items.length) {
-    box.innerHTML = `<h2>${esc(t('Content'))}</h2><p class="muted" style="margin:0">${esc(b.days > 0 ? t('The recycle bin is empty.') : t('The recycle bin is disabled: the files removed from the library are deleted at once.'))}</p>`;
+    box.innerHTML = `<h2>${esc(t('Content'))}</h2><p class="muted" style="margin:0">${esc(b.days > 0 ? t('The recycle bin is empty.') : t('The recycle bin is disabled: files removed from the library are deleted immediately.'))}</p>`;
     return;
   }
   const kind = (k) => k === 'series' ? t('Series') : t('Films');
@@ -67,9 +67,9 @@ async function recycleRemove(items, all) {
   const n = items.length;
   const freed = size(items.reduce((x, it) => x + it.size, 0));
   const text = all
-    ? plural(n, 'The item of the recycle bin will be deleted for good, freeing {size}. It cannot be recovered.', 'The {n} items of the recycle bin will be deleted for good, freeing {size}. They cannot be recovered.')
-    : plural(n, 'The selected item will be deleted for good, freeing {size}. It cannot be recovered.', 'The {n} selected items will be deleted for good, freeing {size}. They cannot be recovered.');
-  if (!await confirmBox(all ? t('Empty the recycle bin') : t('Delete the selection'), esc(text.replace('{size}', freed)), t('Delete for good'))) return;
+    ? plural(n, 'The item in the recycle bin will be permanently deleted, freeing {size}. It cannot be recovered.', 'The {n} items in the recycle bin will be permanently deleted, freeing {size}. They cannot be recovered.')
+    : plural(n, 'The selected item will be permanently deleted, freeing {size}. It cannot be recovered.', 'The {n} selected items will be permanently deleted, freeing {size}. They cannot be recovered.');
+  if (!await confirmBox(all ? t('Empty the recycle bin') : t('Delete the selection'), esc(text.replace('{size}', freed)), t('Delete permanently'))) return;
   try {
     const res = await api('POST', '/recycle/delete', all ? { all: true } : { ids: items.map((it) => it.id) });
     recycleData = res;

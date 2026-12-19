@@ -305,10 +305,10 @@ with sync_playwright() as p:
     assert pg.inner_text('#lib-sort .menu [data-k=""]') == 'Sans tri'
     pg.click('[data-act=lib-sort][data-k=decade]'); pg.wait_for_selector('#lib .lib-group')
     wait_text(pg, '#lib', 'Années 2010')
-    assert "Par décennie de sortie" in pg.inner_text('#lib-sort-btn') and "récents d'abord" in pg.inner_text('#lib-sort-btn')
+    assert "Par décennie de sortie" in pg.inner_text('#lib-sort-btn') and "récents d’abord" in pg.inner_text('#lib-sort-btn')
     pg.screenshot(path=shots + '28b-library-sort.png')
     pg.click('#lib-sort-btn'); pg.click('[data-act=lib-sort][data-k=decade]')
-    wait_text(pg, '#lib-sort-btn', "anciens d'abord")
+    wait_text(pg, '#lib-sort-btn', "anciens d’abord")
     # sort and filter together
     pg.fill('#lib-text', 'incep'); wait_text(pg, '#lib', 'Années 2010')
     assert pg.locator('#lib .poster').count() >= 1

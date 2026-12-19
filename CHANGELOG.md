@@ -2,6 +2,11 @@
 
 All notable changes for users are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.3]
+
+- Interface in Portuguese, in two variants: Portugal and Brazil (*Settings › General › Language of the interface*, or the first screen of the setup wizard). The installer, the updater and the uninstaller on Windows are translated too. Choosing Portuguese sets the film pages, the subtitles and the preferred language of releases accordingly.
+- Review of the texts in every language: clearer and shorter help texts, consistent terms and capitals, formal address throughout in Spanish, and *tu* throughout in Italian.
+
 ## [0.7.2]
 
 - Search: a title with accents is searched without them too (`Amelie 2001` as well as `Amélie 2001`), as Radarr and Sonarr do: release names rarely have accents, and many sites did not find them with an accented title. Films and series.

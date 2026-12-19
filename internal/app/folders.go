@@ -153,7 +153,7 @@ func CheckFolders(s store.Settings, dataDir string) error {
 		}
 	}
 	if len(list) == 2 && (within(realPath(list[0].path), realPath(list[1].path)) || within(realPath(list[1].path), realPath(list[0].path))) {
-		return i18n.New("the films folder and the series folder must be separate, neither inside the other")
+		return i18n.New("the films folder and the series folder must be separate and not nested")
 	}
 	return nil
 }

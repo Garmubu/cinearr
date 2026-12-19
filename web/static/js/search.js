@@ -111,7 +111,7 @@ function drawSearchHead(v) {
     ${(p.indexers || []).map((i) => `<span class="tag ${i.error ? 'r' : 'g'}" title="${esc(i.error || '')}">${esc(i.name)}${i.private ? ` · ${esc(t('private'))}` : ''} : ${i.error ? esc(t('error')) : i.count}</span>`).join('')}
     <span class="spacer"></span>
     ${hasPrivate ? `<label class="check dt-private"><input type="checkbox" data-act="search-private" ${v.showPrivate ? 'checked' : ''}>${esc(t('Private indexers'))}<span class="muted">${esc(plural(priv, '{n} result', '{n} results'))}</span></label>` : ''}
-    <span class="muted">${esc(plural(shown.length, '{n} result', '{n} results'))} · <b class="ok-text">${esc(plural(ok, '{n} accepted', '{n} accepted'))}</b>${left ? ` · ${esc(plural(left, '{n} result for another title left out', '{n} results for other titles left out'))}` : ''}</span></div>
+    <span class="muted">${esc(plural(shown.length, '{n} result', '{n} results'))} · <b class="ok-text">${esc(plural(ok, '{n} accepted', '{n} accepted'))}</b>${left ? ` · ${esc(plural(left, '{n} result for another title hidden', '{n} results for other titles hidden'))}` : ''}</span></div>
     ${v.held ? `<div class="dt-held muted">${esc(fresh > 0 ? plural(fresh, '{n} new result: it appears when the pointer leaves the list', '{n} new results: they appear when the pointer leaves the list') : t('The list is updated when the pointer leaves it'))}</div>` : ''}`;
 }
 
@@ -147,7 +147,7 @@ function drawSearchBody(v) {
     }
     return;
   }
-  body.innerHTML = `<div class="scroll"><table><thead><tr><th>Release</th>${series ? `<th>${esc(t('Episodes'))}</th>` : ''}<th>${esc(t('Quality'))}</th><th>${esc(t('Size'))}</th><th>${esc(t('Seeds'))}</th><th>${esc(t('Age'))}</th><th>${esc(t('Indexer'))}</th><th title="${esc(t('The higher, the better ranked: quality, revision, languages, preferred terms and seeds (guide, “Release score”). Hover a score for its detail.'))}">${esc(t('Score'))}</th><th></th></tr></thead><tbody>
+  body.innerHTML = `<div class="scroll"><table><thead><tr><th>Release</th>${series ? `<th>${esc(t('Episodes'))}</th>` : ''}<th>${esc(t('Quality'))}</th><th>${esc(t('Size'))}</th><th>${esc(t('Seeds'))}</th><th>${esc(t('Age'))}</th><th>${esc(t('Indexer'))}</th><th title="${esc(t('Higher scores rank first. The score combines quality, revision, languages, preferred terms and seeds (see “Release score” in the guide). Hover over a score to see the details.'))}">${esc(t('Score'))}</th><th></th></tr></thead><tbody>
     ${rows.map((d, i) => `<tr class="${d.approved ? '' : 'rejected'}">
       <td><div class="rel-title">${safeUrl(d.release.infoUrl) ? `<a href="${esc(safeUrl(d.release.infoUrl))}" target="_blank" rel="noopener">${esc(d.release.title)}</a>` : esc(d.release.title)}</div>
         <div>${(d.languages || []).map((l) => `<span class="tag l">${esc(l)}</span>`).join('')}${(d.parsed?.releaseGroup || d.episode?.releaseGroup) ? `<span class="tag">${esc(d.parsed?.releaseGroup || d.episode?.releaseGroup)}</span>` : ''}${d.release.downloadVolumeFactor === 0 ? '<span class="tag g">freeleech</span>' : ''}${d.release.private ? `<span class="tag r">${esc(cap(t('private')))}</span>` : ''}</div>

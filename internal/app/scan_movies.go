@@ -338,7 +338,7 @@ func (a *App) otherFilm(ctx context.Context, m model.Movie, path, root string) (
 	}
 	if id == 0 || id == m.TmdbID {
 		if yearOff {
-			return 0, i18n.Tf("%s: the year %d of its name is not the one of the film it is linked to, %s (%d), and TMDB has no film of that name and year",
+			return 0, i18n.Tf("%s: the year in its name (%d) does not match the linked film, %s (%d), and TMDB has no film with that title and year",
 				path, year, m.Title, m.Year)
 		}
 		return 0, ""
@@ -392,7 +392,7 @@ func (a *App) relinkFilm(ctx context.Context, mv relink, r *ScanReport) int {
 	target, inLibrary := a.Store.Movie(mv.to)
 	if inLibrary {
 		if target.Download != nil || target.File != nil && fileExists(target.File.Path) {
-			r.Notes = append(r.Notes, i18n.Tf("%s: its name designates %s (%d), which already has a file; it stays with %s (%d)",
+			r.Notes = append(r.Notes, i18n.Tf("%s: its name matches %s (%d), which already has a file; it remains linked to %s (%d)",
 				mv.file.path, target.Title, target.Year, from.Title, from.Year))
 			return 0
 		}
@@ -437,8 +437,8 @@ func (a *App) relinkFilm(ctx context.Context, mv relink, r *ScanReport) int {
 		}
 		r.Added = append(r.Added, fmt.Sprintf("%s (%d)", target.Title, target.Year))
 	}
-	a.history(target.TmdbID, "imported", "%s (%d) linked to the file of %s (%d): the name of its folder designates this film", target.Title, target.Year, from.Title, from.Year)
-	r.Notes = append(r.Notes, i18n.Tf("The file of %s (%d) is in fact %s (%d), as the name of its folder says: it is now linked to it", from.Title, from.Year, target.Title, target.Year))
+	a.history(target.TmdbID, "imported", "%s (%d) linked to the file of %s (%d): its folder name matches this film", target.Title, target.Year, from.Title, from.Year)
+	r.Notes = append(r.Notes, i18n.Tf("The file of %s (%d) is actually %s (%d), as its folder name indicates: it is now linked to that film", from.Title, from.Year, target.Title, target.Year))
 	r.Linked++
 	return target.TmdbID
 }

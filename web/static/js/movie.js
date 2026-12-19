@@ -46,7 +46,7 @@ function viewMovie(v, id) {
             ${m.statusMessage ? `<div class="callout warn" style="max-width:760px">${esc(cap(m.statusMessage))}</div>` : ''}
             <div class="actions">
               ${m.file ? `<button class="primary big" data-act="play">${ICON.play}${esc(t('Play'))}</button>${subtitlePick('play-sub', m.subtitles, m.file.embedded)}` : ''}
-              <button class="${m.file || d ? '' : 'primary'}" data-act="autosearch" ${busy ? 'disabled' : ''}>${busy ? `<span class="spinner"></span>${esc(t('Searching…'))}` : ICON.bolt + esc(m.file ? t('Search a better release') : t('Automatic search'))}</button>
+              <button class="${m.file || d ? '' : 'primary'}" data-act="autosearch" ${busy ? 'disabled' : ''}>${busy ? `<span class="spinner"></span>${esc(t('Searching…'))}` : ICON.bolt + esc(m.file ? t('Search for a better release') : t('Automatic search'))}</button>
               <button data-act="manual">${ICON.list}${esc(t('Manual search'))}</button>
               ${trailer ? `<a class="btn" href="https://www.youtube.com/watch?v=${esc(trailer.key)}" target="_blank" rel="noopener">${ICON.play}${esc(t('Trailer'))}</a>` : ''}
               <button class="ghost" data-act="refresh-movie" title="${esc(t('Refresh the information'))}">${ICON.refresh}</button>
@@ -127,7 +127,7 @@ function subtitlePick(id, subs, embedded) {
   if (!def) def = subs.length ? '0' : 'none';
   const label = (x, where) => [langName(x.language), x.hi ? t('HI') : '', x.forced ? t('forced') : '', where].filter(Boolean).join(' · ');
   const opt = (value, text) => `<option value="${value}" ${value === def ? 'selected' : ''}>${esc(text)}</option>`;
-  return `<select id="${esc(id)}" class="sub-pick" title="${esc(t('Subtitles at the launch'))}" aria-label="${esc(t('Subtitles at the launch'))}">
+  return `<select id="${esc(id)}" class="sub-pick" title="${esc(t('Subtitles at launch'))}" aria-label="${esc(t('Subtitles at launch'))}">
     ${subs.map((x, i) => opt(String(i), label(x, subSource(x)))).join('')}
     ${tracks.map((x, i) => opt('e' + i, label(x, [t('in the video'), x.name].filter(Boolean).join(' · ')))).join('')}
     ${opt('none', t('No subtitles'))}</select>`;

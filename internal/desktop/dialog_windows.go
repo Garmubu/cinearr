@@ -46,10 +46,15 @@ func Ask(title, msg string, withCancel bool) int {
 var userUILanguage = kernel32.NewProc("GetUserDefaultUILanguage")
 
 // SystemLanguage returns the language of Windows among those of the
-// interface ("fr", "es", "it", "de", or "en").
+// interface ("fr", "es", "it", "de", "pt", "pt-br", or "en").
 func SystemLanguage() string {
 	r, _, _ := userUILanguage.Call()
 	switch r & 0x3ff { // primary language
+	case 0x16:
+		if r == 0x0416 { // Portuguese (Brazil)
+			return "pt-br"
+		}
+		return "pt"
 	case 0x0c:
 		return "fr"
 	case 0x0a:

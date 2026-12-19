@@ -273,7 +273,7 @@ func enoughSpace(dst string, size, minFree int64) error {
 	if free <= 0 || free-size >= minFree {
 		return nil
 	}
-	return i18n.Errorf("not enough free space in %s: %s needed and %s kept free, %s available",
+	return i18n.Errorf("not enough free space in %s: %s needed plus %s to keep free, %s available",
 		filepath.Dir(dst), decision.HumanSize(size), decision.HumanSize(minFree), decision.HumanSize(free))
 }
 

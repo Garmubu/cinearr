@@ -225,7 +225,7 @@ func parseJSONList(body []byte, media string) ([]Item, error) {
 	if err := json.Unmarshal(body, &list); err != nil {
 		var obj map[string]json.RawMessage
 		if json.Unmarshal(body, &obj) != nil {
-			return nil, i18n.New("this address does not give a JSON list")
+			return nil, i18n.New("this address does not return a JSON list")
 		}
 		for _, k := range []string{"results", "items", "movies", "shows", "series", "data"} {
 			if b, ok := obj[k]; ok && json.Unmarshal(b, &list) == nil {
@@ -233,7 +233,7 @@ func parseJSONList(body []byte, media string) ([]Item, error) {
 			}
 		}
 		if list == nil {
-			return nil, i18n.New("this address does not give a JSON list")
+			return nil, i18n.New("this address does not return a JSON list")
 		}
 	}
 	out := make([]Item, 0, len(list))
