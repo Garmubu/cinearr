@@ -24,7 +24,7 @@ function viewDiscover(v) {
       <div class="tabs seg" id="disc-kind" role="tablist">
         <button class="tab ${discoverKind === 'movie' ? 'active' : ''}" role="tab" aria-selected="${discoverKind === 'movie'}" data-act="disc-kind" data-kind="movie">${ICON.film}${esc(t('Films'))}</button>
         <button class="tab ${discoverKind === 'tv' ? 'active' : ''}" role="tab" aria-selected="${discoverKind === 'tv'}" data-act="disc-kind" data-kind="tv">${ICON.tv}${esc(t('Series'))}</button></div>
-      <div class="searchbar">${ICON.discover}<input id="lookup" placeholder="${esc(discoverKind === 'tv' ? t('Search a series (title, title + year, or IMDb link / id)') : t('Search a film (title, title + year, or IMDb link / id)'))}" autocomplete="off"></div>
+      <div class="searchbar">${ICON.discover}<input id="lookup" placeholder="${esc(discoverKind === 'tv' ? t('Search for a series (title, title and year, IMDb link or ID)') : t('Search for a film (title, title and year, IMDb link or ID)'))}" autocomplete="off"></div>
       <div class="chips" id="disc-mode">
         <span class="chip ${discoverMode === 'trending' ? 'active' : ''}" data-act="disc-mode" data-mode="trending">${esc(t('Trending'))}</span>
         <span class="chip ${discoverMode === 'popular' ? 'active' : ''}" data-act="disc-mode" data-mode="popular">${esc(t('Popular'))}</span>

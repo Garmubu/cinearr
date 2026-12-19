@@ -3,7 +3,7 @@
 
 // languages of the film pages (TMDB)
 const LANGS = [['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['fr-FR', 'Français'], ['fr-CA', 'Français (Canada)'], ['es-ES', 'Español (España)'], ['es-MX', 'Español (México)'],
-  ['it-IT', 'Italiano'], ['de-DE', 'Deutsch'], ['pt-BR', 'Português (Brasil)'], ['pt-PT', 'Português'], ['nl-NL', 'Nederlands'], ['pl-PL', 'Polski'], ['ru-RU', 'Русский'], ['ar-SA', 'العربية'], ['ja-JP', '日本語']];
+  ['it-IT', 'Italiano'], ['de-DE', 'Deutsch'], ['pt-BR', 'Português (Brasil)'], ['pt-PT', 'Português (Portugal)'], ['nl-NL', 'Nederlands'], ['pl-PL', 'Polski'], ['ru-RU', 'Русский'], ['ar-SA', 'العربية'], ['ja-JP', '日本語']];
 const list = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
 const fieldId = (path) => 'f-' + path.replace(/\./g, '-');
 
@@ -99,10 +99,10 @@ function drawSettingsTab() {
         <div class="card"><h2>${esc(t('Film information'))}</h2>${keyProblem('general')}
         ${field(s, 'tmdbKey', t('TMDB key'), state.status?.tmdbBuiltin
     ? t('Optional: Cinearr provides its own key. If it ever stops working, enter yours here (API v3 key or v4 read access token, free on <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>).')
-    : t('API v3 key or v4 read access token, free on <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>. TMDB also provides the IMDb ids.'), 'password')}
+    : t('API v3 key or v4 read access token, free on <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>. TMDB also provides the IMDb IDs.'), 'password')}
         ${select(s, 'language', t('Language of the film pages'), LANGS)}
         </div>
-        <div class="card"><h2>${esc(t('Proxy (VPN)'))}</h2><p class="card-sub">${esc(t('To reach sites blocked in your country, the searches can go through a proxy: most VPN services provide one (SOCKS5 or HTTP), with its address, port and account in their member area. Site names are resolved by the proxy. If your VPN already protects the whole computer, leave this empty.'))}</p>
+        <div class="card"><h2>${esc(t('Proxy (VPN)'))}</h2><p class="card-sub">${esc(t('Routes searches through a proxy to reach sites blocked in your country. Most VPN services provide a SOCKS5 or HTTP proxy; the address, port and credentials are listed in your account area. Host names are resolved by the proxy. Leave empty if your VPN already covers the whole computer.'))}</p>
         ${select(s, 'proxy.type', t('Proxy'), [['', t('None (direct connection)')], ['socks5', 'SOCKS5'], ['http', 'HTTP / HTTPS']])}
         <div class="grid2">
           ${field(s, 'proxy.host', t('Address'), esc(t('E.g. nl.socks.example.com')))}
@@ -110,11 +110,11 @@ function drawSettingsTab() {
           ${field(s, 'proxy.username', t('User name'), '')}
           ${field(s, 'proxy.password', t('Password'), '', 'password')}
         </div>
-        ${check(s, 'proxy.indexers', t('Indexers: searches and .torrent files'), t('Sites can be excluded one by one in their settings (Indexers page).'))}
+        ${check(s, 'proxy.indexers', t('Indexers: searches and .torrent files'), t('Individual sites can be excluded in their settings (Indexers page).'))}
         ${check(s, 'proxy.metadata', t('Also TMDB and the subtitle providers'))}
-        ${check(s, 'proxy.torrents', t('Also the downloads of the integrated client'), t('Its trackers and peers then go through the proxy (SOCKS5 recommended); if the proxy fails, they stop instead of leaving without it.'))}
+        ${check(s, 'proxy.torrents', t('Also the downloads of the integrated client'), t('Trackers and peers then go through the proxy (SOCKS5 recommended). If the proxy fails, transfers stop instead of bypassing it.'))}
         <div class="row"><button class="small" data-act="proxy-test">${esc(t('Test the proxy'))}</button><span id="proxy-test" class="muted"></span></div>
-        <p class="hint muted" style="margin-top:10px">${esc(t('The proxy is used by Cinearr only. With another torrent client than the integrated one, the downloads are made by that client: to hide them too, set the VPN or the proxy in it.'))}</p>
+        <p class="hint muted" style="margin-top:10px">${esc(t('The proxy is only used by Cinearr itself. With an external torrent client, downloads are handled by that client: configure the VPN or proxy in the client to protect them as well.'))}</p>
         </div>
         <div class="card"><h2>${esc(t('Downloads'))}</h2>
         ${check(s, 'searchOnAdd', t('Search and download as soon as a film is added'), t('Off: the film is only added to the library; start the automatic or manual search from its page.'))}
@@ -129,9 +129,9 @@ function drawSettingsTab() {
       html = `<div class="card"><h2>${esc(t('Library'))}</h2>
         ${field(s, 'libraryPath', t('Films folder'), esc(t('Each film is stored in “Title (Year)”.')), 'text', `<button data-act="pick" data-target="${fieldId('libraryPath')}" aria-label="${esc(t('Browse'))}">${ICON.folder}</button>`)}
         ${field(s, 'seriesPath', t('Series folder'), esc(t('Each series is stored in “Title (Year)/Season 01”.')), 'text', `<button data-act="pick" data-target="${fieldId('seriesPath')}" aria-label="${esc(t('Browse'))}">${ICON.folder}</button>`)}
-        <div class="callout">${esc(t('Cinearr reads these folders at each launch: films (in a “Title (Year)” folder or directly in the films folder) and series (one folder per series) added by hand appear in the library. When you change a folder, the paths of the library follow it: move the files yourself.'))}
+        <div class="callout">${esc(t('Cinearr scans these folders at each launch: films (in a “Title (Year)” folder or directly in the films folder) and series (one folder per series) added manually appear in the library. Changing a folder updates the library paths, but the files are not moved: move them yourself.'))}
           <div style="margin-top:10px"><button class="small" data-act="scan">${ICON.refresh}${esc(t('Update the library'))}</button></div></div>
-        ${select(s, 'importMode', t('Import'), [['hardlink', t('Hard link (recommended: keeps seeding without using twice the space; copy if the disks differ)')], ['copy', t('Copy')], ['move', t('Move (stops seeding)')]])}
+        ${select(s, 'importMode', t('Import'), [['hardlink', t('Hard link (recommended: keeps seeding without using twice the space; copies across different disks)')], ['copy', t('Copy')], ['move', t('Move (stops seeding)')]])}
         ${check(s, 'removeAfterImport', t('Remove the torrent from the client once it has finished seeding'))}
         <div class="field"><label for="l-maps">${esc(t('Path mappings (torrent client on another machine)'))}</label>
           <textarea id="l-maps" placeholder="/downloads => D:\\Torrents">${esc((s.pathMappings || []).map((m) => `${m.remote} => ${m.local}`).join('\n'))}</textarea>
@@ -182,7 +182,7 @@ function drawSettingsTab() {
     case 'player':
       html = `<div class="card"><h2>${esc(t('Player'))}</h2><p class="card-sub">${esc(t('The software that opens your films. If it is not installed, Cinearr can download it for you.'))}</p>
         <div id="player-box"></div>
-        <div class="grid2" style="margin-top:14px">${field(s, 'player.audioLang', t('Preferred audio languages'), esc(t('Comma-separated codes (eng,en,fre,fr). VLC and mpv; MPC-HC is set in its own options.')))}
+        <div class="grid2" style="margin-top:14px">${field(s, 'player.audioLang', t('Preferred audio languages'), esc(t('Comma-separated codes (eng,en,fre,fr). Applies to VLC and mpv; for MPC-HC, set this in its own options.')))}
         ${field(s, 'player.extraArgs', t('Extra player options'), esc(t('Added to the command line (advanced).')))}</div>
         ${check(s, 'player.fullscreen', t('Open in full screen'))}${check(s, 'player.resume', t('Resume where I stopped'))}</div>`;
       break;
@@ -196,7 +196,7 @@ function drawSettingsTab() {
         <div class="row" style="flex-wrap:wrap;margin-bottom:14px"><span>Cinearr ${esc(state.status?.version || '')}</span><button class="small" data-act="check-update">${ICON.refresh}${esc(t('Check for updates'))}</button><span id="update-result" class="muted"></span></div>
         ${check(s, 'updateNotice', t('Tell me when a new version is available'), t('When Cinearr starts, it asks GitHub for the latest version and offers it in a small window at the bottom right.'))}</div>
         <div class="card danger-zone"><h2>${esc(t('Reset'))}</h2>
-        <p class="muted">${esc(t('Erases every setting and empties the library lists, then starts the setup wizard again, to configure Cinearr from scratch. No file is deleted: the films and series of the folders you choose are added back.'))}</p>
+        <p class="muted">${esc(t('Erases all settings and clears the library lists, then restarts the setup wizard. No files are deleted: films and series in the folders you choose are added back.'))}</p>
         <button class="danger" data-act="reset-app">${ICON.refresh}${esc(t('Reset Cinearr'))}</button></div>`;
       break;
   }
@@ -276,7 +276,7 @@ function clientForm(c, full) {
   if (info.builtin) return choice + builtinForm(c, info, full);
   const catLabel = info.id === 'qbittorrent' ? t('Category') : t('Label');
   const catHint = info.id === 'transmission' ? t('A label with Transmission 4; a sub-folder with older versions.') :
-    info.id === 'deluge' ? t('Needs Deluge’s “Label” plugin (lower case only).') : t('Handy to find Cinearr’s torrents in the client.');
+    info.id === 'deluge' ? t('Needs Deluge’s “Label” plugin (lower case only).') : t('Makes Cinearr’s torrents easier to find in the client.');
   return `${choice}
     <div class="callout">${esc(t(info.help || ''))}</div>
     <div class="grid2">${inputRow('dc-url', t('Web interface address'), c.url, te('Default: {url}', { url: info.defaultUrl || '' }))}
@@ -296,11 +296,11 @@ function builtinForm(c, info, full) {
   const px = full && edit ? edit.proxy : null;
   return `<div class="callout"><span class="tag warn">${esc(t('beta'))}</span> ${esc(t(info.help || ''))}</div>
     <div class="grid2">${inputRow('dc-save', t('Download folder'), c.savePath || info.defaultPath || '', esc(t('The torrents are downloaded there, then imported into the library.')), 'text', `<button data-act="pick" data-target="dc-save" aria-label="${esc(t('Browse'))}">${ICON.folder}</button>`)}
-    ${inputRow('dc-port', t('Listening port'), c.port || 51420, esc(t('Open it (TCP) in your router so that more peers can reach Cinearr. Not used through the proxy.')), 'number')}
+    ${inputRow('dc-port', t('Listening port'), c.port || 51420, esc(t('Forward this port (TCP) on your router so more peers can connect to Cinearr. Not used when going through the proxy.')), 'number')}
     ${full ? inputRow('dc-down', t('Download limit (KiB/s)'), c.downLimit || 0, esc(t('0 = no limit.')), 'number') + inputRow('dc-up', t('Upload limit (KiB/s)'), c.upLimit || 0, esc(t('0 = no limit.')), 'number') : ''}
     ${full ? `<div class="field"><label>${esc(t('Seeding after the download'))}</label><div class="row"><input id="dc-ratio" type="number" step="0.1" value="${c.ratioLimit}" title="${esc(t('Ratio (-1 = unlimited)'))}"><input id="dc-time" type="number" value="${c.seedingTimeLimit}" title="${esc(t('Minutes (-1 = unlimited)'))}"></div>
       <div class="hint">${esc(t('Ratio and duration in minutes (-1 = unlimited). The finished torrents seed while the next one downloads.'))}</div></div>` : ''}</div>
-    ${px ? checkRow('dc-proxy', t('Downloads through the proxy (VPN) of Settings › General'), !!px.torrents, px.type ? t('No other peer can call Cinearr then, and the UDP trackers are skipped.') : t('No proxy is set yet in Settings › General.')) : ''}
+    ${px ? checkRow('dc-proxy', t('Downloads through the proxy (VPN) of Settings › General'), !!px.torrents, px.type ? t('Other peers can then no longer connect to Cinearr, and UDP trackers are skipped.') : t('No proxy is set yet in Settings › General.')) : ''}
     ${checkRow('dc-seq', t('Sequential download (lets you start watching before the end)'), c.sequential)}
     <div class="row" style="margin-top:6px"><button data-act="test-client">${esc(t('Test'))}</button><span id="dc-res" class="muted"></span></div>`;
 }

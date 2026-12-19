@@ -48,8 +48,8 @@ function paint(el, html) {
 /* ------------------------------------------------------------ translation */
 let LANG = 'en';
 let DICT = {};
-const LOCALES = { en: 'en-US', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', de: 'de-DE' };
-const UI_LANGUAGES = [['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['de', 'Deutsch']];
+const LOCALES = { en: 'en-US', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', de: 'de-DE', pt: 'pt-PT', 'pt-br': 'pt-BR' };
+const UI_LANGUAGES = [['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['de', 'Deutsch'], ['pt', 'Português (Portugal)'], ['pt-br', 'Português (Brasil)']];
 
 // t translates an English text; {name} placeholders are replaced by params
 // (escape them first when the result goes into HTML).

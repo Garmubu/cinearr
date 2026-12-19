@@ -80,7 +80,7 @@ internal/
   player/               detection, launch and automatic installation of VLC / MPC-HC / mpv
   store/                persistence as JSON files in the data folder
   model/                shared types: Release, Movie, Series, Season, Episode, Download…
-  i18n/                 translations: i18n.go + locales/{fr,es,it,de}.json
+  i18n/                 translations: i18n.go + locales/{fr,es,it,de,pt,pt-br}.json
   rx/                   .NET-compatible regular expression engine
   dom/, yaml/           HTML/CSS-selector and YAML parsers for Cardigann definitions
   torrent/              bencode, info-hash, magnets, safety inspection of file lists
@@ -118,7 +118,8 @@ tools/release/          package.sh: every file of a release
 ### Translations
 
 - English strings are written directly in the code: Go uses `i18n.T`, `i18n.Tf` (printf-style), `i18n.New`, `i18n.Errorf`; history messages are format strings translated by `a.history`, `a.seriesHistory` and `a.recordFor`; the interface uses `t()`, `te()`, `plural()`.
-- Each new string must be added to the four catalogs `internal/i18n/locales/{fr,es,it,de}.json` (key = the English text). Missing keys fall back to English. `go test ./internal/i18n` checks that every translation keeps the placeholders (`%s`, `%d`, `{name}`).
+- Each new string must be added to the six catalogs `internal/i18n/locales/{fr,es,it,de,pt,pt-br}.json` (key = the English text; `pt` is the Portuguese of Portugal, `pt-br` that of Brazil). Missing keys fall back to English. `go test ./internal/i18n` checks that every translation keeps the placeholders (`%s`, `%d`, `{name}`).
+- Write the interface text as the usual software of this kind does: short and formal, sentence case, no conversational tone and no explanation of why a choice is good. Buttons are verbs (“Delete the film”), help texts state what a setting does in one or two sentences. Formal address everywhere: *vous*, *usted*, *Sie*, *você* (Brazil) or impersonal forms (Portugal); Italian uses *tu*, as Italian software does. Portuguese keeps the vocabulary of each country (*ficheiro, transferir, definições* in Portugal; *arquivo, baixar, configurações* in Brazil) and their quotation marks (« » and “ ”). German capitalises the first word after a colon when a full sentence follows.
 - Product names, quality names (Bluray-1080p) and release titles are not translated.
 
 ## Recipes
@@ -126,7 +127,7 @@ tools/release/          package.sh: every file of a release
 - **Add a torrent client**: implement `dlclient.Client` in `internal/dlclient/<name>.go`, add it to `Clients` and to `New` in `dlclient.go`, with tests on an `httptest` server. The interface lists clients from `/api/download-clients`.
 - **Add a subtitle provider**: implement `subtitles.Provider` (and `Tester`; `SupportsEpisodes()` if it has series), register it in `Catalog()` in `catalog.go` with its fields and its `Films` / `Series` flags, add a test with a fake server, credit the source in `CREDITS.md`. Users can also add sites themselves without code: `custom-api` (any OpenSubtitles-compatible API, reusing the `OpenSubtitles` client with another address) and `custom-link` (a search page opened in the browser, then *Add a subtitle file*).
 - **Add a player**: detection and arguments in `internal/player/player.go` (family, arguments for title, subtitles, languages, resume), optional installer in `install.go`.
-- **Add an interface language**: add it to `i18n.Languages`, create `locales/<code>.json` from `fr.json`, add it to `UI_LANGUAGES` and `LOCALES` in `js/core.js`.
+- **Add an interface language**: add it to `i18n.Languages`, create `locales/<code>.json` from `fr.json`, add it to `UI_LANGUAGES` and `LOCALES` in `js/core.js`, to `desktop.SystemLanguage` (updater and uninstaller on Windows) and to the `[Languages]` and `[CustomMessages]` of `packaging/windows/cinearr.iss`.
 - **Add a kind of import list**: a fetch function in `internal/lists` returning `[]Item` with whatever ids the source knows (`Resolve` finds the TMDB id), registered in `Catalog()` with its fields (a secret field is named `apiKey` so the diagnostic hides it), a test on an `httptest` server, the source credited in `CREDITS.md`.
 - **Add a setting**: field in `store.Settings` (with a default in `Defaults()` and a migration if needed), form field in the right tab of `drawSettingsTab()` (`js/settings.js`) using `field()` / `check()` / `select()` with a `data-bind` path, translations.
 - **Change the decision rules**: `internal/decision`; keep the rejection messages translated and add a case to the tests.

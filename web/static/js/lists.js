@@ -14,11 +14,11 @@ let listTimer = null;
 // listsTab is the content of the tab.
 function listsTab(s) {
   return `<div class="card"><h2>${esc(t('Import lists'))}</h2>
-      <p class="card-sub">${esc(t('Lists that fill the library: every title of a list is added, then its new titles at each reading. A title you delete from the library is not added again.'))}</p>
+      <p class="card-sub">${esc(t('Titles from these lists are added to the library automatically, and new titles are added each time a list is read. A title deleted from the library is not added again.'))}</p>
       <div id="import-lists"><div class="loading"><span class="spinner"></span></div></div>
-      <div class="grid2" style="margin-top:14px">${field(s, 'listIntervalHours', t('Read the lists again every (hours)'), esc(t('Between 6 and 168 hours. A list is also read as soon as it is added, and with Read now.')), 'number')}</div></div>
+      <div class="grid2" style="margin-top:14px">${field(s, 'listIntervalHours', t('Read the lists again every (hours)'), esc(t('Between 6 and 168 hours. A list is also read when it is added and with Read now.')), 'number')}</div></div>
     <div class="card"><h2>${esc(t('Import a file'))}</h2>
-      <p class="card-sub">${esc(t('A CSV file exported from Letterboxd (Settings › Data › Export your data: watchlist.csv, or a file of the lists folder), from IMDb (export of a list, of the watchlist or of the ratings), or any table with a title and a year, or IMDb or TMDB ids. Its titles are added once.'))}</p>
+      <p class="card-sub">${esc(t('A CSV file exported from Letterboxd (Settings › Data › Export your data: watchlist.csv or a file from the lists folder) or IMDb (a list, the watchlist or ratings), or any table with titles and years or IMDb or TMDB IDs. The titles are added once.'))}</p>
       <div class="row wrap"><input type="file" id="list-file" accept=".csv,.tsv,.txt,text/csv" aria-label="${esc(t('CSV file'))}">
         <button data-act="list-file">${ICON.plus}${esc(t('Import the file'))}</button></div>
       <label class="check" style="margin-top:10px"><input type="checkbox" id="list-file-search">${esc(t('Search the films as soon as they are added'))}</label>
@@ -114,7 +114,7 @@ function listConfigModal(cfg, index) {
       <div class="field"><label>${esc(t('Name'))}</label><input data-ln value="${esc(cfg.name || k.name)}" autocomplete="off"></div>
       ${fields}
       ${k.films ? `<label class="check"><input type="checkbox" data-lsearch ${cfg.search ? 'checked' : ''}>${esc(t('Search the films as soon as they are added'))}</label>
-        ${k.series ? `<div class="hint muted" style="margin:-4px 0 10px 30px">${esc(t('Series are added without a search: choose their episodes on their page.'))}</div>` : ''}` : ''}`,
+        ${k.series ? `<div class="hint muted" style="margin:-4px 0 10px 30px">${esc(t('Series are added without searching. Choose the episodes to download on each series page.'))}</div>` : ''}` : ''}`,
     footer: `<span id="list-cfg-res" class="muted spacer"></span><button data-test>${esc(t('Test'))}</button><button class="primary" data-save>${esc(index < 0 ? t('Add') : t('Save'))}</button>` });
   const read = () => {
     const out = { ...cfg, settings: {} };
@@ -163,7 +163,7 @@ Object.assign(actions, {
       const r = await fetch('/api/lists/file?' + q.toString(), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Cinearr': '1' }, body: await file.arrayBuffer() });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(cap(j.error || r.statusText));
-      toast(t('Import of {name} started: the titles appear in the library one after the other.', { name: file.name }), 'ok');
+      toast(t('Importing {name}: titles will appear in the library as they are added.', { name: file.name }), 'ok');
       $('#list-file').value = '';
     } catch (e) { fail(e); }
     el.disabled = false;

@@ -105,7 +105,7 @@ function viewLibrary(v, arg) {
   v.innerHTML = `<div class="page">
     <div class="page-head"><h1>${esc(t('Library'))}</h1><div class="spacer"></div>
       <button data-act="scan" id="scan-btn" class="tool-btn" aria-label="${esc(t('Update the library'))}"
-        title="${esc(t('Update the library') + '\n' + t('Reads the films and series folders again: files added, moved or deleted by hand are taken into account'))}">${ICON.refresh}</button>
+        title="${esc(t('Update the library') + '\n' + t('Rescans the film and series folders to pick up files added, moved or deleted manually'))}">${ICON.refresh}</button>
       ${sortButton()}
       <div class="searchbar" style="max-width:300px">${ICON.discover}<input id="lib-text" placeholder="${esc(t('Filter'))}" value="${esc(libText)}"></div></div>
     <div id="meta-progress"></div><div id="scan-report"></div>
@@ -137,7 +137,7 @@ function drawLibrary() {
   if (libText) { const x = libText.toLowerCase(); list = list.filter((m) => (m.title + ' ' + (m.originalTitle || '')).toLowerCase().includes(x)); }
   paint(box, list.length ? libraryGrid(list, movieCard) :
     `<div class="empty">${ICON.library}<h2>${esc(state.movies.length ? t('No film in this filter') : t('Your library is empty'))}</h2>
-     <p>${state.movies.length ? '' : t('Search a film in <a href="#/discover">Discover</a> and add it, then start a search from its page.')}</p></div>`);
+     <p>${state.movies.length ? '' : t('Search for a film in <a href="#/discover">Discover</a> and add it, then start a search from its page.')}</p></div>`);
 }
 
 function drawSeriesLibrary(box) {
@@ -148,7 +148,7 @@ function drawSeriesLibrary(box) {
   if (libText) { const x = libText.toLowerCase(); list = list.filter((s) => (s.title + ' ' + (s.originalTitle || '')).toLowerCase().includes(x)); }
   paint(box, list.length ? libraryGrid(list, seriesCard) :
     `<div class="empty">${ICON.tv}<h2>${esc(state.series.length ? t('No series in this filter') : t('No series yet'))}</h2>
-     <p>${state.series.length ? '' : t('Search a series in <a href="#/discover">Discover</a> and add it, then choose the seasons or episodes to download from its page.')}</p></div>`);
+     <p>${state.series.length ? '' : t('Search for a series in <a href="#/discover">Discover</a> and add it, then choose the seasons or episodes to download on its page.')}</p></div>`);
 }
 
 
@@ -196,7 +196,7 @@ function drawScan() {
   box.dataset.at = r.finished;
   const list = (items, f = (x) => x) => `<ul class="mono scan-list">${items.slice(0, 50).map((x) => `<li>${esc(f(x))}</li>`).join('')}${items.length > 50 ? `<li>…</li>` : ''}</ul>`;
   box.innerHTML = `${(r.notes || []).map((n) => `<div class="callout warn">${esc(cap(n))}</div>`).join('')}<div class="callout">${esc(t('Last update of the library: {date}', { date: date(r.finished) }))}
-    ${(r.unknown || []).length ? `<details><summary>${esc(plural(r.unknown.length, '{n} video not recognised (name it “Title (Year)” to help)', '{n} videos not recognised (name them “Title (Year)” to help)'))}</summary>${list(r.unknown)}</details>` : ''}
+    ${(r.unknown || []).length ? `<details><summary>${esc(plural(r.unknown.length, '{n} video not recognised (rename it “Title (Year)”)', '{n} videos not recognised (rename them “Title (Year)”)'))}</summary>${list(r.unknown)}</details>` : ''}
     ${(r.missing || []).length ? `<details><summary>${esc(plural(r.missing.length, '{n} file no longer found', '{n} files no longer found'))}</summary>${list(r.missing)}</details>` : ''}
     ${(r.errors || []).length ? `<details><summary>${esc(t('Errors'))}</summary>${list(r.errors, cap)}</details>` : ''}</div>`;
 }

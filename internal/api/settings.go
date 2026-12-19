@@ -91,7 +91,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) (any, erro
 		v.ListIntervalHours = cur.ListIntervalHours
 	}
 	if v.ListIntervalHours < 6 || v.ListIntervalHours > 168 {
-		return nil, i18n.New("the lists are read again every 6 to 168 hours")
+		return nil, i18n.New("the list interval must be between 6 and 168 hours")
 	}
 	if err := checkLists(v.ImportLists); err != nil {
 		return nil, err
@@ -119,7 +119,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) (any, erro
 		return nil, err
 	}
 	if v.RecycleDays < 0 || v.RecycleDays > 365 {
-		return nil, i18n.New("the recycle bin keeps files between 0 and 365 days")
+		return nil, i18n.New("the recycle bin duration must be between 0 and 365 days")
 	}
 	for i, l := range v.Subtitles.Languages {
 		code, err := subtitles.NormalizeLanguage(l)
@@ -213,7 +213,7 @@ func checkBuiltin(v *store.Settings) error {
 		c.Port = dlclient.DefaultPort
 	}
 	if c.Port < 1024 || c.Port > 65535 {
-		return i18n.New("the port of the integrated client is between 1024 and 65535")
+		return i18n.New("the port of the integrated client must be between 1024 and 65535")
 	}
 	if c.DownLimit < 0 || c.UpLimit < 0 {
 		return i18n.New("a speed limit cannot be negative")

@@ -136,10 +136,10 @@ Object.assign(actions, {
     const x = btData?.torrents.find((y) => y.hash === el.dataset.hash);
     const sh = x && btShare(x);
     if (!sh) return;
-    const effect = sh.freeable >= MIB ? t('Frees {size}.', { size: size(sh.freeable) }) : t('Stops the seeding but frees no space: these files are those of the library (hard link).');
+    const effect = sh.freeable >= MIB ? t('Frees {size}.', { size: size(sh.freeable) }) : t('Stops seeding without freeing any space: these are the library files (hard link).');
     const md = modal({ title: t('Delete the sharing files'),
-      body: `<p class="rel-title">${esc(x.name)}</p><p>${esc(t('The torrent leaves the integrated client and its files are deleted from the download folder. {title} stays in the library and can still be played.', { title: sh.title }))}</p>
-        <p><strong>${esc(effect)}</strong></p>${x.private ? `<p class="warn-text">${esc(t('Private tracker: the seeding stops, and with it your ratio there.'))}</p>` : ''}`,
+      body: `<p class="rel-title">${esc(x.name)}</p><p>${esc(t('The torrent is removed from the integrated client and its files are deleted from the download folder. {title} remains in the library and can still be played.', { title: sh.title }))}</p>
+        <p><strong>${esc(effect)}</strong></p>${x.private ? `<p class="warn-text">${esc(t('Private tracker: your ratio on this tracker will no longer increase.'))}</p>` : ''}`,
       footer: `<button data-no>${esc(t('Back'))}</button><button class="primary" data-yes>${esc(t('Delete the sharing files'))}</button>` });
     md.el.querySelector('[data-no]').onclick = md.close;
     md.el.querySelector('[data-yes]').onclick = async () => { md.close(); await btAction(x.hash, 'remove', '?files=1'); };
@@ -151,8 +151,8 @@ Object.assign(actions, {
   'bt-remove': (el) => {
     const x = btData?.torrents.find((y) => y.hash === el.dataset.hash);
     const md = modal({ title: t('Remove the torrent'),
-      body: `<p class="rel-title">${esc(x?.name || '')}</p><p>${esc(t('The torrent leaves the integrated client. If Cinearr follows it, its download is cancelled.'))}</p>
-        <label class="check"><input type="checkbox" id="bt-files">${esc(t('Also delete the downloaded files (those of this torrent only, in the download folder; the library is not touched)'))}</label>`,
+      body: `<p class="rel-title">${esc(x?.name || '')}</p><p>${esc(t('The torrent is removed from the integrated client. If Cinearr is tracking it, the download is cancelled.'))}</p>
+        <label class="check"><input type="checkbox" id="bt-files">${esc(t('Also delete the downloaded files (only this torrent’s files in the download folder; the library is not affected)'))}</label>`,
       footer: `<button data-no>${esc(t('Back'))}</button><button class="primary" data-yes>${esc(t('Remove'))}</button>` });
     md.el.querySelector('[data-no]').onclick = md.close;
     md.el.querySelector('[data-yes]').onclick = async () => {

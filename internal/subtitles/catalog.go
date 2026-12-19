@@ -121,7 +121,7 @@ func Catalog() []Info {
 		},
 		{
 			ID: "gestdown", Name: "Addic7ed (Gestdown)", URL: "https://www.gestdown.info", Series: true,
-			Description: "Series only: the Addic7ed subtitles, the reference for series, through the Gestdown API. Many languages, no account needed.",
+			Description: "Series only: Addic7ed subtitles through the Gestdown API. Many languages, no account needed.",
 			build:       func(c map[string]string) (Provider, error) { return &Gestdown{}, nil },
 		},
 		{

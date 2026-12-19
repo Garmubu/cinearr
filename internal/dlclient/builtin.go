@@ -58,7 +58,7 @@ func (c *builtin) Test(ctx context.Context) (TestResult, error) {
 	}
 	if c.e.Port() != port {
 		if ln, err := net.Listen("tcp", ":"+strconv.Itoa(port)); err != nil {
-			res.Warning = i18n.Tf("port %d already used by another program: the other peers cannot call Cinearr", port)
+			res.Warning = i18n.Tf("port %d is already in use by another program: other peers cannot connect to Cinearr", port)
 		} else {
 			ln.Close()
 		}

@@ -159,20 +159,20 @@ func Catalog() []Info {
 		},
 		{
 			ID: "rss", Name: "RSS feed", Films: true, Series: true,
-			Description: "Any feed whose items carry TMDB or IMDb ids or titles with their year: the Plex watchlist, the diary of a Letterboxd member, IMDb lists…",
+			Description: "Any feed whose items contain TMDB or IMDb IDs, or titles with their year: the Plex watchlist, a Letterboxd member’s diary, IMDb lists…",
 			Fields: []Field{{Key: "url", Label: "Address of the feed", Type: "text", Required: true,
 				Hint: "Plex watchlist: on app.plex.tv, Settings › Watchlist › RSS feed."}},
 			fetch: fetchRSS,
 		},
 		{
 			ID: "custom", Name: "JSON list", Films: true, Series: true,
-			Description: "A JSON list at any address, as the custom lists of Radarr and Sonarr: objects with tmdbId, imdbId, tvdbId, or title and year.",
+			Description: "A JSON list at any address, like the custom lists of Radarr and Sonarr: objects with tmdbId, imdbId, tvdbId, or title and year.",
 			Fields:      []Field{{Key: "url", Label: "Address", Type: "text", Required: true}},
 			fetch:       fetchCustom,
 		},
 		{
 			ID: "stevenlu", Name: "StevenLu", URL: "https://github.com/sjlu/popular-movies", Films: true,
-			Description: "Popular films, as Radarr's StevenLu list.",
+			Description: "Popular films, like Radarr’s StevenLu list.",
 			Fields:      []Field{{Key: "url", Label: "Address", Type: "text", Default: "https://popular-movies-data.stevenlu.com/movies.json"}},
 			fetch:       fetchStevenLu,
 		},
@@ -317,7 +317,7 @@ func get(ctx context.Context, env Env, u string, header map[string]string) ([]by
 	case http.StatusNotFound:
 		return nil, nil, &statusError{resp.StatusCode, i18n.Tf("%s: not found (HTTP 404), check the address", pu.Host)}
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return nil, nil, &statusError{resp.StatusCode, i18n.Tf("%s refused the access (HTTP %d): check the key, or that the list is public", pu.Host, resp.StatusCode)}
+		return nil, nil, &statusError{resp.StatusCode, i18n.Tf("%s refused access (HTTP %d): check the key or that the list is public", pu.Host, resp.StatusCode)}
 	}
 	return nil, nil, &statusError{resp.StatusCode, i18n.Tf("%s answered with an error (HTTP %d)", pu.Host, resp.StatusCode)}
 }
