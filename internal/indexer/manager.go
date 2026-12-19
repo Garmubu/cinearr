@@ -15,6 +15,7 @@ import (
 	"cinearr/internal/i18n"
 	"cinearr/internal/indexer/cardigann"
 	"cinearr/internal/model"
+	"cinearr/internal/parser"
 	"cinearr/internal/proxy"
 )
 
@@ -265,7 +266,8 @@ func (m *Manager) searchAll(ctx context.Context, cfgs []Config, one func(context
 }
 
 // searchOne searches a film by IMDb id when the site supports it and, in
-// any case, by "title year" for the local, English and original titles.
+// any case, by "title year" for the local, English and original titles
+// (titleKeywords).
 func searchOne(ctx context.Context, s Searcher, mq MovieQuery) ([]model.Release, error) {
 	cats := []int{2000}
 	var idQueries []cardigann.Query
@@ -274,16 +276,10 @@ func searchOne(ctx context.Context, s Searcher, mq MovieQuery) ([]model.Release,
 			idQueries = append(idQueries, cardigann.Query{ImdbID: mq.ImdbID, TmdbID: mq.TmdbID, Categories: cats})
 		}
 	} else if _, ok := s.(*Torznab); ok && mq.ImdbID != "" {
-		idQueries = append(idQueries, cardigann.Query{ImdbID: mq.ImdbID, TmdbID: mq.TmdbID, Keywords: kw(mq.Title, mq.Year), Categories: cats})
+		idQueries = append(idQueries, cardigann.Query{ImdbID: mq.ImdbID, TmdbID: mq.TmdbID, Keywords: kw(parser.RemoveAccent(mq.Title), mq.Year), Categories: cats})
 	}
 	var keywordQueries []cardigann.Query
-	seen := map[string]bool{}
-	for _, t := range []string{mq.Title, mq.EnglishTitle, mq.OriginalTitle} {
-		k := kw(t, mq.Year)
-		if t == "" || seen[strings.ToLower(k)] {
-			continue
-		}
-		seen[strings.ToLower(k)] = true
+	for _, k := range titleKeywords(mq.Year, mq.Title, mq.EnglishTitle, mq.OriginalTitle) {
 		keywordQueries = append(keywordQueries, cardigann.Query{Keywords: k, Categories: cats})
 	}
 	return runQueries(ctx, s, idQueries, keywordQueries)
@@ -310,17 +306,11 @@ func searchOneTV(ctx context.Context, s Searcher, tq TVQuery) ([]model.Release, 
 		}
 	} else if _, ok := s.(*Torznab); ok {
 		q := base
-		q.ImdbID, q.TvdbID, q.TmdbID, q.Keywords = tq.ImdbID, tq.TvdbID, tq.TmdbID, kw(tq.Title, 0)
+		q.ImdbID, q.TvdbID, q.TmdbID, q.Keywords = tq.ImdbID, tq.TvdbID, tq.TmdbID, kw(parser.RemoveAccent(tq.Title), 0)
 		idQueries = append(idQueries, q)
 	}
 	var keywordQueries []cardigann.Query
-	seen := map[string]bool{}
-	for _, t := range []string{tq.Title, tq.EnglishTitle, tq.OriginalTitle} {
-		k := kw(t, 0)
-		if t == "" || seen[strings.ToLower(k)] {
-			continue
-		}
-		seen[strings.ToLower(k)] = true
+	for _, k := range titleKeywords(0, tq.Title, tq.EnglishTitle, tq.OriginalTitle) {
 		q := base
 		q.Keywords = k
 		keywordQueries = append(keywordQueries, q)
@@ -331,7 +321,8 @@ func searchOneTV(ctx context.Context, s Searcher, tq TVQuery) ([]model.Release, 
 // runQueries runs the id queries and the title queries: a site may index
 // only some releases under the IMDb id (the others, often those named with
 // the English title, are found by title), or ignore an id it does not know
-// and return unrelated releases.
+// and return unrelated releases. The titles the sites send damaged are
+// repaired (CleanTitle).
 func runQueries(ctx context.Context, s Searcher, idQueries, keywordQueries []cardigann.Query) ([]model.Release, error) {
 	var out []model.Release
 	var errs []error
@@ -341,6 +332,9 @@ func runQueries(ctx context.Context, s Searcher, idQueries, keywordQueries []car
 			if err != nil {
 				errs = append(errs, err)
 				continue
+			}
+			for i := range r {
+				r[i].Title = CleanTitle(r[i].Title)
 			}
 			out = append(out, r...)
 		}
