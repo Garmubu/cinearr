@@ -2,11 +2,16 @@
 
 All notable changes for users are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.2]
+
+- Search: a title with accents is searched without them too (`Amelie 2001` as well as `Amélie 2001`), as Radarr and Sonarr do: release names rarely have accents, and many sites did not find them with an accented title. Films and series.
+- Search: release names sent damaged by some sites (The Pirate Bay among them) are repaired: `Am&eacute;lie`, `AmÃ©lie` and `d\'Amélie` now read `Amélie` and `d'Amélie`, in the results and for the ranking.
+- Subtitles: a film downloaded in its original version, when that version is in your first subtitle language (a French film for `fr`), gets no automatic subtitles; the history says why. A foreign film keeps its subtitles, even from a MULTi release that also holds a dubbing in your language. The episodes of a series follow the same rule. With *Prefer subtitles for the deaf and hard of hearing* ticked, nothing changes.
+
 ## [0.7.1]
 
 - Integrated client: each torrent shows the amount received out of its size while it downloads, and once finished the amount sent, its ratio (even at 0) and how long it has been seeding; the sources and the peers connected are given out of those the trackers announce. A click on a torrent shows its details (dates, folder, indexer, private or public tracker, totals). The list of the films and episodes downloading also gives the number of peers.
 - Integrated client: a finished torrent imported into the library says whether its files take space of their own (a copy) or are the files of the library (hard link), and **Delete the sharing files** removes it with its files while the film or the episode stays in the library; the confirmation says how much it frees. The total space that can be freed is shown at the head of the section. No file of the library can be deleted that way.
-- Subtitles: a film downloaded in its original version, when that version is in your first subtitle language (a French film for `fr`), gets no automatic subtitles; the history says why. A foreign film keeps its subtitles, even from a MULTi release that also holds a dubbing in your language. The episodes of a series follow the same rule. With *Prefer subtitles for the deaf and hard of hearing* ticked, nothing changes.
 
 ## [0.7.0]
 
