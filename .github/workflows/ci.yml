@@ -41,3 +41,44 @@ jobs:
           OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: tools/release/keys.sh
+  # the Docker image: built for linux/amd64 and linux/arm64 (Go compiles for
+  # the target itself, no emulation), then started in server mode; nothing
+  # is pushed (the release pushes it, release.yml)
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build for linux/amd64 and linux/arm64
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          build-args: VERSION=ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Load the linux/amd64 image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: cinearr:ci
+          build-args: VERSION=ci
+          cache-from: type=gha
+      - name: Start it and check the server mode
+        run: |
+          docker run -d --name cinearr -p 7979:7979 --health-interval 2s --health-start-period 30s cinearr:ci
+          for i in $(seq 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' cinearr)
+            [ "$status" = healthy ] && break
+            sleep 2
+          done
+          docker logs cinearr
+          [ "$status" = healthy ] || { echo "::error::the container is $status"; exit 1; }
+          code() { curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:7979$1"; }
+          test "$(code /api/health)" = 200
+          test "$(code /api/status)" = 401
+          test "$(code /)" = 302
+          test "$(code /login)" = 200
+          docker exec cinearr /usr/local/bin/cinearr -version

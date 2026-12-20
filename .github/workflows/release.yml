@@ -5,9 +5,11 @@ name: Release
 #   1. tests on Windows and Linux;
 #   2. build of every file (tools/release/package.sh);
 #   3. Windows installer (Inno Setup), on Windows;
-#   4. tag vX.Y.Z and GitHub release with every file and checksums.txt.
-#   5. deletion of the release/X.Y.Z branch (kept if anything failed);
-#   6. start of the "Release macOS" workflow (release-macos.yml), which runs
+#   4. Docker image ghcr.io/<owner>/cinearr for linux/amd64 and linux/arm64,
+#      tagged X.Y.Z, X.Y and latest;
+#   5. tag vX.Y.Z and GitHub release with every file and checksums.txt.
+#   6. deletion of the release/X.Y.Z branch (kept if anything failed);
+#   7. start of the "Release macOS" workflow (release-macos.yml), which runs
 #      the tests on macOS and adds the macOS disk images to the release.
 # Nothing here waits for a macOS machine: GitHub sometimes has none for a
 # long time, and the Windows and Linux files are published all the same.
@@ -112,8 +114,56 @@ jobs:
           name: setup
           path: setup/*.exe
 
+  # the image of the server mode on the GitHub Container Registry. The first
+  # push creates the package as private: make it public once in the
+  # settings of the package (Packages › cinearr › Package settings).
+  docker:
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - id: tags
+        name: Image name and tags
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          {
+            echo "tags<<EOF"
+            echo "$image:$v"
+            echo "$image:${v%.*}"
+            echo "$image:latest"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+            REVISION=${{ github.sha }}
+            REPO=${{ github.repository }}
+          # application keys built into Cinearr, as BuildKit secrets (not in
+          # the layers or the history of the image)
+          secrets: |
+            OPENSUBTITLES_API_KEY=${{ secrets.OPENSUBTITLES_API_KEY }}
+            TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   publish:
-    needs: [version, windows-setup]
+    needs: [version, windows-setup, docker]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

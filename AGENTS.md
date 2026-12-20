@@ -94,6 +94,8 @@ internal/
   desktop/              application window, native dialogs, folder picker
 tools/e2e/              end-to-end harness (fakes) and Python drivers
 tools/veille-prowlarr/  weekly report of the indexers hard-coded in Prowlarr that changed (workflow veille-prowlarr.yml, issue labelled veille-prowlarr)
+Dockerfile              image of the server mode (distroless, nonroot, CINEARR_SERVER=1, /config); built in CI, pushed to ghcr.io by release.yml
+deploy/docker/          compose.yaml (Cinearr, optional qBittorrent, gluetun example) and .env.example
 cmd/cinearr-update/     update.exe (Windows): downloads the new installer and runs it in update mode
 cmd/cinearr-uninstall/  uninstall.exe (Windows): asks whether the data is deleted, runs the Inno Setup uninstaller
 packaging/              icons, Windows resources (go-winres) and installer (Inno Setup), Cinearr.app Info.plist, Linux scripts

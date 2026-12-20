@@ -64,6 +64,10 @@ Extract the archive and run `./install.sh`: it asks for the folder (by default `
 - `./update.sh` downloads the latest version, checks it against `checksums.txt` and replaces the program;
 - `./uninstall.sh` removes Cinearr, keeping or deleting its data as you choose.
 
+### NAS and home server
+
+The Docker image runs Cinearr on a server, used from a browser with a login: see [Docker](#docker).
+
 ## What you need
 
 
@@ -371,10 +375,42 @@ Cinearr can run on a NAS or a home server and be used from a browser on another 
 - **Login**: every page asks for a user name and a password. At the first login, use `admin` / `admin`: Cinearr then asks for a new password (8 characters at least, other than `admin`) before anything else. *Stay signed in* keeps the session for 30 days; otherwise it ends with the browser session, and in any case after 24 hours. **Sign out** is in the sidebar.
 - **Account**: *Settings › General › Access* changes the user name and the password (the current password is asked; the other sessions end) and creates an **API key** for scripts, sent in the `X-Api-Key` header.
 - **Failed logins**: after 5 failures from one address, that address is refused for 15 minutes; failures are written to the log.
-- **Forgotten password**: stop Cinearr and run it once with `-reset-password` (with Docker: `docker compose run --rm cinearr -reset-password`), then sign in with `admin` / `admin`.
+- **Forgotten password**: stop Cinearr and run it once with `-reset-password` (with Docker: `docker compose stop cinearr`, `docker compose run --rm cinearr -reset-password`, `docker compose start cinearr`), then sign in with `admin` / `admin`.
 - **No player on the server**: the films and episodes show **Download the file** instead of **Play** (the download can resume, and a player can open the link directly). The *Player* tab, the installation of players and the folder dialogs are hidden: type the paths of the folders as the server sees them.
 - **Updates**: with Docker, the update notice gives the command to run: `docker compose pull && docker compose up -d`.
 - **HTTPS**: put Cinearr behind a reverse proxy (Caddy, Nginx, Traefik) to reach it from outside your network. The session cookie is marked *Secure* when the proxy sends `X-Forwarded-Proto: https`.
+
+### Docker
+
+The image `ghcr.io/garmubu/cinearr` (linux/amd64 and linux/arm64) runs Cinearr in [server mode](#server-mode). Its tags follow the releases: `0.8.0`, `0.8` (the latest 0.8.x) and `latest`.
+
+With Docker Compose, take [`deploy/docker/compose.yaml`](../deploy/docker/compose.yaml) and [`deploy/docker/.env.example`](../deploy/docker/.env.example):
+
+```sh
+cp .env.example .env    # PUID and PGID (the output of "id"), TZ, DATA_DIR
+mkdir -p config data/torrents data/media/movies data/media/tv
+docker compose up -d                          # Cinearr alone
+docker compose --profile qbittorrent up -d    # with qBittorrent
+```
+
+Then open `http://SERVER:7979` and sign in with `admin` / `admin`; a new password is asked at once.
+
+| Path in the container | Content |
+|---|---|
+| `/config` | Data folder of Cinearr: settings, library, log, account (`auth.json`) |
+| `/data` | Torrents and library, in **one** folder so that imports use hard links: `/data/torrents` for the downloads, `/data/media/movies` and `/data/media/tv` for the films and series folders |
+
+| Port | Use |
+|---|---|
+| `7979` | Interface |
+| `51420` TCP and UDP | Incoming connections of the integrated torrent client |
+
+- **Folders**: create them before the first start, owned by `PUID`:`PGID`; a folder created by Docker belongs to root and Cinearr cannot write to it. In the wizard, type the paths as the container sees them (`/data/media/movies`, `/data/torrents`).
+- **Torrent client**: the integrated client works as is. With the qBittorrent of the compose file, use the address `http://qbittorrent:8080`, the user name and the temporary password shown by `docker compose logs qbittorrent`, and `/data/torrents` as its download folder. A VPN container (gluetun) is given as an example in comments.
+- **No credentials** go into the compose file or the environment: the account is created at the first login.
+- **Update**: `docker compose pull && docker compose up -d`. The update notice of Cinearr gives this command.
+- **Health**: the image checks `GET /api/health` (`cinearr -healthcheck`); `docker ps` shows *healthy*.
+- **Build the image yourself**: `docker build --build-arg VERSION=0.8.0 -t cinearr .` at the root of the repository.
 
 ## Safety
 
