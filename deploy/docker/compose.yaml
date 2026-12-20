@@ -1,0 +1,87 @@
+# Cinearr with Docker Compose (see docs/guide.md#docker).
+#
+#   cp .env.example .env          # then adjust PUID, PGID, TZ, DATA_DIR
+#   mkdir -p config data/torrents data/media/movies data/media/tv
+#   docker compose up -d                          # Cinearr alone
+#   docker compose --profile qbittorrent up -d    # with qBittorrent
+#
+# Open http://SERVER:7979 and sign in with admin / admin: a new password is
+# asked at once. No credential goes in this file or in .env.
+#
+# One /data folder for the torrents and the library: Cinearr imports with
+# hard links (no copy, no double space) only inside one file system.
+#   /data/torrents       downloads of the torrent client
+#   /data/media/movies   films folder of Cinearr
+#   /data/media/tv       series folder of Cinearr
+
+name: cinearr
+
+networks:
+  cinearr:
+
+services:
+  cinearr:
+    image: ghcr.io/garmubu/cinearr:${CINEARR_TAG:-latest}
+    container_name: cinearr
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - ./config:/config
+      - ${DATA_DIR:-./data}:/data
+    ports:
+      - "7979:7979"          # interface
+      - "51420:51420/tcp"    # integrated torrent client (incoming connections)
+      - "51420:51420/udp"
+    restart: unless-stopped
+    networks:
+      - cinearr
+
+  # Optional: qBittorrent, started with --profile qbittorrent. In Cinearr,
+  # Settings › Torrent client: address http://qbittorrent:8080 and the user
+  # name and password shown in the log of qBittorrent at its first start
+  # (docker compose logs qbittorrent); downloads go to /data/torrents.
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    profiles: ["qbittorrent"]
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Etc/UTC}
+      WEBUI_PORT: 8080
+    volumes:
+      - ./qbittorrent:/config
+      - ${DATA_DIR:-./data}:/data
+    ports:
+      - "8080:8080"
+      - "6881:6881/tcp"
+      - "6881:6881/udp"
+    restart: unless-stopped
+    networks:
+      - cinearr
+
+  # Example: the torrent traffic through a VPN with gluetun
+  # (https://github.com/qdm12/gluetun). Uncomment, fill in the variables of
+  # your provider in its documentation, then in the qbittorrent service
+  # replace "networks" with network_mode: "service:gluetun", move its
+  # "ports" to gluetun, and use http://gluetun:8080 in Cinearr.
+  #
+  # gluetun:
+  #   image: qmcgaw/gluetun:latest
+  #   container_name: gluetun
+  #   cap_add:
+  #     - NET_ADMIN
+  #   devices:
+  #     - /dev/net/tun:/dev/net/tun
+  #   environment:
+  #     VPN_SERVICE_PROVIDER: ""
+  #     VPN_TYPE: wireguard
+  #     TZ: ${TZ:-Etc/UTC}
+  #   ports:
+  #     - "8080:8080"
+  #     - "6881:6881/tcp"
+  #     - "6881:6881/udp"
+  #   restart: unless-stopped
+  #   networks:
+  #     - cinearr

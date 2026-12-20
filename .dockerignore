@@ -1,0 +1,16 @@
+# only what "go build ./cmd/cinearr" needs goes into the build context
+.git
+.github
+bin
+dist
+data
+docs
+deploy
+packaging
+tools
+**/testdata
+**/*_test.go
+*.md
+Dockerfile
+.dockerignore
+.env

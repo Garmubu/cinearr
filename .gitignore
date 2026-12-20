@@ -5,3 +5,10 @@
 *.log
 /e2e-shots/
 *.syso
+
+# Docker Compose: local state next to compose.yaml
+deploy/docker/.env
+deploy/docker/config/
+deploy/docker/data/
+deploy/docker/qbittorrent/
+/cinearr

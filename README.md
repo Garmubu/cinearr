@@ -41,7 +41,7 @@ The programs are not signed, so the first launch shows a warning:
 - **Windows**: *“Windows protected your PC”*, click *More info › Run anyway*.
 - **macOS**: right-click Cinearr › *Open* (or *System Settings › Privacy & Security › Open Anyway*).
 
-Installing, updating and uninstalling are explained in the [user guide](docs/guide.md#install-update-and-uninstall).
+Installing, updating and uninstalling are explained in the [user guide](docs/guide.md#install-update-and-uninstall). For a NAS or a home server, a Docker image runs Cinearr with a login: see [Docker](docs/guide.md#docker).
 
 ## Getting started
 

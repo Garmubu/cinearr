@@ -36,13 +36,20 @@ func main() {
 	debugMode := flag.Bool("debug", false, "detailed log: every request to the sites, TMDB and the torrent client (secrets hidden)")
 	version := flag.Bool("version", false, "print the version and exit")
 	resetPassword := flag.Bool("reset-password", false, "server mode: put back the account admin / admin (to be changed at the next login) and exit")
+	healthcheck := flag.Bool("healthcheck", false, "check that the Cinearr listening on -listen (default 127.0.0.1:7979) answers, for the HEALTHCHECK of Docker; exit status 0 or 1")
 	flag.Parse()
 	if *version {
 		fmt.Println(api.Version)
 		return
 	}
+	if *healthcheck {
+		os.Exit(checkHealth(*listen))
+	}
 
 	dir := *dataDir
+	if dir == "" {
+		dir = os.Getenv("CINEARR_DATA") // the Docker image: /config
+	}
 	if dir == "" {
 		dir = store.DataDir()
 	}
@@ -195,6 +202,34 @@ func main() {
 	defer done()
 	_ = srv.Shutdown(shutdown)
 	a.Close()
+}
+
+// checkHealth asks GET /api/health of the Cinearr listening on listen and
+// returns the exit status: 0 when it answers, 1 otherwise.
+func checkHealth(listen string) int {
+	if listen == "" {
+		listen = "127.0.0.1:7979"
+	}
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if ip := net.ParseIP(strings.Trim(host, "[]")); host == "" || ip != nil && ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get("http://" + net.JoinHostPort(strings.Trim(host, "[]"), port) + "/api/health")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, "health check:", resp.Status)
+		return 1
+	}
+	return 0
 }
 
 // isLoopback reports whether a listen address only accepts connections
