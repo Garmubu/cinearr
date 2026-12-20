@@ -350,18 +350,31 @@ The folder is listed in [Install, update and uninstall](#install-update-and-unin
 ### Command line
 
 ```
-cinearr [-data FOLDER] [-browser] [-no-window] [-debug] [-listen ADDRESS:PORT]
+cinearr [-data FOLDER] [-browser] [-no-window] [-debug] [-listen ADDRESS:PORT] [-reset-password]
 ```
 
 | Option | Effect |
 |---|---|
 | `-data` | Use another data folder |
 | `-browser` | Open the interface in the default browser instead of an application window |
-| `-no-window` | Server mode, without window (NAS, home server) |
+| `-no-window` | Run without window; the interface stays reachable in a browser at the address of Cinearr |
 | `-debug` | Detailed log from the start |
-| `-listen ADDRESS:PORT` | Advanced: listen on another address. Cinearr is made for use on your own computer and has no login, so never expose it beyond a network you fully trust |
+| `-listen ADDRESS:PORT` | Listen on another address. An address of the network (`0.0.0.0:7979`, `192.168.1.10:7979`) starts the [server mode](#server-mode), with a login |
+| `-reset-password` | Server mode: put back the account `admin` / `admin` (a new password is asked at the next login), then exit |
 
 Closing the window stops Cinearr (there is no *Quit* button); downloads continue in the torrent client and are imported at the next launch.
+
+### Server mode
+
+Cinearr can run on a NAS or a home server and be used from a browser on another device. The server mode starts when Cinearr listens on an address of the network (`-listen 0.0.0.0:7979`) or when the environment variable `CINEARR_SERVER=1` is set (the Docker image sets it). The desktop application is unchanged.
+
+- **Login**: every page asks for a user name and a password. At the first login, use `admin` / `admin`: Cinearr then asks for a new password (8 characters at least, other than `admin`) before anything else. *Stay signed in* keeps the session for 30 days; otherwise it ends with the browser session, and in any case after 24 hours. **Sign out** is in the sidebar.
+- **Account**: *Settings › General › Access* changes the user name and the password (the current password is asked; the other sessions end) and creates an **API key** for scripts, sent in the `X-Api-Key` header.
+- **Failed logins**: after 5 failures from one address, that address is refused for 15 minutes; failures are written to the log.
+- **Forgotten password**: stop Cinearr and run it once with `-reset-password` (with Docker: `docker compose run --rm cinearr -reset-password`), then sign in with `admin` / `admin`.
+- **No player on the server**: the films and episodes show **Download the file** instead of **Play** (the download can resume, and a player can open the link directly). The *Player* tab, the installation of players and the folder dialogs are hidden: type the paths of the folders as the server sees them.
+- **Updates**: with Docker, the update notice gives the command to run: `docker compose pull && docker compose up -d`.
+- **HTTPS**: put Cinearr behind a reverse proxy (Caddy, Nginx, Traefik) to reach it from outside your network. The session cookie is marked *Secure* when the proxy sends `X-Forwarded-Proto: https`.
 
 ## Safety
 

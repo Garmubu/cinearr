@@ -54,7 +54,8 @@ function episodePanel(s, e) {
   return `<div class="ep-detail">
     <div class="ep-main">
       ${e.overview ? `<p class="ep-full">${esc(e.overview)}</p>` : ''}
-      ${e.file ? `<div class="row wrap"><button class="primary big" data-act="ep-play" ${attrs}>${ICON.play}${esc(t('Play'))}</button>${subtitlePick(`ep-sub-${e.season}-${e.number}`, subs, e.file.embedded)}
+      ${e.file ? `<div class="row wrap">${canPlay() ? `<button class="primary big" data-act="ep-play" ${attrs}>${ICON.play}${esc(t('Play'))}</button>${subtitlePick(`ep-sub-${e.season}-${e.number}`, subs, e.file.embedded)}`
+    : fileLink(`/api/series/${s.tmdbId}/file?season=${e.season}&episode=${e.number}`, true)}
         <span class="tag q">${esc(e.file.qualityName)}</span><span class="muted">${size(e.file.size)}</span></div>
         <div class="rel-title muted" style="margin-top:6px">${esc(e.file.releaseTitle || '')}</div>` : `<p class="muted">${esc(t('Not downloaded yet: tick it and start a search, or use the manual search.'))}</p>`}
       <h3>${esc(t('Subtitles'))}</h3>

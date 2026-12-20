@@ -63,6 +63,9 @@ func (s *Server) settingsRoutes(h handle) {
 	h("POST /api/players/{id}/install", s.installPlayer)
 	h("GET /api/qualities", func(w http.ResponseWriter, r *http.Request) (any, error) { return quality.Definitions, nil })
 	h("POST /api/fs/pick", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if s.ServerMode {
+			return nil, errServerMode()
+		}
 		dir := r.URL.Query().Get("type") != "file"
 		p, err := pickPath(dir, r.URL.Query().Get("title"))
 		if err != nil {
@@ -275,6 +278,9 @@ func (s *Server) players(w http.ResponseWriter, r *http.Request) (any, error) {
 // installPlayer downloads a player in the background; the interface polls
 // /api/players for the progress.
 func (s *Server) installPlayer(w http.ResponseWriter, r *http.Request) (any, error) {
+	if s.ServerMode {
+		return nil, errServerMode()
+	}
 	id := r.PathValue("id")
 	if !player.CanInstall(id) {
 		if h := player.InstallHint(id); h != "" {

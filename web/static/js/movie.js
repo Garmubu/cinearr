@@ -21,7 +21,7 @@ function viewMovie(v, id) {
           <dt>${esc(t('Indexer'))}</dt><dd>${esc(d.indexer)}</dd><dt>${esc(t('Checked'))}</dt><dd>${d.checked ? `<span class="ok-text">${esc(cap(t('safe content')))}</span>` : `<span class="warn-text">${esc(cap(t('waiting for metadata')))}</span>`}</dd></dl>
         <div class="rel-title muted" style="margin-top:12px">${esc(d.releaseTitle)}</div>
         <div class="row" style="margin-top:14px;flex-wrap:wrap">
-          ${p > 3 && d.checked ? `<button data-act="play-live">${ICON.play}${esc(t('Play while downloading'))}</button>` : ''}
+          ${p > 3 && d.checked && canPlay() ? `<button data-act="play-live">${ICON.play}${esc(t('Play while downloading'))}</button>` : ''}
           <button class="danger" data-act="cancel">${ICON.x}${esc(t('Cancel'))}</button></div></div>` : '';
     const sideFile = m.file ? `<div class="card"><h2>${esc(t('File'))}</h2>
         <dl class="kv"><dt>${esc(t('Quality'))}</dt><dd><span class="tag q">${esc(m.file.qualityName)}</span></dd><dt>${esc(t('Size'))}</dt><dd>${size(m.file.size)}</dd>
@@ -45,7 +45,8 @@ function viewMovie(v, id) {
             <div class="overview">${esc(m.overview || '')}</div>
             ${m.statusMessage ? `<div class="callout warn" style="max-width:760px">${esc(cap(m.statusMessage))}</div>` : ''}
             <div class="actions">
-              ${m.file ? `<button class="primary big" data-act="play">${ICON.play}${esc(t('Play'))}</button>${subtitlePick('play-sub', m.subtitles, m.file.embedded)}` : ''}
+              ${m.file && canPlay() ? `<button class="primary big" data-act="play">${ICON.play}${esc(t('Play'))}</button>${subtitlePick('play-sub', m.subtitles, m.file.embedded)}` : ''}
+              ${m.file && !canPlay() ? fileLink(`/api/movies/${m.tmdbId}/file`, true) : ''}
               <button class="${m.file || d ? '' : 'primary'}" data-act="autosearch" ${busy ? 'disabled' : ''}>${busy ? `<span class="spinner"></span>${esc(t('Searching…'))}` : ICON.bolt + esc(m.file ? t('Search for a better release') : t('Automatic search'))}</button>
               <button data-act="manual">${ICON.list}${esc(t('Manual search'))}</button>
               ${trailer ? `<a class="btn" href="https://www.youtube.com/watch?v=${esc(trailer.key)}" target="_blank" rel="noopener">${ICON.play}${esc(t('Trailer'))}</a>` : ''}
