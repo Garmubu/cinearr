@@ -21,6 +21,9 @@ func (s *Server) mediaRoutes(h handle, base string, ref func(id int, r *http.Req
 		}))
 	}
 	route("POST", "/play", func(ctx context.Context, m app.Ref, r *http.Request) (any, error) {
+		if s.ServerMode {
+			return nil, errServerMode()
+		}
 		choice, err := app.ParseSubtitleChoice(r.URL.Query().Get("sub"))
 		if err != nil {
 			return nil, err

@@ -20,6 +20,7 @@ import (
 
 	"cinearr/internal/api"
 	"cinearr/internal/app"
+	"cinearr/internal/auth"
 	"cinearr/internal/desktop"
 	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
@@ -34,6 +35,7 @@ func main() {
 	browser := flag.Bool("browser", false, "open in the default browser instead of a dedicated window")
 	debugMode := flag.Bool("debug", false, "detailed log: every request to the sites, TMDB and the torrent client (secrets hidden)")
 	version := flag.Bool("version", false, "print the version and exit")
+	resetPassword := flag.Bool("reset-password", false, "server mode: put back the account admin / admin (to be changed at the next login) and exit")
 	flag.Parse()
 	if *version {
 		fmt.Println(api.Version)
@@ -46,6 +48,13 @@ func main() {
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		fatal(err)
+	}
+	if *resetPassword {
+		if err := auth.Reset(dir); err != nil {
+			fatal(err)
+		}
+		fmt.Println("The account is back to admin / admin; a new password is asked at the next login.")
+		return
 	}
 	logger, closeLog := diag.Setup(dir, *debugMode)
 	defer closeLog()
@@ -84,9 +93,23 @@ func main() {
 		addr = fmt.Sprintf("127.0.0.1:%d", port)
 	}
 	url := "http://" + strings.Replace(addr, "0.0.0.0", "127.0.0.1", 1) + "/"
+	if strings.HasPrefix(addr, ":") {
+		url = "http://127.0.0.1" + addr + "/"
+	}
+	// server mode: listening on the network, or in Docker (CINEARR_SERVER=1)
+	docker := os.Getenv("CINEARR_SERVER") == "1"
+	serverMode := docker || !isLoopback(addr)
+	if serverMode {
+		*noWindow = true
+		logger.Printf("server mode: the interface asks for a user name and password")
+	}
 
 	// single instance: if Cinearr already runs, just show it
 	if alreadyRunning(url) {
+		if serverMode {
+			logger.Printf("Cinearr is already running on %s", url)
+			return
+		}
 		// its window, when it shows one (Windows), or a new one
 		if !*browser && desktop.ShowProfileWindow(windowProfile(dir)) {
 			logger.Printf("Cinearr is already running, showing its window")
@@ -99,12 +122,15 @@ func main() {
 	// a window left open by a Cinearr that stopped (for an update, for
 	// instance) shows an interface that no longer answers: it is closed, so
 	// that only the new one is shown
-	ownWindow := !*noWindow && !*browser
+	ownWindow := !*noWindow && !*browser && !serverMode
 	if ownWindow && desktop.CloseProfileWindows(windowProfile(dir), 5*time.Second) {
 		logger.Printf("window: closed a window left by a previous run")
 	}
 
 	ln, err := net.Listen("tcp", addr)
+	if err != nil && serverMode {
+		fatal(err) // a server keeps its address
+	}
 	if err != nil {
 		// port taken by something else: fall back to a random local port
 		ln, err = net.Listen("tcp", "127.0.0.1:0")
@@ -120,7 +146,12 @@ func main() {
 	diag.Go("download monitoring", func() { a.Run(ctx) })
 
 	apiServer := &api.Server{App: a, UI: web.Files(), Quit: cancel, ForceDebug: *debugMode,
-		AllowAnyHost: *listen != "" && !strings.HasPrefix(*listen, "127.0.0.1")}
+		AllowAnyHost: serverMode, ServerMode: serverMode, Docker: docker}
+	if serverMode {
+		if apiServer.Auth, err = auth.Open(dir); err != nil {
+			fatal(err)
+		}
+	}
 	srv := &http.Server{Handler: apiServer.Handler(), ReadHeaderTimeout: 10 * time.Second, ErrorLog: logger}
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -164,6 +195,20 @@ func main() {
 	defer done()
 	_ = srv.Shutdown(shutdown)
 	a.Close()
+}
+
+// isLoopback reports whether a listen address only accepts connections
+// from this computer ("127.0.0.1:7979", "localhost:7979", "[::1]:7979").
+func isLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
 }
 
 // watchHeartbeat stops the application once the interface has not called

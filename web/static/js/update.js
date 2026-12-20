@@ -16,7 +16,10 @@ async function updateNotice() {
   el.className = 'toast update-notice';
   el.id = 'update-notice';
   el.dataset.version = r.latest;
-  el.innerHTML = `<div>${te('A new version of Cinearr ({version}) is available. Do you want to update it?', { version: r.latest })}</div>
+  el.innerHTML = state.status?.canSelfUpdate === false
+    ? `<div>${te('A new version of Cinearr ({version}) is available. To update the container:', { version: r.latest })} <code>docker compose pull &amp;&amp; docker compose up -d</code></div>
+    <div class="row"><button class="small primary" data-act="update-notice-no">${esc(t('OK'))}</button></div>`
+    : `<div>${te('A new version of Cinearr ({version}) is available. Do you want to update it?', { version: r.latest })}</div>
     <div class="row"><button class="small" data-act="update-notice-no">${esc(t('No'))}</button><button class="small primary" data-act="update-notice-yes">${esc(t('Yes'))}</button></div>`;
   $('#toasts').append(el);
 }

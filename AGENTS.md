@@ -24,7 +24,7 @@ Before declaring a change done: `gofmt -l .` is empty, `make test` passes and, f
 
 1. **No new dependencies.** `go.mod` has no `require`; keep it so. No npm, no bundler, no framework for the interface.
 2. **CGO_ENABLED=0** must keep working on Windows, macOS and Linux (amd64 and arm64). OS-specific code goes in files with build constraints (`*_windows.go`, `*_other.go`, `disk_unix.go`).
-3. **Safety is a feature.** Never execute downloaded files. Keep the content checks before sending a release (`torrent.Inspect` in `app/release.go`), on magnet metadata (`app/monitor.go`) and at import (`app/importer.go`). Do not weaken the API guard (localhost only, `X-Cinearr: 1` header on non-GET requests) or the content security policy in `internal/api/api.go`.
+3. **Safety is a feature.** Never execute downloaded files. Keep the content checks before sending a release (`torrent.Inspect` in `app/release.go`), on magnet metadata (`app/monitor.go`) and at import (`app/importer.go`). Do not weaken the API guard (localhost only, `X-Cinearr: 1` header on non-GET requests), the content security policy in `internal/api/api.go` or, in server mode, the login (`internal/api/auth.go`, `internal/auth`): a new route is protected by default, and only the login page and what it loads are in `publicPaths`.
 4. **Secrets.** Settings hold passwords, API keys and cookies. Never log them on purpose: the log writer cleans every line with `diag.RedactText` (Sonarr's rules: keys, passwords, tokens, cookies, passkeys, e-mails, user names in home paths), and URLs go through `diag.RedactURL`; add a rule in `internal/diag/redact.go` (with a test) for any new kind of secret. The application keys of OpenSubtitles.com and TMDB are injected at build time from the `OPENSUBTITLES_API_KEY` and `TMDB_API_KEY` environment variables (repository secrets for releases) and must never be committed. A key the user enters always comes first; when a service refuses a built-in key, the error says so and leads to the settings (`app.KeyProblems`).
 5. **Every user-facing string is translated** (see Translations). English is the source language.
 6. **Ported code stays faithful.** Regular expressions from Radarr, Sonarr and Prowlarr use .NET syntax and run on `internal/rx`: do not rewrite them for Go's `regexp`. Name the original class or file in a comment, and add new borrowings to `CREDITS.md`.
@@ -35,7 +35,7 @@ Before declaring a change done: `gofmt -l .` is empty, `make test` passes and, f
 
 ```
 cmd/cinearr/            entry point: flags, data folder, single instance, window, shutdown
-web/                    embedded interface (embed.go) — static/ = index.html, app.css, js/ (one script per view)
+web/                    embedded interface (embed.go) — static/ = index.html, login.html (server mode), app.css, js/ (one script per view, login.js for the login page)
 internal/
   api/                  HTTP JSON API under /api, used only by the interface
     api.go              server, guard, route table, status, activity
@@ -48,6 +48,7 @@ internal/
     recycle.go          Recycle bin tab: content of the bins, deletion by the ids of the listing (never by path)
     search.go           manual searches streamed as the indexers answer (NDJSON, …/search/stream)
     indexers.go         indexers, proxy test, paused sources
+    auth.go             server mode: login page and account routes, authorize (session cookie or X-Api-Key), health check, download of a video with byte ranges
     diagnostic.go       log, crash report, diagnostic zip (secrets redacted)
   app/                  orchestration (the "service" layer)
     app.go              App struct, cached clients, busy flags, history, background loop
@@ -71,6 +72,7 @@ internal/
   indexer/              manager (parallel searches, progress as each indexer answers, private trackers), repository (Prowlarr definitions), torznab.go
   indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, search
   indexer/native/       built-in indexers ported from the C# of Prowlarr, for sites with no YAML definition: native.go (registry, requests, rate limits, categories), one file per site or family (xthor.go, avistaz.go, hdbits.go, ptp.go, btn.go, beyondhd.go, filelist.go, iptorrents.go, torrentday.go), UPSTREAM.json, testdata (recorded answers)
+  auth/                 server mode: the account (PBKDF2-SHA256), sessions (hashed tokens), API key, failed logins, auth.json
   dlclient/             torrent clients behind one interface: qbittorrent, transmission, deluge, utorrent, builtin (the integrated client)
   bt/                   integrated BitTorrent client (beta): meta.go (metainfo, safe paths), storage.go (files, single writer), wire.go and peer.go (peer protocol), tracker.go (HTTP and UDP), runner.go (loop of a torrent: pieces, choking, ut_metadata, seeding), session.go (queue of one download at a time, persistence, incoming connections)
   qbit/                 qBittorrent Web API client (used by dlclient)
@@ -116,6 +118,7 @@ tools/release/          package.sh: every file of a release
 - **Strict CSP**: no inline handlers or scripts. Clicks are delegated: elements carry `data-act="name"` and each view adds its handlers to the `actions` object with `Object.assign(actions, {…})`. Checkboxes keep their native behaviour.
 - Escape every dynamic value with `esc()`; translate with `t('English text', {params})` (or `te()` when the result goes into HTML and contains user data).
 - `refreshStatus()` polls `/api/status`, `/api/movies` and `/api/series` every 3 s and calls `state.refresh` to redraw the current view.
+- Server mode: `serverMode()` and `canPlay()` (from `/api/status`) replace what needs the computer of the user (playback, players, native dialogs) with what works in a remote browser (`fileLink()` to download a video); `body.server-mode` hides the buttons `data-act="pick"`, `"pick-file"` and `"open-logs"`. The login page (`login.html`, `js/login.js`) is standalone and shares no code with the interface.
 
 ### Translations
 

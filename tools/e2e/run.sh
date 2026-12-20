@@ -3,6 +3,8 @@
 #   1. series_api.py  - the series flow through the API
 #   2. drive_ui.py    - the whole interface with Playwright (setup wizard,
 #                       films, series, settings, reset)
+#   3. server_ui.py   - the server mode (CINEARR_SERVER=1): login, forced
+#                       change of the password, account, sign-out
 # Needs Python 3 and Playwright: pip install playwright && playwright install chromium
 set -e
 cd "$(dirname "$0")/../.."
@@ -22,7 +24,7 @@ start() {
 		sleep 0.1
 	done
 }
-stop() { kill $pid 2>/dev/null; wait $pid 2>/dev/null || true; }
+stop() { kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true; }
 trap stop EXIT
 
 start
@@ -30,3 +32,6 @@ python3 tools/e2e/series_api.py
 stop
 start
 python3 tools/e2e/drive_ui.py
+stop
+go build -o bin/cinearr-e2e ./cmd/cinearr
+python3 tools/e2e/server_ui.py

@@ -128,9 +128,10 @@ function viewSeries(v, id) {
       const attrs = `data-season="${e.season}" data-episode="${e.number}"`;
       const acts = [];
       if (e.file) {
-        acts.push(`<button class="primary play-btn" data-act="ep-play" ${attrs}>${ICON.play}${esc(t('Play'))}</button>`);
+        acts.push(canPlay() ? `<button class="primary play-btn" data-act="ep-play" ${attrs}>${ICON.play}${esc(t('Play'))}</button>`
+          : `<a class="btn primary play-btn" href="/api/series/${s.tmdbId}/file?season=${e.season}&amp;episode=${e.number}" download title="${esc(t('Download the file'))}">${ICON.downloads}${esc(t('File'))}</a>`);
         acts.push(`<button data-act="ep-subs" ${attrs} title="${esc(t('Search subtitles'))}">${ICON.sub}${esc(t('Subtitles'))}</button>`);
-      } else if (d && d.checked && (d.progress || 0) > 0.03) {
+      } else if (d && d.checked && (d.progress || 0) > 0.03 && canPlay()) {
         acts.push(`<button class="play-btn" data-act="ep-play-live" ${attrs} title="${esc(t('Play while downloading'))}">${ICON.play}${esc(t('Play'))}</button>`);
       }
       if (can) acts.push(`<button class="ghost" data-act="ep-manual" ${attrs} title="${esc(t('Manual search'))}" aria-label="${esc(t('Manual search'))}">${ICON.list}</button>`);

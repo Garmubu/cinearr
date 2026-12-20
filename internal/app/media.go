@@ -530,6 +530,18 @@ func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice) error {
 	return nil
 }
 
+// MediaFile is the path of the video of a film or an episode in the library.
+func (a *App) MediaFile(r Ref) (string, error) {
+	md, err := a.media(r)
+	if err != nil {
+		return "", err
+	}
+	if md.file == nil || md.file.Path == "" {
+		return "", i18n.New("no file in the library")
+	}
+	return md.file.Path, nil
+}
+
 func subtitlePaths(subs []model.SubtitleFile) []string {
 	out := make([]string, 0, len(subs))
 	for _, s := range subs {

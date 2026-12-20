@@ -4,6 +4,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [0.8.0]
 
+- **Server mode**: listening on the network (`-listen 0.0.0.0:7979`) or `CINEARR_SERVER=1` protects the interface with a login page (`admin` / `admin` at the first login, then a new password is required), sessions with *Stay signed in*, a limit on failed logins, an optional API key for scripts and `-reset-password`. Films and episodes are downloaded from the browser instead of played on the server. The desktop application is unchanged.
 - Built-in indexers, ported from Prowlarr: Xthor, the AvistaZ family (AvistaZ, PrivateHD, CinemaZ, ExoticaZ, AnimeZ), BeyondHD, BroadcasTheNet, FileList.io, HDBits, IPTorrents, PassThePopcorn and TorrentDay. These sites have no YAML definition: they now appear in the list of sites with a *Built-in* tag, with their own fields (passkey, API key, session cookie…), and take part in the automatic and manual searches like the other indexers. The PID of the AvistaZ family is hidden in the log and the diagnostic like the other secrets.
 
 ## [0.7.3]

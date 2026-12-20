@@ -46,7 +46,7 @@ function readBinds(obj, root = document) {
 let edit = null; // settings being edited (all tabs)
 let settingsTab = 'general';
 const SETTINGS_TABS = () => [['general', t('General')], ['client', t('Torrent client')], ['library', t('Library')], ['recycle', t('Recycle bin')], ['lists', t('Lists')], ['quality', t('Quality')],
-  ['subtitles', t('Subtitles')], ['player', t('Player')], ['data', t('Data and diagnostics')]];
+  ['subtitles', t('Subtitles')], ...(canPlay() ? [['player', t('Player')]] : []), ['data', t('Data and diagnostics')]];
 
 async function viewSettings(v, tab) {
   setLoading(v);
@@ -93,7 +93,7 @@ function drawSettingsTab() {
   let html = '';
   switch (settingsTab) {
     case 'general':
-      html = `<div class="card"><h2>${esc(t('Interface'))}</h2>
+      html = `${serverMode() ? '<div class="card" id="access-card"></div>' : ''}<div class="card"><h2>${esc(t('Interface'))}</h2>
         ${select(s, 'uiLanguage', t('Language of the interface'), UI_LANGUAGES)}
         </div>
         <div class="card"><h2>${esc(t('Film information'))}</h2>${keyProblem('general')}
@@ -201,6 +201,7 @@ function drawSettingsTab() {
       break;
   }
   box.innerHTML = html;
+  if (settingsTab === 'general' && serverMode()) drawAccess();
   if (settingsTab === 'player') drawPlayers();
   if (settingsTab === 'subtitles') drawSubProviders();
   if (settingsTab === 'lists') drawImportLists();
@@ -532,7 +533,50 @@ function subConfigModal(cfg, index) {
   };
 }
 
+// drawAccess fills the card of the account (server mode): user name and
+// password, and the API key for scripts.
+async function drawAccess() {
+  const box = $('#access-card');
+  if (!box) return;
+  let a;
+  try { a = await api('GET', '/auth/state'); } catch (e) { box.innerHTML = `<p class="bad-text">${esc(e.message)}</p>`; return; }
+  box.innerHTML = `<h2>${esc(t('Access'))}</h2><p class="card-sub">${esc(t('Cinearr runs as a server: the interface asks for this user name and password.'))}</p>
+    <div class="grid2">
+      <div class="field"><label for="acc-user">${esc(t('User name'))}</label><input id="acc-user" value="${esc(a.username || '')}" autocomplete="username"></div>
+      <div class="field"><label for="acc-current">${esc(t('Current password'))}</label><input id="acc-current" type="password" autocomplete="current-password"></div>
+      <div class="field"><label for="acc-new">${esc(t('New password'))}</label><input id="acc-new" type="password" autocomplete="new-password"><div class="hint">${esc(t('At least 8 characters.'))}</div></div>
+      <div class="field"><label for="acc-confirm">${esc(t('Confirm the new password'))}</label><input id="acc-confirm" type="password" autocomplete="new-password"></div>
+    </div>
+    <div class="row"><button class="small" data-act="change-password">${esc(t('Change the user name and password'))}</button><span id="acc-result" class="muted"></span></div>
+    <h3 style="margin-top:18px">${esc(t('API key'))}</h3>
+    <p class="hint">${esc(t('Lets scripts call the API of Cinearr with the X-Api-Key header, without signing in.'))}</p>
+    <div class="row">${a.apiKey ? `<input class="mono" readonly value="${esc(a.apiKey)}" style="max-width:560px">` : `<span class="muted">${esc(t('No API key.'))}</span>`}
+      <button class="small" data-act="api-key-new">${esc(a.apiKey ? t('Replace the key') : t('Create a key'))}</button>
+      ${a.apiKey ? `<button class="small ghost danger" data-act="api-key-remove">${esc(t('Remove the key'))}</button>` : ''}</div>`;
+}
+
 Object.assign(actions, {
+  'change-password': async () => {
+    const out = $('#acc-result');
+    const pw = $('#acc-new').value;
+    if (pw !== $('#acc-confirm').value) { out.innerHTML = `<span class="bad-text">${esc(t('The two passwords differ.'))}</span>`; return; }
+    try {
+      await api('POST', '/auth/password', { current: $('#acc-current').value, username: $('#acc-user').value.trim(), password: pw });
+      toast(t('User name and password changed'), 'ok');
+      drawAccess();
+    } catch (e) { out.innerHTML = `<span class="bad-text">${esc(e.message)}</span>`; }
+  },
+  'api-key-new': async () => {
+    try { await api('POST', '/auth/apikey'); drawAccess(); } catch (e) { fail(e); }
+  },
+  'api-key-remove': async () => {
+    if (!(await confirmBox(t('Remove the key'), esc(t('Scripts using this key will be refused.')), t('Remove')))) return;
+    try { await api('DELETE', '/auth/apikey'); drawAccess(); } catch (e) { fail(e); }
+  },
+  logout: async () => {
+    try { await api('POST', '/auth/logout'); } catch (e) { /* signed out anyway */ }
+    location.href = '/login';
+  },
   'reset-app': () => resetModal(),
   'check-update': async () => {
     const out = $('#update-result');
@@ -541,7 +585,8 @@ Object.assign(actions, {
       const r = await api('GET', '/update');
       if (!r.newer) { out.innerHTML = `<span class="ok-text">✓ ${esc(t('Cinearr is up to date ({version}).', { version: r.current }))}</span>`; return; }
       out.innerHTML = `<span class="warn-text">${esc(t('Version {version} is available.', { version: r.latest }))}</span>
-        ${r.installer ? `<button class="small primary" data-act="run-update">${esc(t('Update now'))}</button>` : (safeUrl(r.url) ? `<a class="btn small" href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener">${esc(t('Download'))}</a>` : '')}`;
+        ${state.status?.canSelfUpdate === false ? `<span>${esc(t('Update the container:'))} <code>docker compose pull &amp;&amp; docker compose up -d</code></span>`
+    : r.installer ? `<button class="small primary" data-act="run-update">${esc(t('Update now'))}</button>` : (safeUrl(r.url) ? `<a class="btn small" href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener">${esc(t('Download'))}</a>` : '')}`;
     } catch (e) { out.innerHTML = `<span class="bad-text">${esc(e.message)}</span>`; }
   },
   'proxy-test': async () => {

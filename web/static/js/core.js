@@ -82,8 +82,21 @@ async function api(method, path, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const j = await r.json().catch(() => ({}));
+  // server mode: the session has ended, or the password must be changed
+  if ((r.status === 401 || (r.status === 403 && state.status?.serverMode)) && !path.startsWith('/auth/')) { location.href = '/login'; }
   if (!r.ok) throw new Error(cap(j.error || r.statusText));
   return j;
+}
+
+// serverMode: Cinearr runs as a server (Docker, network); nothing runs on
+// the computer of the user (no player, no native dialog).
+function serverMode() { return !!state.status?.serverMode; }
+function canPlay() { return state.status?.canPlay !== false; }
+
+// fileLink is the download of the video of a film or an episode, shown
+// instead of the playback when Cinearr runs as a server.
+function fileLink(url, big) {
+  return `<a class="btn primary${big ? ' big' : ''}" href="${esc(url)}" download>${ICON.downloads}${esc(t('Download the file'))}</a>`;
 }
 
 /* JavaScript errors are sent to the server log (Activity › Log). */
@@ -253,11 +266,13 @@ function renderNav() {
   const s = state.status;
   if (!s) return;
   const qOk = !s.syncError;
+  document.body.classList.toggle('server-mode', !!s.serverMode);
   $('#side-status').innerHTML = `
     ${s.setupDone ? `<div title="${esc(cap(s.syncError))}"><span class="dot ${qOk ? 'ok' : 'bad'}"></span>${esc(qOk ? t('{name} connected', { name: clientName() }) : t('{name} unreachable', { name: clientName() }))}</div>` : ''}
-    <div><span class="dot ${s.playerFound ? 'ok' : 'bad'}"></span>${esc(s.playerFound ? t('Player ready') : t('Player not found'))}</div>
+    ${s.canPlay === false ? '' : `<div><span class="dot ${s.playerFound ? 'ok' : 'bad'}"></span>${esc(s.playerFound ? t('Player ready') : t('Player not found'))}</div>`}
     <div><span class="dot ${s.indexers ? 'ok' : 'bad'}"></span>${esc(plural(s.indexers, '{n} indexer', '{n} indexers'))}</div>
     ${(s.keyProblems || []).map((p) => `<a href="#/settings/${esc(p.tab)}" title="${esc(p.message)}"><span class="dot bad"></span>${esc(t('{name}: key to replace', { name: p.service }))}</a>`).join('')}
+    ${s.serverMode ? `<a href="#" data-act="logout">${esc(t('Sign out'))}</a>` : ''}
     <div class="muted" style="margin-top:6px">v${esc(s.version)}</div>`;
 }
 

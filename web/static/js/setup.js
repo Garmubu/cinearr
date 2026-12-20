@@ -10,7 +10,7 @@ function rememberStep() { try { localStorage.setItem('cinearr.setupStep', String
 let draft = null;
 // The TMDB step is only shown when Cinearr was built without its own TMDB
 // key; otherwise a key of the user's own goes in Settings › General.
-const SETUP_STEPS = () => ['welcome', ...(state.status?.tmdbBuiltin ? [] : ['tmdb']), 'client', 'library', 'player', 'indexers', 'subtitles'];
+const SETUP_STEPS = () => ['welcome', ...(state.status?.tmdbBuiltin ? [] : ['tmdb']), 'client', 'library', ...(state.status?.canInstallPlayers === false ? [] : ['player']), 'indexers', 'subtitles'];
 
 async function viewSetup(v) {
   if (!draft) draft = await api('GET', '/settings');

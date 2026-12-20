@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"cinearr/internal/app"
+	"cinearr/internal/auth"
 	"cinearr/internal/diag"
 	"cinearr/internal/dlclient"
 	"cinearr/internal/i18n"
@@ -38,8 +39,15 @@ type Server struct {
 	Quit         func()
 	AllowAnyHost bool
 	ForceDebug   bool // -debug on the command line
-	lastSeen     atomic.Int64
-	notice       notice // the update notice (update.go)
+	// ServerMode: Cinearr listens on the network or runs in Docker; every
+	// request needs a session (Auth) and nothing runs on the computer of
+	// the user (no player, no native dialog).
+	ServerMode bool
+	Auth       *auth.Manager
+	// Docker: updates come with a new image (CINEARR_SERVER=1).
+	Docker   bool
+	lastSeen atomic.Int64
+	notice   notice // the update notice (update.go)
 }
 
 // LastSeen is the time of the last API call made by the interface.
@@ -99,6 +107,7 @@ func (s *Server) Handler() http.Handler {
 		return nil, nil
 	})
 
+	s.authRoutes(h, mux)
 	s.diagnosticRoutes(h, mux)
 	s.settingsRoutes(h)
 	s.discoverRoutes(h)
@@ -109,6 +118,11 @@ func (s *Server) Handler() http.Handler {
 	s.recycleRoutes(h)
 	s.torrentRoutes(h)
 	s.searchRoutes(mux)
+	mux.HandleFunc("GET /api/movies/{id}/file", s.serveFile(func(id int, r *http.Request) app.Ref { return app.MovieRef(id) }))
+	mux.HandleFunc("GET /api/series/{id}/file", s.serveFile(func(id int, r *http.Request) app.Ref {
+		season, episode := episodeArgs(r)
+		return app.EpisodeRef(id, season, episode)
+	}))
 
 	// activity
 	h("GET /api/history", func(w http.ResponseWriter, r *http.Request) (any, error) { return s.App.Store.History(), nil })
@@ -147,6 +161,9 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") && r.Method != http.MethodGet && r.Header.Get("X-Cinearr") != "1" {
 			http.Error(w, "missing X-Cinearr header", http.StatusForbidden)
+			return
+		}
+		if s.ServerMode && !s.authorize(w, r) {
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
@@ -212,5 +229,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) (any, error) {
 		"indexers": len(st.Indexers), "tmdb": st.TMDBKey != "" || tmdb.BuiltinKey != "", "tmdbBuiltin": tmdb.BuiltinKey != "", "subtitleProviders": len(s.App.SubtitleProviders()),
 		"openSubtitlesBuiltin": subtitles.BuiltinOpenSubtitlesKey != "", "subtitleProblem": app.SubtitleSetupProblem(st.Subtitles),
 		"keyProblems": app.KeyProblems(st),
+		"serverMode":  s.ServerMode, "authRequired": s.ServerMode, "mustChangePassword": s.ServerMode && s.Auth.MustChange(),
+		"canPlay": !s.ServerMode, "canInstallPlayers": !s.ServerMode, "canSelfUpdate": !s.Docker,
 	}, nil
 }
