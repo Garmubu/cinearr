@@ -1,0 +1,36 @@
+name: Prowlarr watch
+
+# Every Monday, reports the indexers hard-coded in Prowlarr (C#, under
+# src/NzbDrone.Core/Indexers/Definitions) that changed during the week:
+# those ported into Cinearr (internal/indexer/native/UPSTREAM.json), whose
+# fixes are to be carried over, the others, the indexers added or removed,
+# the Cardigann engine, and the most active indexers not ported yet. The
+# report goes into an issue labelled "veille-prowlarr" (a comment on the
+# open one, else a new issue); a week without change publishes nothing.
+# Only the GITHUB_TOKEN of the repository is used. The YAML definitions
+# are not watched: Cinearr downloads them.
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: veille-prowlarr
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go run ./tools/veille-prowlarr
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
