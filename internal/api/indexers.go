@@ -9,6 +9,8 @@ import (
 
 	"cinearr/internal/i18n"
 	"cinearr/internal/indexer"
+	"cinearr/internal/indexer/cardigann"
+	"cinearr/internal/indexer/native"
 	"cinearr/internal/proxy"
 	"cinearr/internal/subtitles"
 )
@@ -28,6 +30,9 @@ func (s *Server) indexerRoutes(h handle) {
 		return resp, nil
 	})
 	h("GET /api/indexers/definitions/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if r.URL.Query().Get("kind") == "native" {
+			return nativeDefinition(r.PathValue("id"))
+		}
 		def, err := s.App.Indexer.Repo.Get(r.Context(), r.PathValue("id"))
 		if err != nil {
 			return nil, err
@@ -138,6 +143,9 @@ func (s *Server) saveIndexer(w http.ResponseWriter, r *http.Request) (any, error
 	if c.Kind == "torznab" && c.BaseURL == "" {
 		return nil, i18n.New("Torznab URL missing")
 	}
+	if c.Kind == "native" && native.Get(c.DefinitionID) == nil {
+		return nil, i18n.Errorf("unknown built-in indexer: %s", c.DefinitionID)
+	}
 	if c.Priority == 0 {
 		c.Priority = 25
 	}
@@ -159,6 +167,33 @@ func (s *Server) saveIndexer(w http.ResponseWriter, r *http.Request) (any, error
 	}
 	s.App.Indexer.Forget(c.ID)
 	return c, s.App.Store.SaveSettings(st)
+}
+
+// nativeDefinition describes a built-in indexer as the Cardigann
+// definitions are described, with its labels translated.
+func nativeDefinition(id string) (any, error) {
+	d := native.Get(id)
+	if d == nil {
+		return nil, i18n.Errorf("unknown built-in indexer: %s", id)
+	}
+	settings := make([]cardigann.SettingsField, len(d.Settings))
+	for i, f := range d.Settings {
+		f.Label = i18n.T(f.Label)
+		if f.Type == "info" {
+			f.Default = i18n.T(f.Default)
+		}
+		if len(f.Options) > 0 {
+			opts := make(cardigann.OrderedStrings, len(f.Options))
+			for j, kv := range f.Options {
+				opts[j] = cardigann.KV{Key: kv.Key, Value: i18n.T(kv.Value)}
+			}
+			f.Options = opts
+		}
+		settings[i] = f
+	}
+	return map[string]any{"id": d.ID, "name": d.Name, "description": d.Description, "type": d.Type(),
+		"language": d.Language, "links": d.Links, "settings": settings, "login": "", "captcha": false,
+		"imdbSearch": d.Caps.MovieImdb, "native": true}, nil
 }
 
 func firstNonEmpty(v ...string) string {

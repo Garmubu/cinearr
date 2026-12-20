@@ -47,11 +47,17 @@ func TestRedactText(t *testing.T) {
 		`trakt-api-key: 9f8e7d6c5b4a`:                                      "9f8e7d6c5b4a",
 		`X-Api-Key: 0a1b2c3d4e5f`:                                          "0a1b2c3d4e5f",
 		`{"kind":"trakt","settings":{"apiKey":"9f8e7d6c5b4a","user":"x"}}`: "9f8e7d6c5b4a",
+		// the PID of the AvistaZ family (built-in indexers)
+		`POST https://avistaz.to/api/v1/jackett/auth username=jean&password=x&pid=7c1e9f0a2b`: "7c1e9f0a2b",
+		`{"kind":"native","settings":{"pid":"7c1e9f0a2b","username":"jean"}}`:                 "7c1e9f0a2b",
 	}
 	for in, leak := range leaks {
 		if out := RedactText(in); strings.Contains(out, leak) {
 			t.Errorf("leak %q in %q", leak, out)
 		}
+	}
+	if !IsSecret("pid") {
+		t.Error("the PID of a built-in indexer is not a secret")
 	}
 	keep := []string{
 		`[http] GET https://api.themoviedb.org/3/movie/27205?language=fr-FR -> 200 (120ms)`,

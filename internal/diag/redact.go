@@ -14,7 +14,7 @@ import (
 // addresses.
 
 var secretWords = []string{"pass", "key", "token", "cookie", "secret", "pin", "auth", "sid", "rss", "2fa", "otp", "hash",
-	"user", "login", "mail", "account", "uid", "session"}
+	"user", "login", "mail", "account", "uid", "session", "pid"}
 
 // IsSecret reports whether a parameter or setting name holds a secret or
 // personal data.
@@ -68,9 +68,9 @@ var rules = []rule{
 	// credentials in URLs: scheme://user:password@host
 	{regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@"']+:[^/\s@"']+@`), "${1}***@"},
 	// name=value pairs (query strings, cookies, form bodies)
-	{regexp.MustCompile(`(?i)\b(\w*?(?:api_?key|apikey|passkey|passw(?:or)?d|pass|pwd|token|authkey|auth|torrent_pass|rsskey|secret|session|sid|uid|user(?:name)?|login|cookie))=([^&\s"';,]+)`), "${1}=***"},
+	{regexp.MustCompile(`(?i)\b(\w*?(?:api_?key|apikey|passkey|passw(?:or)?d|pass|pwd|token|authkey|auth|torrent_pass|rsskey|secret|session|sid|uid|pid|user(?:name)?|login|cookie))=([^&\s"';,]+)`), "${1}=***"},
 	// JSON fields: "password": "…", "apiKey": "…", "username": "…"
-	{regexp.MustCompile(`(?i)("[^"]*?(?:password|passwd|key|passkey|token|secret|cookie|username|user|login|authkey|sid|email|mail)"\s*:\s*)"[^"]*"`), `${1}"***"`},
+	{regexp.MustCompile(`(?i)("[^"]*?(?:password|passwd|key|passkey|token|secret|cookie|username|user|login|authkey|sid|pid|email|mail)"\s*:\s*)"[^"]*"`), `${1}"***"`},
 	// HTTP headers
 	{regexp.MustCompile(`(?i)\b(authorization|cookie|set-cookie|x-api-key|api-key)(\s*[:=]\s*)[^\r\n]+`), "${1}${2}***"},
 	{regexp.MustCompile(`(?i)\b(bearer|basic)\s+[a-z0-9._~+/=-]{8,}`), "${1} ***"},
