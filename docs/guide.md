@@ -236,6 +236,17 @@ Some torrent sites are blocked in some countries (in France, by the DNS of the i
 - **Test the proxy** shows the address and the country the sites see, compared with your own.
 - The proxy only concerns Cinearr. **The downloads themselves are made by your torrent client**: to protect them, set the VPN (or its proxy) in the client, for instance qBittorrent's *Options › Connection › Proxy* or its network interface binding. If a VPN application already protects the whole computer, nothing has to be set in Cinearr.
 
+### Built-in indexers
+
+Most sites of the list are YAML definitions of the Prowlarr project, downloaded and updated automatically. A few sites have no such definition because Prowlarr handles them in its own code: Cinearr includes them, ported from Prowlarr, with a *Built-in* tag in the list of sites.
+
+| Site | Fields |
+|---|---|
+| Xthor | Passkey (profile page of the site). Options: audio language, VF2 search with VFF or VFQ, replacement of MULTI, VOSTFR and SUBFRENCH in the names, anime episodes searched as EXXX, number of pages. |
+| AvistaZ, PrivateHD, CinemaZ, ExoticaZ, AnimeZ | User name, password and PID (*My Account* or *My Profile* page of the site). The API of these sites is available from the Member rank. |
+
+They are searched like the other sites: by IMDb or TMDB id when the site allows it, then by title, with the same priority, proxy, pauses and ranking. Their requests are spaced as Prowlarr spaces them (2.5 s for Xthor, 6.1 s for the AvistaZ family). These indexers have not been tested on real accounts: if one fails, the error is shown in the notification and the log. The *Generic Torznab* entry, through Jackett or Prowlarr, remains an alternative.
+
 ### Failing sites
 
 A site that fails several times in a row (down, blocked, quota reached) is paused for the automatic searches: 1 minute after the first failure, then 5, 15, 30 minutes, 1, 3, 6, 12 and at most 24 hours. Searches you start yourself still try it, and a success (or **Test**) ends the pause. The *Indexers* page and *Settings › Subtitles* show the paused sources with a **Resume** button.

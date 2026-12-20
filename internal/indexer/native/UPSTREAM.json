@@ -1,0 +1,19 @@
+{
+ "avistaz": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/Avistaz",
+   "src/NzbDrone.Core/Indexers/Definitions/AvistaZ.cs",
+   "src/NzbDrone.Core/Indexers/Definitions/PrivateHD.cs",
+   "src/NzbDrone.Core/Indexers/Definitions/CinemaZ.cs",
+   "src/NzbDrone.Core/Indexers/Definitions/ExoticaZ.cs",
+   "src/NzbDrone.Core/Indexers/Definitions/AnimeZ.cs"
+  ],
+  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+ },
+ "xthor": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/Xthor"
+  ],
+  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+ }
+}

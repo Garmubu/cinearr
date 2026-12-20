@@ -18,6 +18,7 @@ import (
 
 	"cinearr/internal/i18n"
 	"cinearr/internal/indexer/cardigann"
+	"cinearr/internal/indexer/native"
 	"cinearr/internal/proxy"
 )
 
@@ -41,6 +42,8 @@ type Meta struct {
 	Links       []string                  `json:"links"`
 	Settings    []cardigann.SettingsField `json:"settings,omitempty"`
 	Custom      bool                      `json:"custom,omitempty"`
+	// Native marks an indexer built into Cinearr (internal/indexer/native).
+	Native bool `json:"native,omitempty"`
 }
 
 // Repository downloads and caches definitions in dir.
@@ -107,14 +110,23 @@ func (r *Repository) List(ctx context.Context) ([]Meta, error) {
 	if err != nil {
 		cached, cerr := os.ReadFile(cache)
 		if cerr != nil {
-			return r.withCustom(nil), i18n.Errorf("list of indexers unavailable: %w", err)
+			return withNative(r.withCustom(nil)), i18n.Errorf("list of indexers unavailable: %w", err)
 		}
 		_ = json.Unmarshal(cached, &list)
 	}
-	list = r.withCustom(list)
+	list = withNative(r.withCustom(list))
 	sort.Slice(list, func(i, j int) bool { return strings.ToLower(list[i].Name) < strings.ToLower(list[j].Name) })
 	r.list, r.listAt = list, time.Now()
 	return list, nil
+}
+
+// withNative adds the indexers built into Cinearr to the list.
+func withNative(list []Meta) []Meta {
+	for _, d := range native.All() {
+		list = append(list, Meta{ID: d.ID, Name: d.Name, Description: d.Description, Type: d.Type(),
+			Language: d.Language, Links: d.Links, Settings: d.Settings, Native: true})
+	}
+	return list
 }
 
 func (r *Repository) withCustom(list []Meta) []Meta {

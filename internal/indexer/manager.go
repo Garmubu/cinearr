@@ -14,6 +14,7 @@ import (
 	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
 	"cinearr/internal/indexer/cardigann"
+	"cinearr/internal/indexer/native"
 	"cinearr/internal/model"
 	"cinearr/internal/parser"
 	"cinearr/internal/proxy"
@@ -22,7 +23,7 @@ import (
 // Config is a configured indexer (persisted in settings).
 type Config struct {
 	ID           string            `json:"id"`
-	Kind         string            `json:"kind"` // "cardigann" or "torznab"
+	Kind         string            `json:"kind"` // "cardigann", "torznab" or "native"
 	DefinitionID string            `json:"definitionId,omitempty"`
 	Name         string            `json:"name"`
 	Enabled      bool              `json:"enabled"`
@@ -39,10 +40,15 @@ type Config struct {
 }
 
 // IsPrivate reports whether an indexer is a private tracker: the type of
-// its definition (Cardigann), or the choice of the user (Torznab).
+// its definition (Cardigann and built-in indexers), or the choice of the
+// user (Torznab).
 func (m *Manager) IsPrivate(ctx context.Context, cfg Config) bool {
-	if cfg.Kind == "torznab" {
+	switch cfg.Kind {
+	case "torznab":
 		return cfg.Private
+	case "native":
+		d := native.Get(cfg.DefinitionID)
+		return d != nil && d.Private
 	}
 	return m.Repo != nil && m.Repo.Type(ctx, cfg.DefinitionID) == "private"
 }
@@ -60,7 +66,7 @@ func Sorted(cfgs []Config) []Config {
 	return out
 }
 
-// Searcher is implemented by Cardigann and Torznab indexers.
+// Searcher is implemented by Cardigann, Torznab and built-in indexers.
 type Searcher interface {
 	Search(ctx context.Context, q cardigann.Query) ([]model.Release, error)
 	Download(ctx context.Context, link string) (*cardigann.DownloadResult, error)
@@ -121,6 +127,15 @@ func (m *Manager) Get(ctx context.Context, cfg Config) (Searcher, error) {
 		if cfg.Name != "" {
 			ix.Name = cfg.Name
 		}
+		ix.Priority = cfg.Priority
+		ix.SetTransport(proxy.Transport(proxy.Indexers, !cfg.NoProxy))
+		s = ix
+	case "native":
+		def := native.Get(cfg.DefinitionID)
+		if def == nil {
+			return nil, i18n.Errorf("unknown built-in indexer: %s", cfg.DefinitionID)
+		}
+		ix := native.New(def, cfg.ID, cfg.Name, cfg.Settings, cfg.BaseURL)
 		ix.Priority = cfg.Priority
 		ix.SetTransport(proxy.Transport(proxy.Indexers, !cfg.NoProxy))
 		s = ix
@@ -229,8 +244,11 @@ func (m *Manager) searchAll(ctx context.Context, cfgs []Config, one func(context
 			s, err := m.Get(cctx, cfg)
 			var rels []model.Release
 			if err == nil {
-				if ix, ok := s.(*cardigann.Indexer); ok {
+				switch ix := s.(type) {
+				case *cardigann.Indexer:
 					res.Private = ix.Def.Type == "private"
+				case *native.Indexer:
+					res.Private = ix.Private()
 				}
 				rels, err = one(cctx, s)
 			}
@@ -265,18 +283,33 @@ func (m *Manager) searchAll(ctx context.Context, cfgs []Config, one func(context
 	return dedupe(all), results
 }
 
-// searchOne searches a film by IMDb id when the site supports it and, in
-// any case, by "title year" for the local, English and original titles
-// (titleKeywords).
+// searchOne searches a film by IMDb id (or TMDB id) when the site supports
+// it and, in any case, by "title year" for the local, English and original
+// titles (titleKeywords).
 func searchOne(ctx context.Context, s Searcher, mq MovieQuery) ([]model.Release, error) {
 	cats := []int{2000}
 	var idQueries []cardigann.Query
-	if ix, ok := s.(*cardigann.Indexer); ok {
+	switch ix := s.(type) {
+	case *cardigann.Indexer:
 		if mq.ImdbID != "" && ix.Def.SupportsImdbMovieSearch() {
 			idQueries = append(idQueries, cardigann.Query{ImdbID: mq.ImdbID, TmdbID: mq.TmdbID, Categories: cats})
 		}
-	} else if _, ok := s.(*Torznab); ok && mq.ImdbID != "" {
-		idQueries = append(idQueries, cardigann.Query{ImdbID: mq.ImdbID, TmdbID: mq.TmdbID, Keywords: kw(parser.RemoveAccent(mq.Title), mq.Year), Categories: cats})
+	case *native.Indexer:
+		// only the ids the site searches by: Prowlarr skips a search with another
+		q := cardigann.Query{Categories: cats}
+		if mq.ImdbID != "" && ix.Def.Caps.MovieImdb {
+			q.ImdbID = mq.ImdbID
+		}
+		if mq.TmdbID > 0 && ix.Def.Caps.MovieTmdb {
+			q.TmdbID = mq.TmdbID
+		}
+		if q.ImdbID != "" || q.TmdbID > 0 {
+			idQueries = append(idQueries, q)
+		}
+	case *Torznab:
+		if mq.ImdbID != "" {
+			idQueries = append(idQueries, cardigann.Query{ImdbID: mq.ImdbID, TmdbID: mq.TmdbID, Keywords: kw(parser.RemoveAccent(mq.Title), mq.Year), Categories: cats})
+		}
 	}
 	var keywordQueries []cardigann.Query
 	for _, k := range titleKeywords(mq.Year, mq.Title, mq.EnglishTitle, mq.OriginalTitle) {
@@ -292,7 +325,8 @@ var tvCategories = []int{5000}
 func searchOneTV(ctx context.Context, s Searcher, tq TVQuery) ([]model.Release, error) {
 	base := cardigann.Query{TV: true, Season: tq.Season, Episode: tq.Episode, Categories: tvCategories}
 	var idQueries []cardigann.Query
-	if ix, ok := s.(*cardigann.Indexer); ok {
+	switch ix := s.(type) {
+	case *cardigann.Indexer:
 		q := base
 		byID := false
 		if tq.ImdbID != "" && ix.Def.SupportsTVSearch("imdbid") {
@@ -304,7 +338,18 @@ func searchOneTV(ctx context.Context, s Searcher, tq TVQuery) ([]model.Release, 
 		if byID {
 			idQueries = append(idQueries, q)
 		}
-	} else if _, ok := s.(*Torznab); ok {
+	case *native.Indexer:
+		q := base
+		if tq.ImdbID != "" && ix.Def.Caps.TVImdb {
+			q.ImdbID = tq.ImdbID
+		}
+		if tq.TvdbID > 0 && ix.Def.Caps.TVTvdb {
+			q.TvdbID = tq.TvdbID
+		}
+		if q.ImdbID != "" || q.TvdbID > 0 {
+			idQueries = append(idQueries, q)
+		}
+	case *Torznab:
 		q := base
 		q.ImdbID, q.TvdbID, q.TmdbID, q.Keywords = tq.ImdbID, tq.TvdbID, tq.TmdbID, kw(parser.RemoveAccent(tq.Title), 0)
 		idQueries = append(idQueries, q)

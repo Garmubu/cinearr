@@ -70,6 +70,7 @@ internal/
   quality/              quality catalogue and definitions, file extension risks
   indexer/              manager (parallel searches, progress as each indexer answers, private trackers), repository (Prowlarr definitions), torznab.go
   indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, search
+  indexer/native/       built-in indexers ported from the C# of Prowlarr, for sites with no YAML definition: native.go (registry, requests, rate limits, categories), one file per family (xthor.go, avistaz.go), UPSTREAM.json, testdata (recorded answers)
   dlclient/             torrent clients behind one interface: qbittorrent, transmission, deluge, utorrent, builtin (the integrated client)
   bt/                   integrated BitTorrent client (beta): meta.go (metainfo, safe paths), storage.go (files, single writer), wire.go and peer.go (peer protocol), tracker.go (HTTP and UDP), runner.go (loop of a torrent: pieces, choking, ut_metadata, seeding), session.go (queue of one download at a time, persistence, incoming connections)
   qbit/                 qBittorrent Web API client (used by dlclient)
@@ -99,7 +100,7 @@ tools/release/          package.sh: every file of a release
 
 ### Data flow
 
-`Discover (TMDB) → library (store) → search (indexer manager → Cardigann/Torznab) → decision (parser + profile) → release.send (safety check, torrent client) → monitor (poll every 5 s) → importer (checks, library) → media (subtitles, player)`.
+`Discover (TMDB) → library (store) → search (indexer manager → Cardigann/Torznab/built-in) → decision (parser + profile) → release.send (safety check, torrent client) → monitor (poll every 5 s) → importer (checks, library) → media (subtitles, player)`.
 
 ### State and persistence
 
@@ -131,6 +132,7 @@ tools/release/          package.sh: every file of a release
 - **Add an interface language**: add it to `i18n.Languages`, create `locales/<code>.json` from `fr.json`, add it to `UI_LANGUAGES` and `LOCALES` in `js/core.js`, to `desktop.SystemLanguage` (updater and uninstaller on Windows) and to the `[Languages]` and `[CustomMessages]` of `packaging/windows/cinearr.iss`.
 - **Add a kind of import list**: a fetch function in `internal/lists` returning `[]Item` with whatever ids the source knows (`Resolve` finds the TMDB id), registered in `Catalog()` with its fields (a secret field is named `apiKey` so the diagnostic hides it), a test on an `httptest` server, the source credited in `CREDITS.md`.
 - **Add a setting**: field in `store.Settings` (with a default in `Defaults()` and a migration if needed), form field in the right tab of `drawSettingsTab()` (`js/settings.js`) using `field()` / `check()` / `select()` with a `data-bind` path, translations.
+- **Add a built-in indexer** (a site Prowlarr handles in C#, with no YAML definition): a file in `internal/indexer/native` registering a `Definition` (fields in the Cardigann format, ids it searches by, Prowlarr's rate limit, search and parsing ported from the C#, the source files and commit in its header comment), tests on recorded answers (Prowlarr's test files when it has some), its entry in `UPSTREAM.json`, `CREDITS.md`, the guide and the translations of its field labels. The manager, the API and the interface need no change.
 - **Follow Prowlarr's hard-coded indexers**: `internal/indexer/native/UPSTREAM.json` lists, for each indexer ported from the C# of Prowlarr, its source paths and the commit it was ported from (`ported_from`). The weekly workflow `veille-prowlarr.yml` (`tools/veille-prowlarr`) reports the changes of Prowlarr after that commit as fixes to carry over: when you port an indexer or carry over a fix, update its entry in the same change.
 - **Change the decision rules**: `internal/decision`; keep the rejection messages translated and add a case to the tests.
 

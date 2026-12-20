@@ -1,0 +1,156 @@
+{
+ "current_page": 1,
+ "data": [
+  {
+   "id": 78506,
+   "url": "https://privatehd.to/torrent/78506-godzilla-2014-2160p-uhd-bluray-remux-hdr-hevc-atmos-triton",
+   "download": "https://privatehd.to/rss/download/123456789/78506-a879261d4e6e792402f92401141a21de70d51bf2.torrent",
+   "type_id": 1,
+   "type": "Movie",
+   "info_hash": "a879261d4e6e792402f92401141a21de70d51bf2",
+   "file_name": "Godzilla 2014 2160p UHD BluRay REMUX HDR HEVC Atmos-TRiToN",
+   "file_size": 69914591044,
+   "file_count": 1,
+   "seed": 27,
+   "leech": 5,
+   "completed": 30,
+   "downloaded": 44,
+   "upload_multiply": 2,
+   "download_multiply": 0,
+   "adult": false,
+   "video_quality_id": 6,
+   "video_quality": "2160p",
+   "rip_type_id": 14,
+   "rip_type": "REMUX",
+   "movie_tv": {
+    "imdb": "tt0831387",
+    "tmdb": "124905",
+    "tvdb": null,
+    "title": "Godzilla",
+    "tv_season": null,
+    "tv_episode": null,
+    "tv_full_season": false,
+    "tv_complete": false
+   },
+   "audio": [
+    {
+     "id": 45,
+     "language": "English"
+    }
+   ],
+   "subtitle": [
+    {
+     "id": 33,
+     "language": "Chinese"
+    }
+   ],
+   "music_type": null,
+   "created_at": "2021-03-21 00:24:49",
+   "created_at_iso": "2021-03-21T00:24:49-04:00"
+  },
+  {
+   "id": 78501,
+   "url": "https://privatehd.to/torrent/78501-soul-2020-1080p-bluray-hybrid-remux-avc-truehd-71-atmos-triton",
+   "download": "https://privatehd.to/rss/download/123456789/78501-42df8d5f8af4a54172ce549289748ba71bb0a5b2.torrent",
+   "type_id": 1,
+   "type": "Movie",
+   "info_hash": "42df8d5f8af4a54172ce549289748ba71bb0a5b2",
+   "file_name": "Soul 2020 1080p BluRay Hybrid REMUX AVC TrueHD 7.1 Atmos-TRiToN",
+   "file_size": 23405423482,
+   "file_count": 1,
+   "seed": 66,
+   "leech": 1,
+   "completed": 69,
+   "downloaded": 103,
+   "upload_multiply": 2,
+   "download_multiply": 0,
+   "adult": false,
+   "video_quality_id": 3,
+   "video_quality": "1080p",
+   "rip_type_id": 14,
+   "rip_type": "REMUX",
+   "movie_tv": {
+    "imdb": "tt2948372",
+    "tmdb": "508442",
+    "tvdb": null,
+    "title": "Soul",
+    "tv_season": null,
+    "tv_episode": null,
+    "tv_full_season": false,
+    "tv_complete": false
+   },
+   "audio": [
+    {
+     "id": 45,
+     "language": "English"
+    }
+   ],
+   "subtitle": [
+    {
+     "id": 45,
+     "language": "English"
+    }
+   ],
+   "music_type": null,
+   "created_at": "2021-03-19 21:52:21",
+   "created_at_iso": "2021-03-19T21:52:21-04:00"
+  },
+  {
+   "id": 78496,
+   "url": "https://privatehd.to/torrent/78496-killshot-2008-1080p-bluray-remux-vc-1-dts-hd-ma-51-triton",
+   "download": "https://privatehd.to/rss/download/123456789/78496-d4e4269f7fa968285695ebc3bfd3cf00192388dc.torrent",
+   "type_id": 1,
+   "type": "Movie",
+   "info_hash": "d4e4269f7fa968285695ebc3bfd3cf00192388dc",
+   "file_name": "Killshot 2008 1080p BluRay REMUX VC-1 DTS-HD MA 5.1-TRiToN",
+   "file_size": 18149206810,
+   "file_count": 1,
+   "seed": 30,
+   "leech": 0,
+   "completed": 31,
+   "downloaded": 61,
+   "upload_multiply": 1,
+   "download_multiply": 1,
+   "adult": false,
+   "video_quality_id": 3,
+   "video_quality": "1080p",
+   "rip_type_id": 14,
+   "rip_type": "REMUX",
+   "movie_tv": {
+    "imdb": "tt0443559",
+    "tmdb": "16164",
+    "tvdb": null,
+    "title": "Killshot",
+    "tv_season": null,
+    "tv_episode": null,
+    "tv_full_season": false,
+    "tv_complete": false
+   },
+   "audio": [
+    {
+     "id": 45,
+     "language": "English"
+    }
+   ],
+   "subtitle": [
+    {
+     "id": 43,
+     "language": "Dutch"
+    }
+   ],
+   "music_type": null,
+   "created_at": "2021-03-19 01:57:43",
+   "created_at_iso": "2021-03-19T01:57:43-04:00"
+  }
+ ],
+ "first_page_url": "https://privatehd.to/api/v1/jackett/torrents?type=1&page=1",
+ "from": 1,
+ "last_page": 324,
+ "last_page_url": "https://privatehd.to/api/v1/jackett/torrents?type=1&page=324",
+ "next_page_url": "https://privatehd.to/api/v1/jackett/torrents?type=1&page=2",
+ "path": "https://privatehd.to/api/v1/jackett/torrents",
+ "per_page": 3,
+ "prev_page_url": null,
+ "to": 3,
+ "total": 32322
+}

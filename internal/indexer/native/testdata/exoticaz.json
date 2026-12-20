@@ -1,0 +1,54 @@
+{
+ "current_page": 1,
+ "data": [
+  {
+   "id": 64040,
+   "url": "https://exoticaz.to/torrent/64040",
+   "download": "https://exoticaz.to/rss/download/(removed)/(removed).torrent",
+   "category": {
+    "1": "Video Clip"
+   },
+   "info_hash": "asdjfiasdf54asd7f4a2sdf544asdf",
+   "file_name": "[SSIS-419]",
+   "file_size": 7085405541,
+   "file_count": 1,
+   "seed": 33,
+   "leech": 0,
+   "completed": 55,
+   "downloaded": 63,
+   "upload_multiply": 1,
+   "download_multiply": 1,
+   "resolutions": {
+    "5": "1080p"
+   },
+   "created_at": "2022-06-11 11:04:50",
+   "created_at_iso": "2022-06-11T11:04:50+02:00"
+  },
+  {
+   "id": 61953,
+   "url": "https://exoticaz.to/torrent/61953",
+   "download": "https://exoticaz.to/rss/download/(removed)/(removed).torrent",
+   "category": {
+    "1": "Video Clip"
+   },
+   "info_hash": "(removed)",
+   "file_name": "[SSIS-338]",
+   "file_size": 25545844745,
+   "file_count": 1,
+   "seed": 16,
+   "leech": 0,
+   "completed": 35,
+   "downloaded": 45,
+   "upload_multiply": 1,
+   "download_multiply": 0.5,
+   "resolutions": {
+    "6": "2160p"
+   },
+   "created_at": "2022-05-23 23:41:25",
+   "created_at_iso": "2022-05-23T23:41:25+02:00"
+  }
+ ],
+ "per_page": 2,
+ "to": 2,
+ "total": 2
+}

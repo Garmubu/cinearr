@@ -1,0 +1,63 @@
+{
+ "error": {
+  "code": 0,
+  "descr": "OK"
+ },
+ "user": {
+  "id": 1,
+  "username": "test",
+  "uploaded": 0,
+  "downloaded": 0,
+  "uclass": 1,
+  "bonus_point": 0,
+  "hits_and_run": 0,
+  "avatar_url": ""
+ },
+ "torrents": [
+  {
+   "id": 312001,
+   "category": 4,
+   "seeders": 42,
+   "leechers": 3,
+   "name": "Le.Fabuleux.Destin.d.Amelie.Poulain.2001.MULTI.1080p.BluRay.x264-NOTAG",
+   "times_completed": 310,
+   "size": 10737418240,
+   "added": 1734000000,
+   "freeleech": 1,
+   "numfiles": 3,
+   "release_group": "NOTAG",
+   "download_link": "https://xthor.tk/download.php?torrent=312001&torrent_pass=abc",
+   "tmdb_id": 194
+  },
+  {
+   "id": 312002,
+   "category": 106,
+   "seeders": 1,
+   "leechers": 0,
+   "name": "Hidden.Release.2001",
+   "times_completed": 0,
+   "size": 100,
+   "added": 1734000100,
+   "freeleech": 0,
+   "numfiles": 1,
+   "release_group": "",
+   "download_link": "https://xthor.tk/download.php?torrent=312002&torrent_pass=abc",
+   "tmdb_id": 0
+  },
+  {
+   "id": 312003,
+   "category": 17,
+   "seeders": 12,
+   "leechers": 1,
+   "name": "Twin.Peaks.S02E05.VOSTFR.720p.WEB.H264-NOTAG",
+   "times_completed": 40,
+   "size": 1073741824,
+   "added": 1733000000,
+   "freeleech": 0,
+   "numfiles": 1,
+   "release_group": "NOTAG",
+   "download_link": "https://xthor.tk/download.php?torrent=312003&torrent_pass=abc",
+   "tmdb_id": 1920
+  }
+ ]
+}

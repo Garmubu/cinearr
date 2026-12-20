@@ -29,7 +29,7 @@ async function drawIndexers() {
   const paused = (await sourceStatus()).indexers || {};
   box.innerHTML = list.length ? `<div class="list">${list.map((c) => `<div class="item">
       <input type="checkbox" data-act="idx-toggle" data-id="${esc(c.id)}" ${c.enabled ? 'checked' : ''} title="${esc(t('Enabled'))}">
-      <div class="grow"><div class="name">${esc(c.name)}${c.private ? ` <span class="tag r" title="${esc(t('Its results appear in the manual search only when “Private indexers” is ticked.'))}">${esc(cap(t('private')))}</span>` : ''}</div><div class="det">${esc(c.kind === 'torznab' ? 'Torznab · ' + c.baseUrl : (c.definitionId + (c.baseUrl ? ' · ' + c.baseUrl : '')))} · ${esc(t('priority {n}', { n: c.priority }))}${c.noProxy && state.settings.proxy?.type ? ' · ' + esc(t('without proxy')) : ''}</div></div>
+      <div class="grow"><div class="name">${esc(c.name)}${c.private ? ` <span class="tag r" title="${esc(t('Its results appear in the manual search only when “Private indexers” is ticked.'))}">${esc(cap(t('private')))}</span>` : ''}</div><div class="det">${esc(c.kind === 'torznab' ? 'Torznab · ' + c.baseUrl : (c.definitionId + (c.kind === 'native' ? ' · ' + t('built-in') : '') + (c.baseUrl ? ' · ' + c.baseUrl : '')))} · ${esc(t('priority {n}', { n: c.priority }))}${c.noProxy && state.settings.proxy?.type ? ' · ' + esc(t('without proxy')) : ''}</div></div>
       ${pauseBadge(paused[c.id], 'indexers', c.id)}
       <span id="test-${esc(c.id)}" class="muted"></span>
       <button class="small" data-act="idx-test" data-id="${esc(c.id)}">${esc(t('Test'))}</button>
@@ -62,9 +62,9 @@ async function addIndexerModal() {
       const list = defs.filter((d) => (!q || (d.name + ' ' + d.description + ' ' + d.id).toLowerCase().includes(q)) && (!ty || d.type === ty) &&
         (!l || (d.language || '').toLowerCase().startsWith(l)));
       const showTorznab = !ty && !l && (!q || 'torznab jackett prowlarr'.includes(q) || q.includes('torznab'));
-      $('#def-list').innerHTML = (showTorznab ? torznab : '') + (list.slice(0, 300).map((d) => `<div class="def" data-act="pick-def" data-id="${esc(d.id)}">
+      $('#def-list').innerHTML = (showTorznab ? torznab : '') + (list.slice(0, 300).map((d) => `<div class="def" data-act="pick-def" data-id="${esc(d.id)}" data-kind="${d.native ? 'native' : 'cardigann'}">
         <div class="grow"><div class="n">${esc(d.name)}</div><div class="d">${esc(d.description || '')}</div></div>
-        <span class="tag">${esc(d.language || '')}</span><span class="tag ${d.type === 'public' ? 'g' : d.type === 'private' ? 'r' : ''}">${esc(d.type)}</span></div>`).join('') ||
+        ${d.native ? `<span class="tag" title="${esc(t('Indexer built into Cinearr, ported from Prowlarr'))}">${esc(cap(t('built-in')))}</span>` : ''}<span class="tag">${esc(d.language || '')}</span><span class="tag ${d.type === 'public' ? 'g' : d.type === 'private' ? 'r' : ''}">${esc(d.type)}</span></div>`).join('') ||
         (showTorznab ? '' : `<div class="empty">${esc(t('No site matches.'))}</div>`));
     };
     ['input', 'change'].forEach((ev) => m.body.addEventListener(ev, (e) => { if (e.target.closest('#def-q,#def-type,#def-lang')) draw(); }));
@@ -72,7 +72,7 @@ async function addIndexerModal() {
     $('#def-q').focus();
     m.body.addEventListener('click', (e) => {
       const d = e.target.closest('[data-act="pick-def"]');
-      if (d) { e.stopPropagation(); m.close(); indexerConfigModal({ definitionId: d.dataset.id, kind: 'cardigann', enabled: true, priority: 25 }); }
+      if (d) { e.stopPropagation(); m.close(); indexerConfigModal({ definitionId: d.dataset.id, kind: d.dataset.kind, enabled: true, priority: 25 }); }
       if (e.target.closest('[data-act="pick-torznab"]')) { e.stopPropagation(); m.close(); indexerConfigModal({ kind: 'torznab', enabled: true, priority: 25 }); }
     });
   } catch (e) { m.body.innerHTML = `<p class="bad-text">${esc(e.message)}</p>`; }
@@ -127,12 +127,12 @@ async function indexerConfigModal(cfg) {
         <label class="check"><input type="checkbox" id="cfg-private" ${cfg.private ? 'checked' : ''}>${esc(t('Private tracker'))}</label><div class="hint muted" style="margin:-4px 0 10px 30px;font-size:12.5px">${esc(t('Its results appear in the manual search only when “Private indexers” is ticked. The automatic search uses it like the other indexers.'))}</div>
         <label class="check"><input type="checkbox" id="cfg-noproxy" ${cfg.noProxy ? 'checked' : ''}>${esc(t('Connect directly, without the proxy'))}</label><div class="hint muted" style="margin:-4px 0 10px 30px;font-size:12.5px">${esc(t('For a site that refuses VPN addresses (some private trackers). Only useful when a proxy is set in Settings › General.'))}</div>`;
     } else {
-      def = await api('GET', '/indexers/definitions/' + encodeURIComponent(cfg.definitionId));
+      def = await api('GET', '/indexers/definitions/' + encodeURIComponent(cfg.definitionId) + (cfg.kind === 'native' ? '?kind=native' : ''));
       m.el.querySelector('h2').textContent = def.name;
       const links = def.links || [];
       m.body.innerHTML = `<p class="muted" style="margin-top:0">${esc(def.description || '')}</p>
         <div class="row" style="margin-bottom:14px"><span class="tag ${def.type === 'public' ? 'g' : 'r'}">${esc(def.type)}</span><span class="tag">${esc(def.language || '')}</span>
-          ${def.imdbSearch ? `<span class="tag g">${esc(t('IMDb search'))}</span>` : `<span class="tag">${esc(cap(t('title search')))}</span>`}</div>
+          ${def.native ? `<span class="tag">${esc(cap(t('built-in')))}</span>` : ''}${def.imdbSearch ? `<span class="tag g">${esc(t('IMDb search'))}</span>` : `<span class="tag">${esc(cap(t('title search')))}</span>`}</div>
         ${def.captcha ? `<div class="callout warn">${esc(t('This site shows a captcha at login: use the session cookie if the definition allows it.'))}</div>` : ''}
         <div class="field"><label>${esc(t('Display name'))}</label><input id="cfg-name" value="${esc(cfg.name || def.name)}"></div>
         <div class="field"><label for="cfg-url">${esc(t('Site address'))}</label>
