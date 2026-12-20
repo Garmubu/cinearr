@@ -145,6 +145,10 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push
         uses: docker/build-push-action@v7
+        env:
+          # no build record artifact (.dockerbuild): the release takes its
+          # files from the artifacts of this run
+          DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -167,9 +171,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # the artifacts by name: other actions add their own to the run
       - uses: actions/download-artifact@v7
         with:
-          path: artifacts
+          name: dist
+          path: artifacts/dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: setup
+          path: artifacts/setup
       - name: Collect the files
         run: |
           v="${{ needs.version.outputs.version }}"
