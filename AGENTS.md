@@ -90,6 +90,7 @@ internal/
   update/               latest release on GitHub, version comparison, checked downloads (updater, settings, and the update notice: `GET /api/update/notice` in api/update.go, `js/update.js`)
   desktop/              application window, native dialogs, folder picker
 tools/e2e/              end-to-end harness (fakes) and Python drivers
+tools/veille-prowlarr/  weekly report of the indexers hard-coded in Prowlarr that changed (workflow veille-prowlarr.yml, issue labelled veille-prowlarr)
 cmd/cinearr-update/     update.exe (Windows): downloads the new installer and runs it in update mode
 cmd/cinearr-uninstall/  uninstall.exe (Windows): asks whether the data is deleted, runs the Inno Setup uninstaller
 packaging/              icons, Windows resources (go-winres) and installer (Inno Setup), Cinearr.app Info.plist, Linux scripts
@@ -130,6 +131,7 @@ tools/release/          package.sh: every file of a release
 - **Add an interface language**: add it to `i18n.Languages`, create `locales/<code>.json` from `fr.json`, add it to `UI_LANGUAGES` and `LOCALES` in `js/core.js`, to `desktop.SystemLanguage` (updater and uninstaller on Windows) and to the `[Languages]` and `[CustomMessages]` of `packaging/windows/cinearr.iss`.
 - **Add a kind of import list**: a fetch function in `internal/lists` returning `[]Item` with whatever ids the source knows (`Resolve` finds the TMDB id), registered in `Catalog()` with its fields (a secret field is named `apiKey` so the diagnostic hides it), a test on an `httptest` server, the source credited in `CREDITS.md`.
 - **Add a setting**: field in `store.Settings` (with a default in `Defaults()` and a migration if needed), form field in the right tab of `drawSettingsTab()` (`js/settings.js`) using `field()` / `check()` / `select()` with a `data-bind` path, translations.
+- **Follow Prowlarr's hard-coded indexers**: `internal/indexer/native/UPSTREAM.json` lists, for each indexer ported from the C# of Prowlarr, its source paths and the commit it was ported from (`ported_from`). The weekly workflow `veille-prowlarr.yml` (`tools/veille-prowlarr`) reports the changes of Prowlarr after that commit as fixes to carry over: when you port an indexer or carry over a fix, update its entry in the same change.
 - **Change the decision rules**: `internal/decision`; keep the rejection messages translated and add a case to the tests.
 
 ## Testing notes
