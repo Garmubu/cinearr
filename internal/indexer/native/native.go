@@ -32,8 +32,10 @@ import (
 	"cinearr/internal/rx"
 )
 
-// Caps are the ids an indexer can search by (Prowlarr's search params).
+// Caps are the searches of an indexer (Prowlarr's search params): films,
+// series, and the ids it can search by.
 type Caps struct {
+	Movie, TV            bool
 	MovieImdb, MovieTmdb bool
 	TVImdb, TVTvdb       bool
 }
@@ -118,9 +120,10 @@ func New(def *Definition, id, name string, settings map[string]string, baseURL s
 }
 
 // noMagnetRedirect stops at a redirection to a magnet link (a download
-// that answers with one) and after ten redirections.
+// that answers with one), at any redirection when the request asks for it
+// (withoutRedirects), and after ten redirections.
 func noMagnetRedirect(req *http.Request, via []*http.Request) error {
-	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+	if req.URL.Scheme != "http" && req.URL.Scheme != "https" || req.Context().Value(noRedirectKey{}) != nil {
 		return http.ErrUseLastResponse
 	}
 	if len(via) >= 10 {
@@ -177,8 +180,22 @@ func (ix *Indexer) number(name string, def int) int {
 	return def
 }
 
-// Search runs a search and returns the releases of the site.
+// TestQuery is the search that checks the settings: the latest films, or
+// the latest episodes on a site for series only.
+func (ix *Indexer) TestQuery() cardigann.Query {
+	if c := ix.Def.Caps; c.TV && !c.Movie {
+		return cardigann.Query{TV: true, Categories: []int{catTV}}
+	}
+	return cardigann.Query{Categories: []int{catMovies}}
+}
+
+// Search runs a search and returns the releases of the site. A series
+// search on a site without series, or a film search on a site for series
+// only, returns nothing (Prowlarr does not send them).
 func (ix *Indexer) Search(ctx context.Context, q cardigann.Query) ([]model.Release, error) {
+	if c := ix.Def.Caps; q.TV && !c.TV || !q.TV && !c.Movie && c.TV {
+		return nil, nil
+	}
 	for _, name := range ix.Def.required {
 		if ix.setting(name) == "" {
 			label := name
@@ -278,6 +295,19 @@ func (ix *Indexer) wait(ctx context.Context, host string) error {
 
 // do sends a request (a form when form is not nil) and reads the answer.
 func (ix *Indexer) do(ctx context.Context, method, link string, form url.Values, hdr http.Header) (*http.Response, []byte, error) {
+	if form == nil {
+		return ix.send(ctx, method, link, nil, hdr)
+	}
+	h := http.Header{"Content-Type": {"application/x-www-form-urlencoded"}}
+	for k, v := range hdr {
+		h[k] = v
+	}
+	return ix.send(ctx, method, link, strings.NewReader(form.Encode()), h)
+}
+
+// send sends a request after the rate limit of the site and reads the
+// answer (32 MB at most).
+func (ix *Indexer) send(ctx context.Context, method, link string, body io.Reader, hdr http.Header) (*http.Response, []byte, error) {
 	u, err := url.Parse(link)
 	if err != nil {
 		return nil, nil, err
@@ -285,18 +315,11 @@ func (ix *Indexer) do(ctx context.Context, method, link string, form url.Values,
 	if err := ix.wait(ctx, u.Host); err != nil {
 		return nil, nil, err
 	}
-	var body io.Reader
-	if form != nil {
-		body = strings.NewReader(form.Encode())
-	}
 	req, err := http.NewRequestWithContext(ctx, method, link, body)
 	if err != nil {
 		return nil, nil, err
 	}
 	req.Header.Set("User-Agent", cardigann.UserAgent)
-	if form != nil {
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	}
 	for k, v := range hdr {
 		req.Header[k] = v
 	}
@@ -331,57 +354,96 @@ func (p params) encode() string {
 
 // Newznab standard categories (Prowlarr's NewznabStandardCategory).
 const (
-	catConsoleNDS      = 1010
-	catConsoleWii      = 1030
-	catConsoleXBox360  = 1050
-	catConsolePS3      = 1080
-	catMovies          = 2000
-	catMoviesOther     = 2020
-	catMoviesSD        = 2030
-	catMoviesHD        = 2040
-	catMoviesUHD       = 2045
-	catMoviesBluRay    = 2050
-	catMovies3D        = 2060
-	catMoviesDVD       = 2070
-	catMoviesWEBDL     = 2080
-	catAudio           = 3000
-	catAudioVideo      = 3020
-	catAudioAudiobook  = 3030
-	catPC              = 4000
-	catPCMac           = 4030
-	catPCGames         = 4050
-	catPCMobileAndroid = 4070
-	catTV              = 5000
-	catTVSD            = 5030
-	catTVHD            = 5040
-	catTVUHD           = 5045
-	catTVOther         = 5050
-	catTVSport         = 5060
-	catTVAnime         = 5070
-	catTVDocumentary   = 5080
-	catXXX             = 6000
-	catXXXDVD          = 6010
-	catXXXx264         = 6040
-	catXXXPack         = 6050
-	catXXXImageSet     = 6060
-	catBooksMags       = 7010
-	catBooksEBook      = 7020
-	catBooksComics     = 7030
-	catBooksOther      = 7050
-	catBooksForeign    = 7060
+	catConsole           = 1000
+	catConsoleNDS        = 1010
+	catConsolePSP        = 1020
+	catConsoleWii        = 1030
+	catConsoleXBox       = 1040
+	catConsoleXBox360    = 1050
+	catConsoleWiiware    = 1060
+	catConsoleXBox360DLC = 1070
+	catConsolePS3        = 1080
+	catConsoleOther      = 1090
+	catConsole3DS        = 1110
+	catConsolePSVita     = 1120
+	catConsoleWiiU       = 1130
+	catConsoleXBoxOne    = 1140
+	catConsolePS4        = 1180
+	catMovies            = 2000
+	catMoviesForeign     = 2010
+	catMoviesOther       = 2020
+	catMoviesSD          = 2030
+	catMoviesHD          = 2040
+	catMoviesUHD         = 2045
+	catMoviesBluRay      = 2050
+	catMovies3D          = 2060
+	catMoviesDVD         = 2070
+	catMoviesWEBDL       = 2080
+	catMoviesx265        = 2090
+	catAudio             = 3000
+	catAudioMP3          = 3010
+	catAudioVideo        = 3020
+	catAudioAudiobook    = 3030
+	catAudioLossless     = 3040
+	catAudioOther        = 3050
+	catAudioForeign      = 3060
+	catPC                = 4000
+	catPC0day            = 4010
+	catPCISO             = 4020
+	catPCMac             = 4030
+	catPCMobileOther     = 4040
+	catPCGames           = 4050
+	catPCMobileiOS       = 4060
+	catPCMobileAndroid   = 4070
+	catTV                = 5000
+	catTVWEBDL           = 5010
+	catTVForeign         = 5020
+	catTVSD              = 5030
+	catTVHD              = 5040
+	catTVUHD             = 5045
+	catTVOther           = 5050
+	catTVSport           = 5060
+	catTVAnime           = 5070
+	catTVDocumentary     = 5080
+	catTVx265            = 5090
+	catXXX               = 6000
+	catXXXDVD            = 6010
+	catXXXWMV            = 6020
+	catXXXXviD           = 6030
+	catXXXx264           = 6040
+	catXXXUHD            = 6045
+	catXXXPack           = 6050
+	catXXXImageSet       = 6060
+	catXXXOther          = 6070
+	catXXXSD             = 6080
+	catXXXWEBDL          = 6090
+	catBooks             = 7000
+	catBooksMags         = 7010
+	catBooksEBook        = 7020
+	catBooksComics       = 7030
+	catBooksTechnical    = 7040
+	catBooksOther        = 7050
+	catBooksForeign      = 7060
+	catOther             = 8000
+	catOtherMisc         = 8010
+	catOtherHashed       = 8020
 )
 
 // catMap is the category mapping of a site (Prowlarr's AddCategoryMapping).
 type catMap []struct {
 	tracker string
 	newznab int
+	desc    string
 }
 
-func (m *catMap) add(tracker string, newznab int) {
+func (m *catMap) add(tracker string, newznab int) { m.addDesc(tracker, newznab, "") }
+
+func (m *catMap) addDesc(tracker string, newznab int, desc string) {
 	*m = append(*m, struct {
 		tracker string
 		newznab int
-	}{tracker, newznab})
+		desc    string
+	}{tracker, newznab, desc})
 }
 
 // trackers gives the categories of the site for the Newznab categories of
@@ -399,12 +461,35 @@ func (m catMap) trackers(query []int) []string {
 	return out
 }
 
+// all gives every category of the site (GetTrackerCategories).
+func (m catMap) all() []string {
+	var out []string
+	for _, c := range m {
+		if !slices.Contains(out, c.tracker) {
+			out = append(out, c.tracker)
+		}
+	}
+	return out
+}
+
 // newznab gives the Newznab categories of a category of the site
 // (MapTrackerCatToNewznab).
 func (m catMap) newznab(tracker string) []int {
 	var out []int
 	for _, c := range m {
 		if strings.EqualFold(c.tracker, tracker) && !slices.Contains(out, c.newznab) {
+			out = append(out, c.newznab)
+		}
+	}
+	return out
+}
+
+// byDesc gives the Newznab categories of the name of a category of the
+// site (MapTrackerCatDescToNewznab).
+func (m catMap) byDesc(desc string) []int {
+	var out []int
+	for _, c := range m {
+		if c.desc != "" && strings.EqualFold(c.desc, desc) && !slices.Contains(out, c.newznab) {
 			out = append(out, c.newznab)
 		}
 	}
@@ -472,4 +557,55 @@ func windows1252(b []byte) []byte {
 		}
 	}
 	return out.Bytes()
+}
+
+// commonWords are left out of the terms of filterByQuery.
+var commonWords = []string{"and", "the", "an", "of"}
+
+// IndexerBase.FilterReleasesByQuery: the terms of a search
+var querySplit = rx.MustCompile(`[^\w]+`, 0)
+
+// filterByQuery keeps, for a search by title, the releases whose title
+// holds a term of the search, or two of them when it has several
+// (IndexerBase.FilterReleasesByQuery).
+func filterByQuery(rels []model.Release, q cardigann.Query) []model.Release {
+	if strings.TrimSpace(q.Keywords) == "" || q.ImdbID != "" || q.TmdbID > 0 || q.TvdbID > 0 {
+		return rels
+	}
+	var terms []string
+	for _, t := range querySplit.Split(q.Keywords) {
+		if len([]rune(t)) > 1 && !slices.ContainsFunc(commonWords, func(w string) bool { return strings.EqualFold(w, t) }) {
+			terms = append(terms, strings.ToLower(t))
+		}
+	}
+	out := rels[:0:0]
+	for _, r := range rels {
+		title, n := strings.ToLower(r.Title), 0
+		for _, t := range terms {
+			if strings.Contains(title, t) {
+				n++
+			}
+		}
+		if len(terms) > 1 && n > 1 || len(terms) == 1 && n > 0 {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// flexBool reads a JSON boolean, or a number or text (1, "1", "true").
+type flexBool bool
+
+func (b *flexBool) UnmarshalJSON(data []byte) error {
+	s := strings.ToLower(strings.Trim(string(data), `"`))
+	*b = s == "true" || s == "1" || s == "yes"
+	return nil
+}
+
+type noRedirectKey struct{}
+
+// withoutRedirects makes the requests of ctx stop at a redirection, which
+// is then returned as the answer.
+func withoutRedirects(ctx context.Context) context.Context {
+	return context.WithValue(ctx, noRedirectKey{}, true)
 }

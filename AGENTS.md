@@ -70,7 +70,7 @@ internal/
   quality/              quality catalogue and definitions, file extension risks
   indexer/              manager (parallel searches, progress as each indexer answers, private trackers), repository (Prowlarr definitions), torznab.go
   indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, search
-  indexer/native/       built-in indexers ported from the C# of Prowlarr, for sites with no YAML definition: native.go (registry, requests, rate limits, categories), one file per family (xthor.go, avistaz.go), UPSTREAM.json, testdata (recorded answers)
+  indexer/native/       built-in indexers ported from the C# of Prowlarr, for sites with no YAML definition: native.go (registry, requests, rate limits, categories), one file per site or family (xthor.go, avistaz.go, hdbits.go, ptp.go, btn.go, beyondhd.go, filelist.go, iptorrents.go, torrentday.go), UPSTREAM.json, testdata (recorded answers)
   dlclient/             torrent clients behind one interface: qbittorrent, transmission, deluge, utorrent, builtin (the integrated client)
   bt/                   integrated BitTorrent client (beta): meta.go (metainfo, safe paths), storage.go (files, single writer), wire.go and peer.go (peer protocol), tracker.go (HTTP and UDP), runner.go (loop of a torrent: pieces, choking, ut_metadata, seeding), session.go (queue of one download at a time, persistence, incoming connections)
   qbit/                 qBittorrent Web API client (used by dlclient)

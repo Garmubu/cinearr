@@ -117,13 +117,13 @@ func init() {
 
 	register(
 		avistazDefinition("avistaz", "AvistaZ", "https://avistaz.to/", "Aka AsiaTorrents",
-			Caps{MovieImdb: true, MovieTmdb: true, TVImdb: true, TVTvdb: true}, avistaz),
+			Caps{Movie: true, TV: true, MovieImdb: true, MovieTmdb: true, TVImdb: true, TVTvdb: true}, avistaz),
 		avistazDefinition("privatehd", "PrivateHD", "https://privatehd.to/",
 			"PrivateHD (PHD) is a Private Torrent Tracker for HD MOVIES / TV and the sister-site of AvistaZ, CinemaZ, ExoticaZ, and AnimeZ",
-			Caps{MovieImdb: true, MovieTmdb: true, TVImdb: true, TVTvdb: true}, avistazFlavour{cats: videoCats()}),
+			Caps{Movie: true, TV: true, MovieImdb: true, MovieTmdb: true, TVImdb: true, TVTvdb: true}, avistazFlavour{cats: videoCats()}),
 		avistazDefinition("cinemaz", "CinemaZ", "https://cinemaz.to/",
 			"CinemaZ (EuTorrents) is a Private Torrent Tracker for FOREIGN NON-ASIAN MOVIES.",
-			Caps{MovieImdb: true, TVImdb: true}, avistazFlavour{cats: videoCats()}),
+			Caps{Movie: true, TV: true, MovieImdb: true, TVImdb: true}, avistazFlavour{cats: videoCats()}),
 		avistazDefinition("exoticaz", "ExoticaZ", "https://exoticaz.to/",
 			"ExoticaZ (YourExotic) is a Private Torrent Tracker for 3X",
 			Caps{}, avistazFlavour{cats: exoticaz, categories: func(cats catMap, r *avistazRow) []int {
@@ -135,7 +135,7 @@ func init() {
 			}}),
 		avistazDefinition("animez", "AnimeZ", "https://animez.to/",
 			"AnimeZ (ex-AnimeTorrents) is a Private Torrent Tracker for ANIME / MANGA",
-			Caps{}, avistazFlavour{cats: animez, bearerDownload: true,
+			Caps{Movie: true, TV: true}, avistazFlavour{cats: animez, bearerDownload: true,
 				params: func(ix *Indexer, cats catMap, q cardigann.Query) params {
 					p := params{{"limit", strconv.Itoa(avistazPageSize)}}
 					for _, c := range cats.trackers(q.Categories) {

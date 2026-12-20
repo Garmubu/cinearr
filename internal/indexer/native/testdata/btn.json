@@ -1,0 +1,63 @@
+{
+ "id": "a1b2c3d4",
+ "result": {
+  "results": "2",
+  "torrents": {
+   "900002": {
+    "GroupName": "S02E05",
+    "GroupID": "400002",
+    "TorrentID": "900002",
+    "SeriesID": "1234",
+    "Series": "Twin Peaks",
+    "SeriesBanner": "",
+    "SeriesPoster": "",
+    "YoutubeTrailer": "",
+    "Category": "Episode",
+    "Snatched": "31",
+    "Seeders": "25",
+    "Leechers": "2",
+    "Source": "Bluray",
+    "Container": "MKV",
+    "Codec": "H.264",
+    "Resolution": "1080p",
+    "Origin": "Internal",
+    "ReleaseName": "Twin.Peaks.S02E05.1080p.BluRay.x264-NOTAG",
+    "Size": "4294967296",
+    "Time": "1733000000",
+    "TvdbID": "70533",
+    "TvrageID": "0",
+    "ImdbID": "0098936",
+    "InfoHash": "0123456789ABCDEF0123456789ABCDEF01234567",
+    "DownloadURL": "https://broadcasthe.net/torrents.php?action=download&id=900002&authkey=AUTH&torrent_pass=PASS"
+   },
+   "900001": {
+    "GroupName": "Season 2",
+    "GroupID": "400001",
+    "TorrentID": "900001",
+    "SeriesID": "1234",
+    "Series": "Twin Peaks",
+    "SeriesBanner": "",
+    "SeriesPoster": "",
+    "YoutubeTrailer": "",
+    "Category": "Season",
+    "Snatched": "120",
+    "Seeders": "40",
+    "Leechers": "1",
+    "Source": "Bluray",
+    "Container": "M2TS",
+    "Codec": "H.264",
+    "Resolution": "Unknown",
+    "Origin": "Scene",
+    "ReleaseName": "Twin.Peaks.S02.COMPLETE.BluRay.H.264-NO\\TAG",
+    "Size": "107374182400",
+    "Time": "1732000000",
+    "TvdbID": "70533",
+    "TvrageID": "0",
+    "ImdbID": "",
+    "InfoHash": "89ABCDEF0123456789ABCDEF0123456789ABCDEF",
+    "DownloadURL": "http://broadcasthe.net/torrents.php?action=download&id=900001&authkey=AUTH&torrent_pass=PASS"
+   }
+  }
+ },
+ "error": null
+}

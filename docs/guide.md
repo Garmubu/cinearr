@@ -244,8 +244,17 @@ Most sites of the list are YAML definitions of the Prowlarr project, downloaded 
 |---|---|
 | Xthor | Passkey (profile page of the site). Options: audio language, VF2 search with VFF or VFQ, replacement of MULTI, VOSTFR and SUBFRENCH in the names, anime episodes searched as EXXX, number of pages. |
 | AvistaZ, PrivateHD, CinemaZ, ExoticaZ, AnimeZ | User name, password and PID (*My Account* or *My Profile* page of the site). The API of these sites is available from the Member rank. |
+| BeyondHD | API key and RSS key (profile of the site). Options: freeleech, Limited UL, Refund or Rewind releases only, types of releases. |
+| BroadcasTheNet | API key. Series only; the API allows 150 requests an hour. |
+| FileList.io | User name and passkey. Option: freeleech only. |
+| HDBits | User name and passkey. Options: codecs, mediums, origins, freeleech only, file names of the torrents as titles. |
+| IPTorrents | Session cookie and user agent of the browser (see below). Options: freeleech only, order of the results. The *Torrents - Category column* option of the site must be set to *Icons*. |
+| PassThePopcorn | API user and API key (profile of the site). Films only. Options: freeleech only, Golden Popcorn only. |
+| TorrentDay | Session cookie of the browser (see below). Option: freeleech only. |
 
-They are searched like the other sites: by IMDb or TMDB id when the site allows it, then by title, with the same priority, proxy, pauses and ranking. Their requests are spaced as Prowlarr spaces them (2.5 s for Xthor, 6.1 s for the AvistaZ family). These indexers have not been tested on real accounts: if one fails, the error is shown in the notification and the log. The *Generic Torznab* entry, through Jackett or Prowlarr, remains an alternative.
+For IPTorrents and TorrentDay, sign in to the site in your browser, open its developer tools (F12), reload the page and copy the value of the `Cookie` header of the request to the site; for IPTorrents, copy the `User-Agent` header too. When the session ends, the search says so and the cookie must be copied again.
+
+They are searched like the other sites: by IMDb or TMDB id when the site allows it, then by title, with the same priority, proxy, pauses and ranking. Their requests are spaced as Prowlarr spaces them (for instance 2.5 s for Xthor, 4 s for PassThePopcorn, 5 s for BroadcasTheNet, 6.1 s for the AvistaZ family). A series search skips the sites for films only, and a film search the sites for series only. These indexers have not been tested on real accounts: if one fails, the error is shown in the notification and the log. The *Generic Torznab* entry, through Jackett or Prowlarr, remains an alternative.
 
 ### Failing sites
 
