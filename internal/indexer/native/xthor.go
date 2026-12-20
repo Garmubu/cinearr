@@ -117,7 +117,7 @@ func init() {
 	d := &Definition{
 		ID: "xthor", Name: "Xthor", Description: "Xthor is a general Private torrent site",
 		Language: "fr-FR", Private: true, Links: []string{"https://api.xthor.tk/"},
-		Caps:      Caps{MovieTmdb: true},
+		Caps:      Caps{Movie: true, TV: true, MovieTmdb: true},
 		RateLimit: 2500 * time.Millisecond, Upstream: "xthor",
 		required: []string{"passkey"},
 		Settings: []cardigann.SettingsField{

@@ -10,6 +10,48 @@
   ],
   "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
  },
+ "beyondhd": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/BeyondHD.cs"
+  ],
+  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+ },
+ "broadcasthenet": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/BroadcastheNet"
+  ],
+  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+ },
+ "filelist": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/FileList"
+  ],
+  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+ },
+ "hdbits": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/HDBits"
+  ],
+  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+ },
+ "iptorrents": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/IPTorrents.cs"
+  ],
+  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+ },
+ "passthepopcorn": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/PassThePopcorn"
+  ],
+  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+ },
+ "torrentday": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/TorrentDay.cs"
+  ],
+  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+ },
  "xthor": {
   "paths": [
    "src/NzbDrone.Core/Indexers/Definitions/Xthor"

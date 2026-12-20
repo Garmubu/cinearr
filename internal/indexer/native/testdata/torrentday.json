@@ -1,0 +1,27 @@
+[
+ {
+  "name": "Inception.2010.1080p.BluRay.x264-SPARKS",
+  "t": 5551234,
+  "seeders": 44,
+  "leechers": 2,
+  "imdb-id": "tt1375666",
+  "download-multiplier": 0,
+  "ctime": 1700000000,
+  "c": 44,
+  "size": 10737418240,
+  "files": 2,
+  "completed": 901
+ },
+ {
+  "name": "Twin.Peaks.S02E05.720p.BluRay.x264-NOTAG",
+  "t": 5551235,
+  "seeders": 7,
+  "leechers": 1,
+  "imdb-id": "",
+  "ctime": 1690000000,
+  "c": 32,
+  "size": 1073741824,
+  "files": 1,
+  "completed": 15
+ }
+]

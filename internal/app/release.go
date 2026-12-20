@@ -22,6 +22,10 @@ import (
 
 // testSearch is the search run by the "Test" button of an indexer.
 func testSearch(ctx context.Context, s indexer.Searcher) ([]model.Release, error) {
+	if t, ok := s.(interface{ TestQuery() cardigann.Query }); ok {
+		// a built-in indexer: the latest films, or episodes on a site for series only
+		return s.Search(ctx, t.TestQuery())
+	}
 	rels, err := s.Search(ctx, cardigann.Query{Categories: []int{2000}})
 	if err == nil && len(rels) == 0 {
 		// some sites return nothing without keywords
