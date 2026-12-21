@@ -1,0 +1,181 @@
+-- Cinearr player: the audio and subtitle menus, shown by uosc through its
+-- messages (open-menu, update-menu), so that uosc itself is not modified.
+-- Cinearr gives the texts, translated, and the names of the languages in
+-- the script option cinearr_ui-labels (JSON, internal/player/cinearr.go).
+local utils = require("mp.utils")
+
+local opts = { labels = "" }
+require("mp.options").read_options(opts, "cinearr_ui")
+local L = utils.parse_json(opts.labels) or {}
+L.languages = L.languages or {}
+local function t(key, english) return L[key] or english end
+
+-- uosc features that do not go through Cinearr: its subtitle downloader and
+-- its updater; its track menus are replaced by the ones below
+local function setup_uosc()
+  for name, command in pairs({
+    ["download-subtitles"] = "ignore", ["update"] = "ignore",
+    ["subtitles"] = "script-binding cinearr_ui/subtitles",
+    ["audio"] = "script-binding cinearr_ui/audio",
+  }) do
+    mp.commandv("script-message-to", "uosc", "overwrite-binding", name, command)
+  end
+end
+mp.register_script_message("uosc-version", setup_uosc)
+
+-- number writes n with a sign when asked, with the decimal mark of the
+-- language: 0.3 → "+0,3"
+local function number(n, digits, sign)
+  local s = string.format("%." .. digits .. "f", math.abs(n))
+  if tonumber(s) == 0 then return (s:gsub("%.", L.decimal or ".")) end
+  s = s:gsub("%.", L.decimal or ".")
+  return (n < 0 and "−" or (sign and "+" or "")) .. s
+end
+
+-- seconds shows a delay: one decimal, more when the value needs it
+local function seconds(n, sign)
+  local digits = math.abs(n * 10 - math.floor(n * 10 + 0.5)) < 0.01 and 1 or 2
+  return number(n, digits, sign) .. " " .. t("s", "s")
+end
+
+-- whole is a step of whole seconds: "+1 s"
+local function whole(n) return number(n, 0, true) .. " " .. t("s", "s") end
+
+local function language(code)
+  if not code or code == "" or code == "und" then return nil end
+  code = code:lower():gsub("_", "-")
+  return L.languages[code] or L.languages[code:match("^%a+")] or code:upper()
+end
+
+-- track gives the line of a track: its language, then its own title when it
+-- says more
+local function track(tr, selected)
+  local lang, title = language(tr.lang), tr.title
+  if title and lang and title:lower() == lang:lower() then title = nil end
+  local text = lang and title and (lang .. " · " .. title) or lang or title
+    or string.format(t("track", "Track %d"), tr.id)
+  local hints = {}
+  if tr.forced then hints[#hints + 1] = t("forced", "forced") end
+  if tr["hearing-impaired"] then hints[#hints + 1] = t("hi", "HI") end
+  if tr.external then hints[#hints + 1] = t("external", "file") end
+  local ch = tr["demux-channel-count"] or tr["audio-channels"]
+  if tr.type == "audio" and ch then
+    hints[#hints + 1] = ({ [1] = "1.0", [2] = "2.0", [6] = "5.1", [8] = "7.1" })[ch] or tostring(ch)
+  end
+  if tr.type == "audio" and tr.codec then hints[#hints + 1] = tr.codec:upper() end
+  return { title = text, hint = table.concat(hints, " · "), active = tr.id == selected, value = "track " .. tr.id }
+end
+
+local function tracks(kind, selected)
+  local items = {}
+  for _, tr in ipairs(mp.get_property_native("track-list") or {}) do
+    if tr.type == kind then items[#items + 1] = track(tr, selected) end
+  end
+  return items
+end
+
+local function menu(data)
+  data.keep_open = true
+  data.search_style = "disabled"
+  data.callback = { mp.get_script_name(), "menu-event" }
+  return data
+end
+
+local function audio_menu()
+  local items = tracks("audio", mp.get_property_native("aid"))
+  if #items == 0 then items[1] = { title = t("noaudio", "No audio track"), selectable = false, muted = true } end
+  return menu({ type = "cinearr-audio", title = t("audio", "Audio"), items = items })
+end
+
+-- setting is a submenu that changes a number in steps: its value first,
+-- always shown, then the steps, then the way back to the default
+local function setting(id, title, value, steps, reset, label)
+  local items = { { title = value, bold = true, align = "center", selectable = false, separator = true } }
+  for _, s in ipairs(steps) do items[#items + 1] = { title = s[1], hint = s[2], icon = s[3], value = s[4] } end
+  items[#items].separator = true
+  items[#items + 1] = { title = label, icon = "restart_alt", value = reset }
+  return { id = id, title = title, hint = value, items = items, keep_open = true, search_style = "disabled" }
+end
+
+local function subtitle_menu()
+  local sid = mp.get_property_native("sid")
+  local items = { { title = t("none", "None"), active = not sid, value = "track no" } }
+  for _, item in ipairs(tracks("sub", sid)) do items[#items + 1] = item end
+  items[#items].separator = true
+  local earlier, later = t("earlier", "earlier"), t("later", "later")
+  local delay = mp.get_property_number("sub-delay", 0)
+  local s = setting("cinearr-sync", t("sync", "Subtitle synchronization"), seconds(delay, true), {
+    { whole(-1), earlier, "keyboard_double_arrow_left", "delay -1" },
+    { seconds(-0.1, true), earlier, "chevron_left", "delay -0.1" },
+    { seconds(0.1, true), later, "chevron_right", "delay 0.1" },
+    { whole(1), later, "keyboard_double_arrow_right", "delay 1" },
+  }, "delay reset", t("zero", "Reset to zero"))
+  items[#items + 1] = s
+  local percent = function(n) return number(n, 0) .. " %" end
+  items[#items + 1] = setting("cinearr-size", t("size", "Size"), percent(mp.get_property_number("sub-scale", 1) * 100), {
+    { t("larger", "Larger"), nil, "add", "size 0.1" },
+    { t("smaller", "Smaller"), nil, "remove", "size -0.1" },
+  }, "size reset", t("default", "Default"))
+  items[#items + 1] = setting("cinearr-position", t("position", "Position"), percent(mp.get_property_number("sub-pos", 100)), {
+    { t("up", "Higher"), nil, "arrow_upward", "position -5" },
+    { t("down", "Lower"), nil, "arrow_downward", "position 5" },
+  }, "position reset", t("default", "Default"))
+  return menu({ type = "cinearr-subtitles", title = t("subtitles", "Subtitles"), items = items })
+end
+
+local menus = { ["cinearr-audio"] = audio_menu, ["cinearr-subtitles"] = subtitle_menu }
+local open = nil -- type of the menu shown
+
+local function show(kind)
+  if open == kind then
+    mp.commandv("script-message-to", "uosc", "close-menu", kind)
+    return
+  end
+  open = kind
+  mp.commandv("script-message-to", "uosc", "open-menu", (utils.format_json(menus[kind]())))
+end
+
+-- the values also change with the keyboard: the open menu follows
+local function refresh()
+  if open then mp.commandv("script-message-to", "uosc", "update-menu", (utils.format_json(menus[open]()))) end
+end
+for _, p in ipairs({ "track-list", "aid", "sid", "sub-delay", "sub-scale", "sub-pos" }) do
+  mp.observe_property(p, "native", refresh)
+end
+
+-- step adds n to a property within limits, without the rounding errors of
+-- repeated additions; "reset" gives back the default
+local function step(name, n, default, min, max)
+  local value = default
+  if n ~= "reset" then
+    value = mp.get_property_number(name, default) + tonumber(n)
+    value = math.floor(value * 1000 + 0.5) / 1000
+    if min then value = math.max(min, math.min(max, value)) end
+  end
+  mp.set_property_number(name, value)
+end
+
+mp.register_script_message("menu-event", function(json)
+  local e = utils.parse_json(json) or {}
+  if e.type == "close" then
+    open = nil
+  elseif e.type == "key" and (e.id == "enter" or e.id == "esc") then
+    if open then mp.commandv("script-message-to", "uosc", "close-menu", open) end
+  elseif e.type == "activate" and type(e.value) == "string" then
+    local what, arg = e.value:match("^(%S+) (%S+)$")
+    if what == "track" then
+      mp.set_property(open == "cinearr-audio" and "aid" or "sid", arg)
+      if arg ~= "no" and open == "cinearr-subtitles" then mp.set_property("sub-visibility", "yes") end
+    elseif what == "delay" then
+      step("sub-delay", arg, 0)
+    elseif what == "size" then
+      step("sub-scale", arg, 1, 0.3, 4)
+    elseif what == "position" then
+      step("sub-pos", arg, 100, 0, 110)
+    end
+  end
+end)
+
+mp.add_key_binding(nil, "audio", function() show("cinearr-audio") end)
+mp.add_key_binding(nil, "subtitles", function() show("cinearr-subtitles") end)
+setup_uosc()

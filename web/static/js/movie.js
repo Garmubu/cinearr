@@ -114,7 +114,7 @@ function subtitleRows(subs, embedded) {
 // mpv, MPC-HC; MPC-HC cannot be given a track inside the video). It starts
 // on the first file in the preferred languages, else on a full track inside
 // the video in those languages.
-const SUB_PLAYERS = ['vlc', 'mpv', 'mpc-hc'];
+const SUB_PLAYERS = ['cinearr', 'vlc', 'mpv', 'mpc-hc'];
 function subtitlePick(id, subs, embedded) {
   const family = state.status?.playerFamily;
   subs = subs || [];
@@ -135,6 +135,19 @@ function subtitlePick(id, subs, embedded) {
     ${subs.map((x, i) => opt(String(i), label(x, subSource(x)))).join('')}
     ${tracks.map((x, i) => opt('e' + i, label(x, [t('in the video'), x.name].filter(Boolean).join(' · ')))).join('')}
     ${opt('none', t('No subtitles'))}</select>`;
+}
+
+// startPlayer plays a film or an episode; when the Cinearr player does not
+// start, another installed player is offered.
+async function startPlayer(path, started) {
+  try {
+    const r = await api('POST', path);
+    if (r?.failed) {
+      if (!await confirmBox(t('Player'), esc(r.failed), t('Open with {name}', { name: r.otherName }))) return;
+      await api('POST', path + '&player=' + encodeURIComponent(r.other));
+    }
+    toast(started);
+  } catch (e) { fail(e); }
 }
 
 // subQuery is the choice of a subtitle list for the play request
@@ -201,9 +214,9 @@ async function subtitleModal(path, title) {
 Object.assign(actions, {
   play: async () => {
     const q = subQuery('play-sub');
-    try { await api('POST', `/movies/${movieId()}/play${q ? '?' + q : ''}`); toast(t('Playback started in the player')); } catch (e) { fail(e); }
+    startPlayer(`/movies/${movieId()}/play?${q}`, t('Playback started in the player'));
   },
-  'play-live': async () => { try { await api('POST', `/movies/${movieId()}/play?live=1`); toast(t('Playing the file being downloaded')); } catch (e) { fail(e); } },
+  'play-live': () => startPlayer(`/movies/${movieId()}/play?live=1`, t('Playing the file being downloaded')),
   autosearch: async (el) => { el.disabled = true; try { await api('POST', `/movies/${movieId()}/autosearch`); toast(t('Search started')); setTimeout(refreshStatus, 800); } catch (e) { fail(e); el.disabled = false; } },
   manual: () => { const id = movieId(); manualSearch(t('Manual search'), `/movies/${id}/search/stream`, `data-act="grab" data-movie="${id}"`, false); },
   grab: async (el) => {

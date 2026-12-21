@@ -5,6 +5,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 ## [Unreleased]
 
 - **Beta update channel**: test versions are chosen in *Settings › Data and diagnostics › Version* (**Switch to the beta version**, **Back to the stable version**); nothing changes for users of the stable version, who are never offered a beta. Betas are numbered after the coming version (`0.9.0_1`, `0.9.0_2`…), offer only newer betas, and show a *beta* tag next to the version. The data files are copied into `backups/` in the data folder before a first beta and before going back to an older version. Docker: tag `beta`.
+- **Cinearr player** (Windows installer, x64): films and episodes play without installing anything else, in a player with the mpv engine and an interface used with the mouse: audio tracks, subtitles, their size and position, and their **synchronization** in steps of 0.1 s or 1 s without stopping the film. It becomes the default player, unless you chose another one in *Settings › Player*; VLC, MPC-HC, a personal mpv and any other player work as before.
 - **Optional cross-seed, off by default**: the films and episodes already downloaded are also shared on other trackers you tick (*Settings › Torrent client › Cross-seed*), from the files already there, without downloading anything (integrated client, qBittorrent, Transmission, Deluge). Only the same files are shared, checked piece by piece; a torrent named otherwise seeds from hard links. While the option stays off, nothing changes.
 
 ## [0.8.0]

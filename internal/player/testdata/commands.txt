@@ -1,0 +1,347 @@
+/usr/bin/vlc, bare
+  --no-one-instance
+  --play-and-exit
+  --meta-title=Film
+  --qt-continue=0
+  /m/Film.mkv
+/usr/bin/vlc, full
+  --no-one-instance
+  --play-and-exit
+  --meta-title=Film (2010)
+  --sub-language=fr,en
+  --audio-language=fre,fr
+  --fullscreen
+  --qt-continue=2
+  --sub-file=/m/Film.fr.srt
+  --one
+  --two=2
+  /m/Film.mkv
+/usr/bin/vlc, subtitle file
+  --no-one-instance
+  --play-and-exit
+  --meta-title=Film (2010)
+  --audio-language=fre,fr
+  --fullscreen
+  --qt-continue=2
+  --sub-file=/m/Film.en.srt
+  --one
+  --two=2
+  /m/Film.mkv
+/usr/bin/vlc, no subtitle
+  --no-one-instance
+  --play-and-exit
+  --meta-title=Film (2010)
+  --audio-language=fre,fr
+  --fullscreen
+  --qt-continue=2
+  --sub-language=none
+  --one
+  --two=2
+  /m/Film.mkv
+/usr/bin/vlc, track inside
+  --no-one-instance
+  --play-and-exit
+  --meta-title=Film (2010)
+  --audio-language=fre,fr
+  --fullscreen
+  --qt-continue=2
+  --sub-track=1
+  --one
+  --two=2
+  /m/Film.mkv
+C:\MPC-HC\mpc-hc64.exe, bare
+  /m/Film.mkv
+  /play
+  /close
+C:\MPC-HC\mpc-hc64.exe, full
+  /m/Film.mkv
+  /play
+  /close
+  /fullscreen
+  /sub
+  /m/Film.fr.srt
+  /sub
+  /m/Film.en.srt
+  --one
+  --two=2
+C:\MPC-HC\mpc-hc64.exe, subtitle file
+  /m/Film.mkv
+  /play
+  /close
+  /fullscreen
+  /sub
+  /m/Film.en.srt
+  --one
+  --two=2
+C:\MPC-HC\mpc-hc64.exe, no subtitle
+  /m/Film.mkv
+  /play
+  /close
+  /fullscreen
+  --one
+  --two=2
+C:\MPC-HC\mpc-hc64.exe, track inside
+  /m/Film.mkv
+  /play
+  /close
+  /fullscreen
+  --one
+  --two=2
+/usr/bin/mpv, bare
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film
+  --
+  /m/Film.mkv
+/usr/bin/mpv, full
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film (2010)
+  --slang=fr,en
+  --alang=fre,fr
+  --fs
+  --save-position-on-quit
+  --watch-later-dir=<data>/watch_later
+  --sub-file=/m/Film.fr.srt
+  --sub-file=/m/Film.en.srt
+  --one
+  --two=2
+  --
+  /m/Film.mkv
+/usr/bin/mpv, subtitle file
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film (2010)
+  --alang=fre,fr
+  --fs
+  --save-position-on-quit
+  --watch-later-dir=<data>/watch_later
+  --sub-file=/m/Film.fr.srt
+  --sub-file=/m/Film.en.srt
+  --script=<data>/mpv/cinearr-subtitle.lua
+  --script-opts-append=cinearr-sub=/m/Film.en.srt
+  --one
+  --two=2
+  --
+  /m/Film.mkv
+/usr/bin/mpv, no subtitle
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film (2010)
+  --alang=fre,fr
+  --fs
+  --save-position-on-quit
+  --watch-later-dir=<data>/watch_later
+  --sub-file=/m/Film.fr.srt
+  --sub-file=/m/Film.en.srt
+  --sid=no
+  --script=<data>/mpv/cinearr-subtitle.lua
+  --script-opts-append=cinearr-nosub=yes
+  --one
+  --two=2
+  --
+  /m/Film.mkv
+/usr/bin/mpv, track inside
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film (2010)
+  --alang=fre,fr
+  --fs
+  --save-position-on-quit
+  --watch-later-dir=<data>/watch_later
+  --sub-file=/m/Film.fr.srt
+  --sub-file=/m/Film.en.srt
+  --script=<data>/mpv/cinearr-subtitle.lua
+  --script-opts-append=cinearr-track=2
+  --one
+  --two=2
+  --
+  /m/Film.mkv
+C:\Program Files\mpv\mpv.exe, bare
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film
+  --
+  /m/Film.mkv
+C:\Program Files\mpv\mpv.exe, full
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film (2010)
+  --slang=fr,en
+  --alang=fre,fr
+  --fs
+  --save-position-on-quit
+  --watch-later-dir=<data>/watch_later
+  --sub-file=/m/Film.fr.srt
+  --sub-file=/m/Film.en.srt
+  --one
+  --two=2
+  --
+  /m/Film.mkv
+C:\Program Files\mpv\mpv.exe, subtitle file
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film (2010)
+  --alang=fre,fr
+  --fs
+  --save-position-on-quit
+  --watch-later-dir=<data>/watch_later
+  --sub-file=/m/Film.fr.srt
+  --sub-file=/m/Film.en.srt
+  --script=<data>/mpv/cinearr-subtitle.lua
+  --script-opts-append=cinearr-sub=/m/Film.en.srt
+  --one
+  --two=2
+  --
+  /m/Film.mkv
+C:\Program Files\mpv\mpv.exe, no subtitle
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film (2010)
+  --alang=fre,fr
+  --fs
+  --save-position-on-quit
+  --watch-later-dir=<data>/watch_later
+  --sub-file=/m/Film.fr.srt
+  --sub-file=/m/Film.en.srt
+  --sid=no
+  --script=<data>/mpv/cinearr-subtitle.lua
+  --script-opts-append=cinearr-nosub=yes
+  --one
+  --two=2
+  --
+  /m/Film.mkv
+C:\Program Files\mpv\mpv.exe, track inside
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film (2010)
+  --alang=fre,fr
+  --fs
+  --save-position-on-quit
+  --watch-later-dir=<data>/watch_later
+  --sub-file=/m/Film.fr.srt
+  --sub-file=/m/Film.en.srt
+  --script=<data>/mpv/cinearr-subtitle.lua
+  --script-opts-append=cinearr-track=2
+  --one
+  --two=2
+  --
+  /m/Film.mkv
+/var/lib/flatpak/exports/bin/io.mpv.Mpv, bare
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film
+  --
+  /m/Film.mkv
+/var/lib/flatpak/exports/bin/io.mpv.Mpv, full
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film (2010)
+  --slang=fr,en
+  --alang=fre,fr
+  --fs
+  --save-position-on-quit
+  --watch-later-dir=<data>/watch_later
+  --sub-file=/m/Film.fr.srt
+  --sub-file=/m/Film.en.srt
+  --one
+  --two=2
+  --
+  /m/Film.mkv
+/var/lib/flatpak/exports/bin/io.mpv.Mpv, subtitle file
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film (2010)
+  --alang=fre,fr
+  --fs
+  --save-position-on-quit
+  --watch-later-dir=<data>/watch_later
+  --sub-file=/m/Film.fr.srt
+  --sub-file=/m/Film.en.srt
+  --script=<data>/mpv/cinearr-subtitle.lua
+  --script-opts-append=cinearr-sub=/m/Film.en.srt
+  --one
+  --two=2
+  --
+  /m/Film.mkv
+/var/lib/flatpak/exports/bin/io.mpv.Mpv, no subtitle
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film (2010)
+  --alang=fre,fr
+  --fs
+  --save-position-on-quit
+  --watch-later-dir=<data>/watch_later
+  --sub-file=/m/Film.fr.srt
+  --sub-file=/m/Film.en.srt
+  --sid=no
+  --script=<data>/mpv/cinearr-subtitle.lua
+  --script-opts-append=cinearr-nosub=yes
+  --one
+  --two=2
+  --
+  /m/Film.mkv
+/var/lib/flatpak/exports/bin/io.mpv.Mpv, track inside
+  --force-window=immediate
+  --hwdec=auto-safe
+  --keep-open=no
+  --sub-auto=fuzzy
+  --title=Film (2010)
+  --alang=fre,fr
+  --fs
+  --save-position-on-quit
+  --watch-later-dir=<data>/watch_later
+  --sub-file=/m/Film.fr.srt
+  --sub-file=/m/Film.en.srt
+  --script=<data>/mpv/cinearr-subtitle.lua
+  --script-opts-append=cinearr-track=2
+  --one
+  --two=2
+  --
+  /m/Film.mkv
+/opt/other/player, bare
+  /m/Film.mkv
+/opt/other/player, full
+  --one
+  --two=2
+  /m/Film.mkv
+/opt/other/player, subtitle file
+  --one
+  --two=2
+  /m/Film.mkv
+/opt/other/player, no subtitle
+  --one
+  --two=2
+  /m/Film.mkv
+/opt/other/player, track inside
+  --one
+  --two=2
+  /m/Film.mkv

@@ -15,7 +15,9 @@ Cinearr is a derivative work, distributed under GPL-3.0, of free software projec
 | [Jellyfin](https://github.com/jellyfin/jellyfin) | GPL-2.0 | Inspiration only, no code reused: playback is handed to a native player started as an external program |
 | [cross-seed](https://github.com/cross-seed/cross-seed) | Apache-2.0 | Inspiration only, no code reused: `internal/crossseed`, the idea of the cross-seed (the same files found on other trackers, added paused over the data already there, checked, then seeded) |
 
-Supported players (not included in the executable; VLC and MPC-HC can be downloaded by Cinearr from their official sites, at the user's request): [VLC](https://www.videolan.org/vlc/) (GPL-2.0, VideoLAN), [MPC-HC](https://github.com/clsid2/mpc-hc) (GPL-3.0), [mpv](https://mpv.io) (GPL-2.0+ / LGPL).
+The Windows installer comes with the Cinearr player (`packaging/player`), made of two unmodified programs: [mpv](https://mpv.io), in the Windows build of [shinchiro](https://github.com/shinchiro/mpv-winbuild-cmake) (GPL-3.0 or later, with FFmpeg), and [uosc](https://github.com/tomasklaen/uosc) (LGPL-2.1) without its helper programs. Their versions, licences and sources are in `packaging/player/README.txt`, installed with them. The other files of its configuration were written for Cinearr.
+
+Other supported players (not included in the executable; VLC and MPC-HC can be downloaded by Cinearr from their official sites, at the user's request): [VLC](https://www.videolan.org/vlc/) (GPL-2.0, VideoLAN), [MPC-HC](https://github.com/clsid2/mpc-hc) (GPL-3.0), [mpv](https://mpv.io) (GPL-2.0+ / LGPL).
 
 The .NET-compatible regular expression engine (`internal/rx`), the HTML/CSS selector engine (`internal/dom`, replacing AngleSharp) and the YAML reader (`internal/yaml`) were written for Cinearr so that the expressions and definitions above run unchanged.
 

@@ -2,7 +2,8 @@
 ;
 ; Built by the release workflow:
 ;   iscc /DAppVersion=0.2.0 /DNumericVersion=0.2.0.0 /DSourceDir=<folder with
-;        cinearr.exe, update.exe, uninstall.exe and LICENSE>
+;        cinearr.exe, update.exe, uninstall.exe, LICENSE and player\, the
+;        Cinearr player made by packaging/player/fetch.sh>
 ;        /DRepoURL=https://github.com/<owner>/<repo>
 ;        /O<output folder> packaging\windows\cinearr.iss
 ;
@@ -142,11 +143,16 @@ ptbr.BtnDeleteData=Excluir os dados
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
+; the Cinearr player is replaced as a whole: no file of an older version stays
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\player"
+
 [Files]
 Source: "{#SourceDir}\cinearr.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\update.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\uninstall.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "{#SourceDir}\player\*"; DestDir: "{app}\player"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 ; AppUserModelID: the identity of the window of Cinearr (desktop.AppID), so
@@ -161,6 +167,7 @@ Filename: "{app}\cinearr.exe"; Description: "{cm:LaunchProgram,Cinearr}"; Flags:
 Filename: "{app}\cinearr.exe"; Flags: nowait; Check: IsUpdate
 
 [UninstallDelete]
+Type: filesandordirs; Name: "{app}\player"
 Type: dirifempty; Name: "{app}"
 
 [Code]
@@ -260,6 +267,22 @@ end;
 { PrepareToInstall: an update ends every Cinearr still running (update.exe
   asked them to stop; one may not have answered), so that its files can be
   replaced and only the new version is open afterwards. }
+{ ClosePlayer closes the Cinearr player, whose files are replaced or
+  removed: asked first, so that it saves the position of the film. }
+procedure ClosePlayer();
+var
+  Code: Integer;
+begin
+  if not FileExists(ExpandConstant('{app}\player\cinearr-player.exe')) then
+    Exit;
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM cinearr-player.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if Code = 0 then
+  begin
+    Sleep(1500);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM cinearr-player.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
@@ -267,6 +290,7 @@ begin
   Result := '';
   if IsUpdate() then
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM cinearr.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  ClosePlayer();
 end;
 
 function InitializeUninstall(): Boolean;
@@ -301,6 +325,7 @@ begin
     end;
     { a running Cinearr keeps its program file open }
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM cinearr.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    ClosePlayer();
   end;
   if (CurUninstallStep = usPostUninstall) and (DeleteData = 1) then
   begin

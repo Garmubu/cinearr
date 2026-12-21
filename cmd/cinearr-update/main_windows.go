@@ -109,6 +109,11 @@ func main() {
 	}
 	// its progress window (opened by the setup.tmp it extracts) in front
 	desktop.WaitInFront(cmd.Process.Pid, 2*time.Minute)
+	// back to a version older than the Cinearr player, whose installer does
+	// not know its folder
+	if cmd.Wait() == nil {
+		update.RemovePlayer(installDir, r.Version())
+	}
 }
 
 func copyFile(src, dst string) error {

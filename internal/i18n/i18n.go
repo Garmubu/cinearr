@@ -88,6 +88,13 @@ func SetLanguage(code string) {
 	mu.Unlock()
 }
 
+// Current returns the code of the selected language.
+func Current() string {
+	mu.RLock()
+	defer mu.RUnlock()
+	return current
+}
+
 // Catalog returns the translations of a language (empty for English).
 func Catalog(code string) map[string]string {
 	if m := catalogs[Lookup(code).Code]; m != nil {

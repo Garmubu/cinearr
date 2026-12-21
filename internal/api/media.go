@@ -2,12 +2,14 @@ package api
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"time"
 
 	"cinearr/internal/app"
 	"cinearr/internal/i18n"
+	"cinearr/internal/player"
 	"cinearr/internal/subtitles"
 )
 
@@ -28,7 +30,13 @@ func (s *Server) mediaRoutes(h handle, base string, ref func(id int, r *http.Req
 		if err != nil {
 			return nil, err
 		}
-		return nil, s.App.Play(m, r.URL.Query().Get("live") == "1", choice)
+		err = s.App.Play(m, r.URL.Query().Get("live") == "1", choice, r.URL.Query().Get("player"))
+		var failed *app.PlayerError
+		if errors.As(err, &failed) && failed.Other != "" {
+			// the interface offers the other player
+			return map[string]string{"failed": failed.Error(), "other": failed.Other, "otherName": player.Name(failed.Other)}, nil
+		}
+		return nil, err
 	})
 	route("GET", "/subtitles", func(ctx context.Context, m app.Ref, r *http.Request) (any, error) {
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)

@@ -297,9 +297,9 @@ Object.assign(actions, {
   'ep-play': async (el) => {
     // the list of the episode panel when it is open (the quick button of the row uses it too)
     const q = subQuery(`ep-sub-${el.dataset.season}-${el.dataset.episode}`);
-    try { await api('POST', `/series/${movieId()}/play?season=${el.dataset.season}&episode=${el.dataset.episode}${q ? '&' + q : ''}`); toast(t('Playback started in the player')); } catch (e) { fail(e); }
+    startPlayer(`/series/${movieId()}/play?season=${el.dataset.season}&episode=${el.dataset.episode}${q ? '&' + q : ''}`, t('Playback started in the player'));
   },
-  'ep-play-live': async (el) => { try { await api('POST', `/series/${movieId()}/play?live=1&season=${el.dataset.season}&episode=${el.dataset.episode}`); toast(t('Playing the file being downloaded')); } catch (e) { fail(e); } },
+  'ep-play-live': (el) => startPlayer(`/series/${movieId()}/play?live=1&season=${el.dataset.season}&episode=${el.dataset.episode}`, t('Playing the file being downloaded')),
   'ep-subs': (el) => subtitleModal(`/series/${movieId()}/subtitles?season=${el.dataset.season}&episode=${el.dataset.episode}`, t('Subtitles · {label}', { label: epLabel(+el.dataset.season, +el.dataset.episode) })),
   'series-refresh': async () => { try { await api('POST', `/series/${movieId()}/refresh`); toast(t('Information updated')); seriesView?.load(); } catch (e) { fail(e); } },
   'series-folder': async () => { try { await api('POST', `/series/${movieId()}/open-folder`); } catch (e) { fail(e); } },
