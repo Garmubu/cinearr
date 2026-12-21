@@ -1,0 +1,11 @@
+POST /api/v2/auth/login
+  password=p&username=u
+GET /api/v2/app/version
+GET /api/v2/torrents/categories
+POST /api/v2/torrents/createCategory
+  category=cinearr&savePath=%2Fdata%2Ftorrents
+GET /api/v2/app/webapiVersion
+POST /api/v2/torrents/add
+  torrents=<file Film.2010.1080p.torrent 42fcaedcb527d004> & category=cinearr & savepath=/data/torrents & tags=cinearr-27205,private-indexer:Xthor & sequentialDownload=true & firstLastPiecePrio=true & stopped=false & ratioLimit=2 & seedingTimeLimit=1440
+POST /api/v2/torrents/add
+  urls=magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567&dn=Film&tr=http%3A%2F%2Ftracker.invalid%2Fannounce & category=cinearr & savepath=/data/torrents & tags=cinearr-27205 & sequentialDownload=true & firstLastPiecePrio=true & stopped=false & ratioLimit=2 & seedingTimeLimit=1440

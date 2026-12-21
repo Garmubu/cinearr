@@ -1,0 +1,12 @@
+POST /transmission/rpc
+  {"method":"session-get"}
+POST /transmission/rpc
+  {"method":"session-get"}
+POST /transmission/rpc
+  {"arguments":{"download-dir":"/data/torrents","labels":["cinearr","private-indexer:Xthor"],"metainfo":"ZDg6YW5ub3VuY2UzMTpodHRwOi8vdHJhY2tlci5pbnZhbGlkL2Fubm91bmNlNDppbmZvZDY6bGVuZ3RoaTUwMDBlNDpuYW1lMTk6RmlsbS4yMDEwLjEwODBwLm1rdjEyOnBpZWNlIGxlbmd0aGkxNjM4NGU2OnBpZWNlczIwOsBoofVNd5ZbQop5aRJTE84pq7k7ZWU=","paused":false},"method":"torrent-add"}
+POST /transmission/rpc
+  {"arguments":{"ids":["0123456789abcdef0123456789abcdef01234567"],"seedIdleLimit":1440,"seedIdleMode":1,"seedRatioLimit":2,"seedRatioMode":1},"method":"torrent-set"}
+POST /transmission/rpc
+  {"arguments":{"download-dir":"/data/torrents","filename":"magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567\u0026dn=Film\u0026tr=http%3A%2F%2Ftracker.invalid%2Fannounce","labels":["cinearr"],"paused":false},"method":"torrent-add"}
+POST /transmission/rpc
+  {"arguments":{"ids":["0123456789abcdef0123456789abcdef01234567"],"seedIdleLimit":1440,"seedIdleMode":1,"seedRatioLimit":2,"seedRatioMode":1},"method":"torrent-set"}

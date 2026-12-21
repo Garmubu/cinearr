@@ -1,0 +1,2 @@
+savePath=/dl labels=[private-indexer:Xthor] paused=false sequential=true done=false state=queued
+state.json keys: added downloaded hash labels name order savePath seedSeconds sequential trackers uploaded

@@ -1,0 +1,9 @@
+GET /gui/token.html
+GET /gui/?action=getsettings&token=TOK123
+POST /gui/?action=add-file&path=&token=TOK123
+  torrent_file=<file Film.2010.1080p.torrent 42fcaedcb527d004>
+GET /gui/?action=setprops&hash=16C9FC2389E16F2EF269A40EE3BACA9CAB9BF9B2&s=label&token=TOK123&v=cinearr
+GET /gui/?action=setprops&hash=16C9FC2389E16F2EF269A40EE3BACA9CAB9BF9B2&s=seed_override&s=seed_ratio&s=seed_time&token=TOK123&v=1&v=2000&v=86400
+GET /gui/?action=add-url&s=magnet%3A%3Fxt%3Durn%3Abtih%3A0123456789ABCDEF0123456789ABCDEF01234567%26dn%3DFilm%26tr%3Dhttp%253A%252F%252Ftracker.invalid%252Fannounce&token=TOK123
+GET /gui/?action=setprops&hash=0123456789ABCDEF0123456789ABCDEF01234567&s=label&token=TOK123&v=cinearr
+GET /gui/?action=setprops&hash=0123456789ABCDEF0123456789ABCDEF01234567&s=seed_override&s=seed_ratio&s=seed_time&token=TOK123&v=1&v=2000&v=86400
