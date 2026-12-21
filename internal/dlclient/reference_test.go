@@ -199,7 +199,8 @@ func compareRef(t *testing.T, name, got string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimRight(string(want), "\n") != got {
+	// Windows may check the file out with CRLF line ends
+	if strings.TrimRight(strings.ReplaceAll(string(want), "\r\n", "\n"), "\n") != got {
 		t.Errorf("requests of %s changed:\n--- got\n%s\n--- want\n%s", name, got, want)
 	}
 }
