@@ -382,3 +382,8 @@ select.sub-pick, .row > select.sub-pick { width: auto; flex: 0 1 auto; max-width
 .login-box .brand { justify-content: center; font-size: 24px; }
 .login-box form { display: flex; flex-direction: column; gap: 4px; }
 .login-box button[type="submit"] { margin-top: 12px; justify-content: center; }
+
+/* cross-seed: the trackers a file of the library is also seeded on */
+.cs-list { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; }
+.cs-list .tag { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.cs-list .tag button { padding: 0 2px; min-height: 0; height: auto; }

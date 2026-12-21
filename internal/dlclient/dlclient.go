@@ -124,6 +124,9 @@ type Torrent struct {
 	ContentPath string
 	Message     string // error reported by the client
 	State       string // raw state, for the log
+	// Ratio is the upload ratio, when the client gives it without another
+	// request (qBittorrent, Deluge, the integrated client).
+	Ratio float64
 }
 
 // File is a file of a torrent.
@@ -239,6 +242,19 @@ func joinRemote(dir, name string) string {
 		sep = `\`
 	}
 	return strings.TrimRight(dir, `/\`) + sep + name
+}
+
+// JoinRemote joins a folder and a name with the separator of the client's
+// system (a path as the client sees it).
+func JoinRemote(dir, name string) string { return joinRemote(dir, name) }
+
+// RemoteDir returns the folder of a path in either syntax.
+func RemoteDir(p string) string {
+	p = strings.TrimRight(p, `/\`)
+	if i := strings.LastIndexAny(p, `/\`); i > 0 {
+		return p[:i]
+	}
+	return ""
 }
 
 // baseName returns the last element of a path in either syntax.

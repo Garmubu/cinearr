@@ -204,20 +204,46 @@ func apiAtLeast(v string, major, minor int) bool {
 
 // EnsureCategory creates the category if missing.
 func (c *Client) EnsureCategory(ctx context.Context) error {
+	return c.ensureCategory(ctx, c.s.Category, c.s.SavePath)
+}
+
+// EnsureSeedCategory creates the category of the cross-seeds if missing,
+// without a folder: each one stays over the data it shares.
+func (c *Client) EnsureSeedCategory(ctx context.Context, name string) error {
+	return c.ensureCategory(ctx, name, "")
+}
+
+func (c *Client) ensureCategory(ctx context.Context, name, savePath string) error {
 	b, err := c.do(ctx, http.MethodGet, "/api/v2/torrents/categories", nil, "")
 	if err != nil {
 		return err
 	}
 	var cats map[string]any
 	_ = json.Unmarshal(b, &cats)
-	if _, ok := cats[c.s.Category]; ok {
+	if _, ok := cats[name]; ok {
 		return nil
 	}
-	form := url.Values{"category": {c.s.Category}}
-	if c.s.SavePath != "" {
-		form.Set("savePath", c.s.SavePath)
+	form := url.Values{"category": {name}}
+	if savePath != "" {
+		form.Set("savePath", savePath)
 	}
 	_, err = c.postForm(ctx, "/api/v2/torrents/createCategory", form)
+	return err
+}
+
+// Recheck checks the data of a torrent again.
+func (c *Client) Recheck(ctx context.Context, hash string) error {
+	_, err := c.postForm(ctx, "/api/v2/torrents/recheck", url.Values{"hashes": {strings.ToLower(hash)}})
+	return err
+}
+
+// Start resumes a stopped torrent ("resume" before Web API 2.11).
+func (c *Client) Start(ctx context.Context, hash string) error {
+	path := "/api/v2/torrents/resume"
+	if apiAtLeast(c.webAPIVersion(ctx), 2, 11) {
+		path = "/api/v2/torrents/start"
+	}
+	_, err := c.postForm(ctx, path, url.Values{"hashes": {strings.ToLower(hash)}})
 	return err
 }
 
@@ -225,17 +251,30 @@ func (c *Client) EnsureCategory(ctx context.Context) error {
 type AddOptions struct {
 	Tags   string
 	Paused bool
+	// Seed adds a torrent over data already in SavePath, in the category
+	// Category, without automatic management (which would move it to the
+	// folder of the category) nor sequential download (the cross-seed).
+	Seed     bool
+	Category string
+	SavePath string
 }
 
 func (c *Client) addFields(ctx context.Context, w *multipart.Writer, o AddOptions) {
-	_ = w.WriteField("category", c.s.Category)
-	if c.s.SavePath != "" {
-		_ = w.WriteField("savepath", c.s.SavePath)
+	if o.Seed {
+		_ = w.WriteField("category", o.Category)
+		_ = w.WriteField("savepath", o.SavePath)
+		_ = w.WriteField("autoTMM", "false")
+		_ = w.WriteField("contentLayout", "Original") // the folders of the torrent, as on disk
+	} else {
+		_ = w.WriteField("category", c.s.Category)
+		if c.s.SavePath != "" {
+			_ = w.WriteField("savepath", c.s.SavePath)
+		}
 	}
 	if o.Tags != "" {
 		_ = w.WriteField("tags", o.Tags)
 	}
-	if c.s.Sequential {
+	if c.s.Sequential && !o.Seed {
 		_ = w.WriteField("sequentialDownload", "true")
 		_ = w.WriteField("firstLastPiecePrio", "true")
 	}

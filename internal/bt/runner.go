@@ -87,10 +87,11 @@ type runner struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 
-	meta  *Meta
-	st    atomic.Pointer[storage]
-	seed  bool
-	check bool // verifying the files
+	meta     *Meta
+	st       atomic.Pointer[storage]
+	seed     bool
+	check    bool // verifying the files
+	seedOnly bool // never asks a piece (cross-seed)
 
 	events  chan event
 	results chan pieceResult
@@ -127,9 +128,10 @@ type runner struct {
 	lastSeedAt time.Time
 }
 
+// newRunner is called with the session lock held.
 func newRunner(s *Session, t *Torrent) *runner {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &runner{s: s, t: t, ctx: ctx, cancel: cancel, done: make(chan struct{}),
+	return &runner{s: s, t: t, seedOnly: t.seedOnly, ctx: ctx, cancel: cancel, done: make(chan struct{}),
 		events: make(chan event, 256), results: make(chan pieceResult, 16), writes: make(chan *partial, 8),
 		tracked: make(chan trackerResult, 16), pieces: map[int]*partial{}, verifying: map[int]bool{},
 		peers: map[*peer]bool{}, known: map[string]*candidate{}, trackers: map[string]*trackerInfo{},
@@ -189,6 +191,8 @@ func (r *runner) run() {
 
 var errNoTracker error = userError("no tracker: this torrent needs the DHT, which the integrated client does not support yet")
 
+var errFilesChanged error = userError("the files changed since this torrent was added: it no longer seeds")
+
 func mergeTrackers(a, b []string) []string {
 	out := append([]string(nil), a...)
 	for _, u := range b {
@@ -246,6 +250,18 @@ func (r *runner) init(m *Meta) error {
 	}
 	r.left.Store(left)
 	r.seed = r.haveN == n
+	if r.seedOnly && !r.seed {
+		// a cross-seed whose files changed is never completed from the
+		// peers: it stops, and Cinearr removes it (without its data)
+		r.s.mu.Lock()
+		r.t.have = append(bitfield(nil), r.have...)
+		r.t.done, r.t.err = false, errFilesChanged.Error()
+		r.s.dirty = true
+		r.s.mu.Unlock()
+		r.s.logf("[bt] %s: files changed, seed-only torrent stopped", r.name())
+		r.cancel()
+		return nil
+	}
 	r.s.mu.Lock()
 	r.t.have = append(bitfield(nil), r.have...)
 	r.t.checkedAt = time.Now()
@@ -512,7 +528,7 @@ func (r *runner) dropIfBothSeeds(p *peer) {
 }
 
 func (r *runner) interesting(p *peer) bool {
-	if r.meta == nil || r.seed || p.have == nil {
+	if r.meta == nil || r.seed || r.seedOnly || p.have == nil {
 		return false
 	}
 	for j := range p.have {
@@ -545,7 +561,7 @@ func (r *runner) blockLen(i, b int) int {
 
 // fill asks p for blocks, up to the number of requests in flight.
 func (r *runner) fill(p *peer) {
-	if r.meta == nil || r.seed || r.check || p.peerChoking || !p.amInterested || p.snubbed {
+	if r.meta == nil || r.seed || r.seedOnly || r.check || p.peerChoking || !p.amInterested || p.snubbed {
 		return
 	}
 	want := maxPending

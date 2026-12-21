@@ -78,6 +78,7 @@ type Torrent struct {
 	seedingDone bool
 	sequential  bool
 	manualSeed  bool // seeding resumed by the user: the limits no longer apply
+	seedOnly    bool // shares data already there, never asks a piece (cross-seed)
 	labels      []string
 	order       int64
 	uploaded    int64
@@ -117,6 +118,7 @@ type Status struct {
 	Paused       bool      `json:"paused"`
 	Private      bool      `json:"private"`
 	Sequential   bool      `json:"sequential"`
+	SeedOnly     bool      `json:"seedOnly,omitempty"`
 	Labels       []string  `json:"labels,omitempty"`
 }
 
@@ -126,7 +128,16 @@ type AddOptions struct {
 	Sequential bool
 	Paused     bool
 	Labels     []string // shown with the torrent (the indexer it comes from)
+	// SeedOnly shares data already in SavePath and never asks a piece to
+	// the peers (the cross-seed): the torrent is added only when all its
+	// pieces are there (ErrIncomplete otherwise), and stops for good when
+	// its files change.
+	SeedOnly bool
 }
+
+// ErrIncomplete is returned by AddTorrent with SeedOnly when the data in
+// the download folder are not those of the torrent.
+var ErrIncomplete error = userError("the files in the folder are not those of this torrent")
 
 // Session is the integrated client: its torrents, the queue (one download
 // at a time, the finished torrents seeding beside it) and the connections
@@ -291,7 +302,7 @@ func (s *Session) schedule() {
 		if t.run != nil && t.done {
 			seeding++
 		}
-		if !t.done && !t.paused && t.err == "" {
+		if !t.done && !t.paused && t.err == "" && !t.seedOnly {
 			waiting = append(waiting, t)
 		}
 	}
@@ -447,7 +458,30 @@ func (s *Session) AddTorrent(data []byte, o AddOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if o.SeedOnly {
+		if strings.TrimSpace(o.SavePath) == "" {
+			return "", i18n.New("no download folder")
+		}
+		// every piece checked before anything is added: nothing is written
+		if !complete(filepath.Clean(o.SavePath), m) {
+			return "", ErrIncomplete
+		}
+	}
 	return s.add(m, "", m.Trackers, o)
+}
+
+// complete reports that all the pieces of m are in dir, reading the files
+// without ever creating or changing one.
+func complete(dir string, m *Meta) bool {
+	st := newStorage(dir, m)
+	defer st.Close()
+	buf := make([]byte, m.PieceLength)
+	for i := 0; i < m.NumPieces(); i++ {
+		if !st.verify(i, buf) {
+			return false
+		}
+	}
+	return true
 }
 
 // AddMagnet adds a magnet link: its file list is asked to the peers that
@@ -508,6 +542,14 @@ func (s *Session) addTorrent(t *Torrent, o AddOptions) (string, error) {
 	s.nextOrder++
 	t.order, t.added = s.nextOrder, time.Now()
 	t.savePath, t.sequential, t.paused, t.labels = filepath.Clean(o.SavePath), o.Sequential, o.Paused, o.Labels
+	if o.SeedOnly && t.meta != nil { // checked by AddTorrent: complete, seeding
+		t.seedOnly, t.done, t.sequential = true, true, false
+		t.have = newBitfield(t.meta.NumPieces())
+		for i := 0; i < t.meta.NumPieces(); i++ {
+			t.have.set(i)
+		}
+		t.checkedAt, t.completedAt = time.Now(), time.Now()
+	}
 	s.torrents[t.hash] = t
 	s.dirty = true
 	s.mu.Unlock()
@@ -551,7 +593,10 @@ func (s *Session) Resume(hash string) error {
 	s.mu.Lock()
 	t, err := s.find(hash)
 	if err == nil {
-		t.paused, t.err = false, ""
+		t.paused = false
+		if !t.seedOnly || t.done { // a seed-only torrent whose data changed stays stopped
+			t.err = ""
+		}
 		if t.done && t.seedingDone {
 			t.seedingDone, t.manualSeed = false, true
 		}
@@ -697,7 +742,7 @@ func (s *Session) Get(hash string) (Status, bool) {
 func (s *Session) queueLocked() map[*Torrent]int {
 	var waiting []*Torrent
 	for _, t := range s.torrents {
-		if !t.done && !t.paused && t.err == "" && t.run == nil {
+		if !t.done && !t.paused && t.err == "" && t.run == nil && !t.seedOnly {
 			waiting = append(waiting, t)
 		}
 	}
@@ -714,7 +759,7 @@ func (s *Session) statusLocked(t *Torrent, queue map[*Torrent]int) Status {
 		TrackerError: t.stats.TrackerError, DownRate: t.stats.DownRate, UpRate: t.stats.UpRate, ETA: -1,
 		Peers: t.stats.Peers, Seeds: t.stats.Seeds, SwarmSeeds: t.stats.SwarmSeeds, SwarmPeers: t.stats.SwarmPeers,
 		Downloaded: t.downloaded, Uploaded: t.uploaded, Queue: queue[t], Added: t.added, Completed: t.completedAt,
-		SavePath: t.savePath, Done: t.done, SeedingDone: t.seedingDone, Paused: t.paused, Sequential: t.sequential, Labels: t.labels,
+		SavePath: t.savePath, Done: t.done, SeedingDone: t.seedingDone, Paused: t.paused, Sequential: t.sequential, SeedOnly: t.seedOnly, Labels: t.labels,
 		ContentPath: filepath.Join(t.savePath, filepath.FromSlash(t.name))}
 	if t.meta != nil {
 		st.Size, st.Private = t.meta.Length, t.meta.Private
@@ -769,6 +814,7 @@ type savedTorrent struct {
 	SeedingDone bool      `json:"seedingDone,omitempty"`
 	ManualSeed  bool      `json:"manualSeed,omitempty"`
 	Sequential  bool      `json:"sequential,omitempty"`
+	SeedOnly    bool      `json:"seedOnly,omitempty"`
 	Order       int64     `json:"order"`
 	Uploaded    int64     `json:"uploaded"`
 	Downloaded  int64     `json:"downloaded"`
@@ -784,7 +830,7 @@ func (s *Session) save() {
 		list = append(list, savedTorrent{Hash: strings.ToUpper(hex.EncodeToString(t.hash[:])), Name: t.name, SavePath: t.savePath,
 			Magnet: t.magnet, Trackers: t.trackers, Have: append([]byte(nil), t.have...), CheckedAt: t.checkedAt, Added: t.added,
 			Completed: t.completedAt, Paused: t.paused, Done: t.done, SeedingDone: t.seedingDone, ManualSeed: t.manualSeed,
-			Sequential: t.sequential, Order: t.order, Uploaded: t.uploaded, Downloaded: t.downloaded, SeedSeconds: t.seedSeconds, Error: t.err, Labels: t.labels})
+			Sequential: t.sequential, SeedOnly: t.seedOnly, Order: t.order, Uploaded: t.uploaded, Downloaded: t.downloaded, SeedSeconds: t.seedSeconds, Error: t.err, Labels: t.labels})
 	}
 	s.dirty = false
 	s.savedAt = time.Now()
@@ -823,7 +869,7 @@ func (s *Session) load() {
 		}
 		t := &Torrent{hash: h, name: v.Name, savePath: v.SavePath, magnet: v.Magnet, trackers: v.Trackers, have: v.Have,
 			checkedAt: v.CheckedAt, added: v.Added, completedAt: v.Completed, paused: v.Paused, done: v.Done,
-			seedingDone: v.SeedingDone, manualSeed: v.ManualSeed, sequential: v.Sequential, order: v.Order,
+			seedingDone: v.SeedingDone, manualSeed: v.ManualSeed, sequential: v.Sequential, seedOnly: v.SeedOnly, order: v.Order,
 			uploaded: v.Uploaded, downloaded: v.Downloaded, seedSeconds: v.SeedSeconds, err: v.Error, labels: v.Labels}
 		if b, err := os.ReadFile(filepath.Join(s.dir, v.Hash+".torrent")); err == nil {
 			if m, err := ParseTorrent(b); err == nil && m.Hash == h {

@@ -17,7 +17,13 @@ func (s *Server) torrentRoutes(h handle) {
 		out := map[string]any{"active": st.Client.Kind == dlclient.Builtin, "torrents": []bt.Status{},
 			"proxy": st.Proxy.Torrents && st.Proxy.URL() != nil}
 		if e := s.App.Engine(); e != nil && e.Started() {
-			out["torrents"] = e.List()
+			list := []bt.Status{}
+			for _, t := range e.List() {
+				if !t.SeedOnly { // the cross-seeds are shown on the page of their film
+					list = append(list, t)
+				}
+			}
+			out["torrents"] = list
 			out["port"] = e.Port()
 			shares := s.App.Shares()
 			var freeable int64

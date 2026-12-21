@@ -211,6 +211,12 @@ func (c *transmission) Add(ctx context.Context, r AddRequest) error {
 	if hash == "" {
 		return nil
 	}
+	c.seedLimits(ctx, hash)
+	return nil
+}
+
+// seedLimits applies the seeding limits of the settings to a torrent.
+func (c *transmission) seedLimits(ctx context.Context, hash string) {
 	set := map[string]any{"ids": []string{strings.ToLower(hash)}}
 	switch {
 	case c.s.RatioLimit > 0:
@@ -229,7 +235,6 @@ func (c *transmission) Add(ctx context.Context, r AddRequest) error {
 	if len(set) > 1 {
 		_ = c.call(ctx, "torrent-set", set, nil)
 	}
-	return nil
 }
 
 type trTorrent struct {

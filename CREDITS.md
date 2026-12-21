@@ -13,6 +13,7 @@ Cinearr is a derivative work, distributed under GPL-3.0, of free software projec
 | [subliminal](https://github.com/Diaoul/subliminal) | MIT | Equivalent release groups, OpenSubtitles hash, TVsubtitles download pages |
 | [Gestdown](https://www.gestdown.info) | — | Public API of the Addic7ed subtitles, used by the Gestdown provider (no code reused) |
 | [Jellyfin](https://github.com/jellyfin/jellyfin) | GPL-2.0 | Inspiration only, no code reused: playback is handed to a native player started as an external program |
+| [cross-seed](https://github.com/cross-seed/cross-seed) | Apache-2.0 | Inspiration only, no code reused: `internal/crossseed`, the idea of the cross-seed (the same files found on other trackers, added paused over the data already there, checked, then seeded) |
 
 Supported players (not included in the executable; VLC and MPC-HC can be downloaded by Cinearr from their official sites, at the user's request): [VLC](https://www.videolan.org/vlc/) (GPL-2.0, VideoLAN), [MPC-HC](https://github.com/clsid2/mpc-hc) (GPL-3.0), [mpv](https://mpv.io) (GPL-2.0+ / LGPL).
 

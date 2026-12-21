@@ -268,13 +268,18 @@ func (c *deluge) Add(ctx context.Context, r AddRequest) error {
 	if label != "" && hash != "" {
 		_ = c.call(ctx, "label.set_torrent", []any{hash, label}, nil)
 	}
+	c.ratioLimit(ctx, hash)
+	return nil
+}
+
+// ratioLimit applies the ratio limit of the settings to a torrent.
+func (c *deluge) ratioLimit(ctx context.Context, hash string) {
 	switch {
 	case c.s.RatioLimit > 0:
 		_ = c.call(ctx, "core.set_torrent_options", []any{[]string{hash}, map[string]any{"stop_ratio": c.s.RatioLimit, "stop_at_ratio": true}}, nil)
 	case c.s.RatioLimit == -1:
 		_ = c.call(ctx, "core.set_torrent_options", []any{[]string{hash}, map[string]any{"stop_at_ratio": false}}, nil)
 	}
-	return nil
 }
 
 type delugeTorrent struct {
@@ -325,7 +330,7 @@ func (c *deluge) Torrents(ctx context.Context, hashes []string) ([]Torrent, erro
 func (t delugeTorrent) normalise() Torrent {
 	r := Torrent{
 		Hash: strings.ToUpper(t.Hash), Name: t.Name, Size: t.TotalSize, Progress: t.Progress / 100, DlSpeed: int64(t.DownloadRate),
-		ETA: int64(t.ETA), Seeds: t.NumSeeds, ContentPath: joinRemote(t.SavePath, t.Name), State: t.State,
+		ETA: int64(t.ETA), Seeds: t.NumSeeds, ContentPath: joinRemote(t.SavePath, t.Name), State: t.State, Ratio: t.Ratio,
 	}
 	if t.State == "Error" {
 		r.Message = t.Message

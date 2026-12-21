@@ -120,6 +120,7 @@ func (s *Server) Handler() http.Handler {
 	s.listRoutes(h)
 	s.recycleRoutes(h)
 	s.torrentRoutes(h)
+	s.crossSeedRoutes(h)
 	s.searchRoutes(mux)
 	mux.HandleFunc("GET /api/movies/{id}/file", s.serveFile(func(id int, r *http.Request) app.Ref { return app.MovieRef(id) }))
 	mux.HandleFunc("GET /api/series/{id}/file", s.serveFile(func(id int, r *http.Request) app.Ref {

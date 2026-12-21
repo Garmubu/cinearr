@@ -68,6 +68,7 @@ function readTab() {
   if (!edit || !$('#set-body')) return edit;
   readBinds(edit, $('#set-body'));
   if ($('#dc-form')) edit.downloadClient = readClientForm(dcEdit);
+  readCrossSeed();
   if ($('#player-box')) readPlayerForm(plEdit);
   if ($('[data-q]')) {
     const allowed = $$('[data-q]').filter((e) => e.checked).map((e) => +e.dataset.q);
@@ -170,7 +171,8 @@ function drawSettingsTab() {
       break;
     case 'client':
       html = `<div class="card"><h2>${esc(t('Torrent client'))}</h2><p class="card-sub">${esc(t('The software that downloads the torrents. Cinearr drives it through its web interface.'))}</p>
-        <div id="dc-form">${clientForm(dcEdit, true)}</div></div>`;
+        <div id="dc-form">${clientForm(dcEdit, true)}</div></div>
+        ${crossSeedCard()}`;
       break;
     case 'library':
       html = `<div class="card"><h2>${esc(t('Library'))}</h2>
@@ -251,6 +253,7 @@ function drawSettingsTab() {
   box.innerHTML = html;
   if (settingsTab === 'general' && serverMode()) drawAccess();
   if (settingsTab === 'player') drawPlayers();
+  if (settingsTab === 'client') drawCrossSeed();
   if (settingsTab === 'subtitles') drawSubProviders();
   if (settingsTab === 'lists') drawImportLists();
   if (settingsTab === 'recycle') drawRecycle();
@@ -266,6 +269,7 @@ async function saveSettings(quiet) {
   readTab();
   const before = state.settings?.uiLanguage || 'en';
   const beforePages = state.settings?.language;
+  const crossSeedBefore = csOn();
   const saved = await api('PUT', '/settings', edit);
   state.settings = saved;
   startEdit(saved);
@@ -276,6 +280,7 @@ async function saveSettings(quiet) {
   } else if (!quiet) {
     drawSettingsTab();
   }
+  if (crossSeedBefore && !csOn()) crossSeedTurnedOff();
   if (beforePages && saved.language !== beforePages && ((state.movies || []).length || (state.series || []).length)) {
     toast(t('The film and series pages of your library are being reloaded in the new language.'), 'ok');
   }
@@ -400,6 +405,13 @@ function switchClient(kind) {
   Object.assign(c, next, { kind });
   const box = $('#dc-form');
   if (box) box.innerHTML = clientForm(c, state.view !== 'setup');
+  // the reason why the cross-seed cannot run follows the client chosen
+  const card = $('#cs-card');
+  if (card) {
+    readCrossSeed();
+    card.outerHTML = crossSeedCard();
+    drawCrossSeed();
+  }
 }
 
 /* ------------------------------------------------------------------- player */

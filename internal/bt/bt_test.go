@@ -391,3 +391,92 @@ func TestProxy(t *testing.T) {
 		t.Errorf("through the proxy: %q", px.seen)
 	}
 }
+
+// copyTree copies a folder of content (the files a cross-seed shares).
+func copyTree(t *testing.T, src, dst string) {
+	t.Helper()
+	filepath.Walk(src, func(p string, fi os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		if fi.IsDir() {
+			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
+		}
+		b, _ := os.ReadFile(p)
+		return os.WriteFile(filepath.Join(dst, rel), b, 0o644)
+	})
+}
+
+// A seed-only torrent (cross-seed) is added only over complete data, seeds
+// at once, never joins the queue, and stops without asking a piece when
+// its files change, even with a seeder of the right data in its swarm.
+func TestSeedOnly(t *testing.T) {
+	tr := newTracker(t)
+	_, src, hash, data := seeder(t, tr, 300_000)
+
+	// data that differ: refused, nothing added nor written
+	c := newSession(t, Config{})
+	bad := t.TempDir()
+	copyTree(t, src, filepath.Join(bad, "Film (2001)"))
+	film := filepath.Join(bad, "Film (2001)", "Film.mkv")
+	b, _ := os.ReadFile(film)
+	b[1000] ^= 0xff
+	os.WriteFile(film, b, 0o644)
+	if _, err := c.AddTorrent(data, AddOptions{SavePath: bad, SeedOnly: true}); !errors.Is(err, ErrIncomplete) {
+		t.Fatalf("different data: %v", err)
+	}
+	if _, ok := c.Get(hash); ok {
+		t.Fatal("added over different data")
+	}
+	if _, err := os.Stat(filepath.Join(c.dir, hash+".torrent")); err == nil {
+		t.Fatal(".torrent kept for a refused torrent")
+	}
+	if _, err := c.AddTorrent(data, AddOptions{SavePath: t.TempDir(), SeedOnly: true}); !errors.Is(err, ErrIncomplete) {
+		t.Fatalf("no data: %v", err)
+	}
+
+	// the same data: seeding at once, nothing downloaded
+	dir := t.TempDir()
+	b2 := NewSession(dir, t.Logf)
+	b2.Configure(Config{Port: freePort(t), RatioLimit: -1})
+	if err := b2.Start(); err != nil {
+		t.Fatal(err)
+	}
+	good := t.TempDir()
+	copyTree(t, src, filepath.Join(good, "Film (2001)"))
+	if _, err := b2.AddTorrent(data, AddOptions{SavePath: good, SeedOnly: true, Labels: []string{"cross-seed"}}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "seed-only seeding", func() bool { st, _ := b2.Get(hash); return st.State == StateSeeding })
+	if st, _ := b2.Get(hash); !st.Done || !st.SeedOnly || st.Downloaded != 0 || st.Queue != 0 || st.Progress != 1 {
+		t.Fatalf("status = %+v", st)
+	}
+	b2.Close()
+
+	// its files change while Cinearr is closed: checked again at the start,
+	// stopped with an error, never completed from the seeder
+	film = filepath.Join(good, "Film (2001)", "Film.mkv")
+	b, _ = os.ReadFile(film)
+	b[5] ^= 0xff
+	time.Sleep(10 * time.Millisecond)
+	os.WriteFile(film, b, 0o644)
+	future := time.Now().Add(5 * time.Second)
+	os.Chtimes(film, future, future)
+	b3 := NewSession(dir, t.Logf)
+	b3.Configure(Config{Port: freePort(t), RatioLimit: -1})
+	if err := b3.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer b3.Close()
+	waitFor(t, "seed-only stopped", func() bool { st, _ := b3.Get(hash); return st.State == StateError })
+	b3.Resume(hash) // even taken back by hand, it does not download
+	time.Sleep(3 * time.Second)
+	st, _ := b3.Get(hash)
+	if st.Done || st.Downloaded != 0 || st.State != StateError || st.Queue != 0 {
+		t.Fatalf("status = %+v", st)
+	}
+	if now, _ := os.ReadFile(film); !bytes.Equal(now, b) {
+		t.Fatal("the changed file was written")
+	}
+}

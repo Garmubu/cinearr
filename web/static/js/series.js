@@ -184,15 +184,18 @@ function viewSeries(v, id) {
           <button class="primary" data-act="ep-auto" ${nSel && !busy ? '' : 'disabled'}>${ICON.bolt}${esc(t('Automatic search'))}</button>
           <button data-act="ep-manual-sel" ${nSel === 1 ? '' : 'disabled'} title="${esc(t('Select a single episode'))}">${ICON.list}${esc(t('Manual search'))}</button>
           ${cur > 0 ? `<button class="ghost" data-act="season-manual" title="${esc(t('Manual search of the whole season, season packs included'))}">${ICON.list}${esc(t('Season packs'))}</button>` : ''}
+          ${csOn() && eps.some((e) => e.file?.torrentHash) ? `<button class="ghost" data-act="cs-search" data-series="${id}" data-season="${cur}">${ICON.refresh}${esc(t('Find where to share'))}</button>` : ''}
         </div>
         ${eps.length ? `<div class="card" style="padding:4px 0"><div class="scroll"><table class="eps"><thead><tr><th></th><th>#</th><th>${esc(t('Title'))}</th><th>${esc(t('Aired'))}</th><th>${esc(t('Status'))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>` :
           `<div class="empty"><h2>${esc(t('No episode listed for this season yet'))}</h2></div>`}
         <div class="movie-body" style="padding:20px 0 0">
           <div class="card"><h2>${esc(t('History'))}</h2><div id="series-history" class="muted" data-keep="series-history-${id}">${esc(t('Loading…'))}</div></div>
-          <div>${dls ? `<div class="card"><h2>${esc(t('Downloads'))}</h2><div class="list">${dls}</div></div>` : ''}</div>
+          <div>${dls ? `<div class="card"><h2>${esc(t('Downloads'))}</h2><div class="list">${dls}</div></div>` : ''}
+            ${csOn() && anyFile ? crossSeedBox('series-' + id) : ''}</div>
         </div>
       </div>`);
     loadHistory('series-history', (e) => e.seriesId === id);
+    if (csOn() && anyFile) loadCrossSeeds('series-' + id, 'series=' + id);
   };
   seriesView = { id, draw, load };
   state.refresh = load;

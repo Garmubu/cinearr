@@ -84,7 +84,7 @@ func (q *qbitClient) Torrents(ctx context.Context, hashes []string) ([]Torrent, 
 			Hash: strings.ToUpper(t.Hash), Name: t.Name, Size: t.Size, Progress: t.Progress, DlSpeed: t.DlSpeed, ETA: eta,
 			Seeds: t.NumSeeds, Status: status, Completed: completed,
 			SeedingDone: t.State == "pausedUP" || t.State == "stoppedUP",
-			ContentPath: content, State: t.State,
+			ContentPath: content, State: t.State, Ratio: t.Ratio,
 		})
 	}
 	return out, nil

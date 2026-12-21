@@ -28,7 +28,9 @@ function viewMovie(v, id) {
         ${m.file.releaseGroup ? `<dt>${esc(t('Group'))}</dt><dd>${esc(m.file.releaseGroup)}</dd>` : ''}
         ${(m.file.languages || []).length ? `<dt>${esc(t('Languages'))}</dt><dd>${m.file.languages.map((l) => `<span class="tag l">${esc(l)}</span>`).join('')}</dd>` : ''}
         <dt>${esc(t('Imported'))}</dt><dd>${date(m.file.imported)}</dd><dt>${esc(t('Path'))}</dt><dd class="mono">${esc(m.file.path)}</dd></dl>
-        <div class="row" style="margin-top:14px;flex-wrap:wrap"><button data-act="open-folder">${ICON.folder}${esc(t('Open the folder'))}</button></div></div>
+        ${csOn() && m.file.torrentHash ? crossSeedBox('movie-' + id) : ''}
+        <div class="row" style="margin-top:14px;flex-wrap:wrap"><button data-act="open-folder">${ICON.folder}${esc(t('Open the folder'))}</button>
+          ${csOn() && m.file.torrentHash ? `<button data-act="cs-search" data-movie="${id}">${ICON.refresh}${esc(t('Find where to share'))}</button>` : ''}</div></div>
       <div class="card"><h2>${esc(t('Subtitles'))}</h2>
         ${(m.subtitles || []).length || (m.file.embedded || []).length ? subtitleRows(m.subtitles, m.file.embedded) :
           `<p class="muted">${esc(t('No subtitles yet.'))}</p>`}
@@ -62,6 +64,7 @@ function viewMovie(v, id) {
           <div class="row" style="flex-wrap:wrap"><button class="primary" data-act="autosearch" ${busy ? 'disabled' : ''}>${ICON.bolt}${esc(t('Automatic search'))}</button><button data-act="manual">${ICON.list}${esc(t('Manual search'))}</button></div></div>` : ''}</div>
       </div>`);
     loadHistory('movie-history', (e) => e.tmdbId === id);
+    if (csOn() && m.file?.torrentHash) loadCrossSeeds('movie-' + id, 'movie=' + id);
   };
   state.refresh = draw;
   draw();

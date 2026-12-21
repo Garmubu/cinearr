@@ -481,6 +481,21 @@ with sync_playwright() as p:
     pg.unroute('**/api/update/target?channel=beta'); pg.unroute('**/api/update/channel?channel=beta')
     pg.unroute('**/api/update/target?channel=stable')
 
+    # ---- cross-seed, off by default: only its section of the settings
+    pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('[data-act=open-folder]')
+    assert not pg.query_selector('[data-act=cs-search]') and not pg.query_selector('.cs-list'), 'cross-seed on the film page'
+    pg.goto(BASE + '#/settings/client'); pg.wait_for_selector('#cs-card')
+    assert not pg.is_checked('#cs-on') and not pg.query_selector('#cs-more [data-cs-indexer]'), 'cross-seed section not off'
+    pg.click('#cs-on'); pg.wait_for_selector('#cs-more [data-cs-indexer]')
+    assert not [x for x in pg.query_selector_all('#cs-more [data-cs-indexer]') if x.is_checked()], 'an indexer ticked by default'
+    pg.screenshot(path=shots + '29g-cross-seed-settings.png')
+    pg.click('#cs-on')
+    assert not pg.query_selector('#cs-more [data-cs-indexer]')
+    pg.goto(BASE + '#/settings/data'); pg.wait_for_selector('#version-card')
+    with open(os.path.join(info['data'], 'settings.json')) as fh:
+        assert 'crossSeed' not in fh.read(), 'cross-seed in the settings'
+    assert not os.path.exists(os.path.join(info['data'], 'crossseeds.json')), 'crossseeds.json written'
+
     # ---- reset empties the library lists, never the files
     files_before = [os.path.join(d, f) for d, _, fs in os.walk(info['library']) for f in fs]
     assert files_before, 'no film file before the reset'
