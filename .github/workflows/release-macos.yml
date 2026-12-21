@@ -141,10 +141,17 @@ jobs:
   # GitHub had no macOS machine and cancelled the job: next attempt, unless
   # RETRY_HOURS have passed since the first one. A run cancelled by hand
   # (Cancel workflow) starts no new attempt: that is how to stop them.
+  # When GitHub gives up waiting for a macOS machine, it marks the run as
+  # cancelled: !cancelled() would skip this job, hence always(). A run
+  # cancelled by hand is told apart by the annotation of the dmg job, which
+  # then says "The operation was canceled": no new attempt.
   again:
     needs: dmg
-    if: ${{ !cancelled() && needs.dmg.result == 'cancelled' }}
+    if: ${{ always() && needs.dmg.result == 'cancelled' }}
     runs-on: ubuntu-latest
+    permissions:
+      actions: write # the next attempt
+      checks: read # the annotation of the dmg job
     steps:
       - name: New attempt
         env:
@@ -153,6 +160,11 @@ jobs:
           ATTEMPT: ${{ inputs.attempt || 1 }}
           SINCE: ${{ inputs.since }}
         run: |
+          job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" -q '.jobs[] | select(.name == "dmg") | .id')
+          if ! gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" -q '.[].message' | grep -q "not acquired by Runner"; then
+            echo "::notice::The macOS job was cancelled by hand: no new attempt."
+            exit 0
+          fi
           now=$(date +%s)
           since=${SINCE:-$now}
           elapsed=$(( (now - since) / 60 ))
