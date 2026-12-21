@@ -4,10 +4,16 @@
 // the Windows installer: it looks for the latest release on GitHub and,
 // when it is newer, downloads its installer, checks it and runs it in
 // update mode (settings and library are kept).
+//
+// -channel stable|beta chooses the releases looked at (default: the channel
+// of the installed version, see update.Channel); -allow-downgrade accepts a
+// version older than the installed one (back from a beta to the stable).
+// Cinearr backs the data up before starting it with either.
 package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -23,6 +29,8 @@ import (
 
 func main() {
 	dir := flag.String("dir", "", "installation folder (set when run from a temporary copy)")
+	channel := flag.String("channel", "", "update channel: stable or beta (default: the channel of the installed version)")
+	downgrade := flag.Bool("allow-downgrade", false, "install the latest version of the channel even when it is older")
 	flag.Parse()
 	exe, err := os.Executable()
 	if err != nil {
@@ -34,7 +42,14 @@ func main() {
 		installDir = filepath.Dir(exe)
 		// the installer replaces update.exe: the work is done by a copy
 		tmp := filepath.Join(os.TempDir(), fmt.Sprintf("cinearr-update-%d.exe", os.Getpid()))
-		if copyFile(exe, tmp) == nil && exec.Command(tmp, "-dir", installDir).Start() == nil {
+		args := []string{"-dir", installDir}
+		if *channel != "" {
+			args = append(args, "-channel", *channel)
+		}
+		if *downgrade {
+			args = append(args, "-allow-downgrade")
+		}
+		if copyFile(exe, tmp) == nil && exec.Command(tmp, args...).Start() == nil {
 			return
 		}
 	}
@@ -45,16 +60,25 @@ func main() {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
-	r, err := update.Latest(ctx)
+	ch := update.Channel(*channel, update.Version)
+	r, err := update.LatestFor(ctx, ch)
+	if errors.Is(err, update.ErrNoBeta) {
+		desktop.Info(title, i18n.T("No beta in progress. You will be told about the next one."))
+		return
+	}
 	if err != nil {
 		desktop.Alert(title, i18n.Tf("Could not check for updates: %v", err))
 		return
 	}
-	if !update.Newer(r.Version(), update.Version) {
+	older := *downgrade && update.Newer(update.Version, r.Version())
+	if !older && !update.Newer(r.Version(), update.Version) {
 		desktop.Info(title, i18n.Tf("Cinearr %s is up to date.", update.Version))
 		return
 	}
 	q := i18n.Tf("Cinearr %s is available (installed: %s).\n\nUpdate now? Cinearr closes during the update and opens again afterwards. Your settings and your library are kept.\n\nWhat’s new: %s", r.Version(), update.Version, r.URL)
+	if older {
+		q = i18n.Tf("Cinearr %s will be installed in place of %s, which is more recent.\n\nInstall it now? Cinearr closes during the installation and opens again afterwards. A backup of your data was made before.", r.Version(), update.Version)
+	}
 	if desktop.Ask(title, q, false) != desktop.Yes {
 		return
 	}

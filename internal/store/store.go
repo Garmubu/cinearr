@@ -117,6 +117,10 @@ type Settings struct {
 	// UpdateNotice offers, in a small window at the start of the
 	// interface, a newer version published on GitHub.
 	UpdateNotice bool `json:"updateNotice"`
+	// UpdateChannel is "stable" or "beta"; empty: the channel of the
+	// running version (update.Channel). Optional, ignored by older
+	// versions.
+	UpdateChannel string `json:"updateChannel,omitempty"`
 }
 
 // Defaults returns a first-run configuration.

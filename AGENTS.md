@@ -90,7 +90,7 @@ internal/
   diag/                 log, detailed mode, crash capture, secret redaction (redact.go)
   proxy/                HTTP/SOCKS5 proxy for the indexers (and optionally TMDB, subtitles, the integrated client: Dial in dial.go); local addresses direct
   backoff/              pause of the indexers and subtitle providers that keep failing (Radarr's escalation)
-  update/               latest release on GitHub, version comparison, checked downloads (updater, settings, and the update notice: `GET /api/update/notice` in api/update.go, `js/update.js`)
+  update/               latest release of a channel (stable or beta) on GitHub, version comparison (X.Y.Z and betas X.Y.Z_N), checked downloads (updater, settings, the update notice `GET /api/update/notice` and the change of channel in api/update.go, `js/update.js`); data backups before a beta or an older version: store/backup.go
   desktop/              application window, native dialogs, folder picker
 tools/e2e/              end-to-end harness (fakes) and Python drivers
 tools/veille-prowlarr/  weekly report of the indexers hard-coded in Prowlarr that changed (workflow veille-prowlarr.yml, issue labelled veille-prowlarr)
@@ -140,6 +140,14 @@ tools/release/          package.sh: every file of a release
 - **Add a built-in indexer** (a site Prowlarr handles in C#, with no YAML definition): a file in `internal/indexer/native` registering a `Definition` (fields in the Cardigann format, ids it searches by, Prowlarr's rate limit, search and parsing ported from the C#, the source files and commit in its header comment), tests on recorded answers (Prowlarr's test files when it has some), its entry in `UPSTREAM.json`, `CREDITS.md`, the guide and the translations of its field labels. The manager, the API and the interface need no change.
 - **Follow Prowlarr's hard-coded indexers**: `internal/indexer/native/UPSTREAM.json` lists, for each indexer ported from the C# of Prowlarr, its source paths and the commit it was ported from (`ported_from`). The weekly workflow `veille-prowlarr.yml` (`tools/veille-prowlarr`) reports the changes of Prowlarr after that commit as fixes to carry over: when you port an indexer or carry over a fix, update its entry in the same change.
 - **Change the decision rules**: `internal/decision`; keep the rejection messages translated and add a case to the tests.
+
+## Releases
+
+- **A release, stable or beta, is published only when the user explicitly asks for it.** Merging to `main` publishes nothing.
+- Two channels. **Stable**: push the branch `release/X.Y.Z` (for instance `release/0.9.0`). **Beta**: push `beta/X.Y.Z_N` (for instance `beta/0.9.0_1`), where `X.Y.Z` is the coming stable version and `N` a build number from 1. Both run `.github/workflows/release.yml`, which checks the name, refuses a tag that exists and a beta of a version already out as stable, and deletes the branch after success; `release-macos.yml` adds the macOS disk images afterwards.
+- Order of the versions (`internal/update`): `0.9.0_1` < `0.9.0_2` < `0.9.0_10` < `0.9.0` < `0.9.1_1`. A stable installation is never offered a beta; a beta installation is offered only newer betas.
+- A beta is a GitHub pre-release, never the latest release (`GET /releases/latest`, used by every installed version, ignores it); its Docker image is tagged `X.Y.Z_N` and `beta`, never `latest` or `X.Y`; its notes are the `## [Unreleased]` section of `CHANGELOG.md`, which it does not change. A stable release takes its notes from `## [X.Y.Z]`: rename `[Unreleased]` before pushing `release/X.Y.Z`.
+- **Data of a beta**: a beta must never make the data unreadable by the previous stable version. Add new data as optional fields (ignored by older versions) or in a file of its own, never as a required field of an existing file. When a change of format cannot be avoided, the stable version must read both formats, or the notes of the beta must say so clearly. Cinearr backs the data files up (`Store.Backup`) before a first beta and before any return to an older version.
 
 ## Testing notes
 

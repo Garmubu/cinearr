@@ -1,9 +1,13 @@
 ﻿; Windows installer of Cinearr (Inno Setup 6.3 or newer).
 ;
 ; Built by the release workflow:
-;   iscc /DAppVersion=0.2.0 /DSourceDir=<folder with cinearr.exe, update.exe,
-;        uninstall.exe and LICENSE> /DRepoURL=https://github.com/<owner>/<repo>
+;   iscc /DAppVersion=0.2.0 /DNumericVersion=0.2.0.0 /DSourceDir=<folder with
+;        cinearr.exe, update.exe, uninstall.exe and LICENSE>
+;        /DRepoURL=https://github.com/<owner>/<repo>
 ;        /O<output folder> packaging\windows\cinearr.iss
+;
+; A beta (AppVersion=0.9.0_1, NumericVersion=0.9.0.1) has the same AppId:
+; it replaces the stable installation and the other way round.
 ;
 ; - installs for the current user (no administrator rights), in the folder
 ;   of the user's choice, with a Start Menu shortcut and an optional desktop
@@ -16,6 +20,10 @@
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
+#endif
+; version information of setup.exe: numbers only (X.Y.Z.N)
+#ifndef NumericVersion
+  #define NumericVersion AppVersion
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\dist\windows-amd64"
@@ -33,7 +41,7 @@ AppPublisher=Cinearr contributors
 AppPublisherURL={#RepoURL}
 AppSupportURL={#RepoURL}/issues
 AppUpdatesURL={#RepoURL}/releases
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#NumericVersion}
 DefaultDirName={autopf}\Cinearr
 DisableDirPage=no
 DisableProgramGroupPage=yes

@@ -36,12 +36,17 @@ build() { # goos goarch output package [extra ldflags]
 	GOOS=$1 GOARCH=$2 CGO_ENABLED=0 go build -trimpath -ldflags "$ldflags ${5:-}" -o "$3" "$4"
 }
 
+# numeric versions (Windows resources, Info.plist): X.Y.Z, and the build of
+# a beta X.Y.Z_N as fourth number (X.Y.Z.N; X.Y.Z.0 for a stable version)
+short=$(printf '%s' "$version" | sed 's/[^0-9.].*//')
+build=0
+case "$version" in *_*) build=${version##*_} ;; esac
+
 # Windows resources: icon, version information, manifest
-numeric=$(printf '%s' "$version" | sed 's/[^0-9.].*//')
 if command -v go-winres >/dev/null 2>&1; then
 	for pair in cinearr:cinearr update:cinearr-update uninstall:cinearr-uninstall; do
 		go-winres make --in "packaging/windows/winres-${pair%%:*}.json" --out "cmd/${pair##*:}/rsrc" \
-			--arch amd64,arm64 --product-version "$numeric.0" --file-version "$numeric.0"
+			--arch amd64,arm64 --product-version "$short.$build" --file-version "$short.$build"
 	done
 else
 	echo "warning: go-winres not found, the Windows executables keep the default icon" >&2
@@ -87,7 +92,9 @@ for arch in arm64:apple-silicon amd64:intel; do
 	app="$stage/Cinearr.app/Contents"
 	mkdir -p "$app/MacOS" "$app/Resources"
 	build darwin "$goarch" "$app/MacOS/cinearr" ./cmd/cinearr
-	sed "s|@VERSION@|$version|g" packaging/macos/Info.plist > "$app/Info.plist"
+	# macOS wants numbers only (MAJOR.MINOR.PATCH): a beta shows the version
+	# it prepares
+	sed "s|@VERSION@|$short|g" packaging/macos/Info.plist > "$app/Info.plist"
 	cp packaging/icons/cinearr.icns "$app/Resources/cinearr.icns"
 	tar -cf "$out/macos-$goarch.app.tar" -C "$stage" Cinearr.app
 	(cd "$stage" && zip -qry "../Cinearr-$version-macos-$label.zip" Cinearr.app)
