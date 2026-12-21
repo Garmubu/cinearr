@@ -5,8 +5,9 @@ name: Release macOS
 #   1. build of Cinearr.app from the tag vX.Y.Z, or vX.Y.Z_N for a beta
 #      (tools/release/package.sh, on Linux, with the built-in keys);
 #   2. on macOS: tests, ad hoc signature and disk images;
-#   3. upload of the disk images and of the new checksums.txt to the
-#      release, whose notes no longer say that the macOS version is missing.
+#   3. upload of the disk images to the release and of its checksums.txt,
+#      the only file downloaded from it, with their lines added; the notes
+#      no longer say that the macOS version is missing.
 # The Release workflow starts it once the release is published, so that the
 # Windows and Linux files never wait for a macOS machine (GitHub sometimes
 # has none for hours). It can also be started by hand, to add the disk
@@ -127,11 +128,17 @@ jobs:
           V: ${{ inputs.version }}
         run: |
           gh release upload "v$V" dmg/*.dmg --clobber -R "$GITHUB_REPOSITORY"
-          # checksums.txt of every file of the release, the disk images included
+          # checksums.txt: the one of the release (Windows and Linux files),
+          # with the disk images just built. Nothing else is downloaded: it
+          # would count as downloads of every file
           mkdir sums
-          gh release download "v$V" -D sums -R "$GITHUB_REPOSITORY"
-          rm -f sums/checksums.txt
-          (cd sums && shasum -a 256 * > ../checksums.txt)
+          if ! gh release download "v$V" -p checksums.txt -D sums -R "$GITHUB_REPOSITORY" || [ ! -s sums/checksums.txt ]; then
+            echo "::error::Release v$V has no checksums.txt: publish it again (release.yml) before adding the disk images"
+            exit 1
+          fi
+          # without the disk images of an earlier attempt
+          sed -E '/  \*?Cinearr-.*-macos-.*\.dmg$/d' sums/checksums.txt > checksums.txt
+          (cd dmg && shasum -a 256 -- *.dmg) >> checksums.txt
           cat checksums.txt
           gh release upload "v$V" checksums.txt --clobber -R "$GITHUB_REPOSITORY"
           # the notes no longer say that the macOS version is missing
