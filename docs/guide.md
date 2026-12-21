@@ -64,6 +64,19 @@ Extract the archive and run `./install.sh`: it asks for the folder (by default `
 - `./update.sh` downloads the latest version, checks it against `checksums.txt` and replaces the program;
 - `./uninstall.sh` removes Cinearr, keeping or deleting its data as you choose.
 
+`update.sh` installs the stable versions only: a beta is installed by hand from its release page (see below).
+
+### Beta versions
+
+Beta versions bring the new features before their release, for testing; they may contain errors. Nothing changes for whoever stays on the stable version: Cinearr never offers a beta there.
+
+- **Numbering**: a beta has the number of the coming version followed by `_` and a build number: `0.9.0_1`, `0.9.0_2`… When it is ready, the stable version comes out under the same number without the suffix (`0.9.0`). Order: `0.9.0_1` < `0.9.0_2` < `0.9.0` < `0.9.1_1`. The betas are marked *Pre-release* on the releases page, and Cinearr shows a *beta* tag next to its version.
+- **Choosing the channel**: *Settings › Data and diagnostics › Version*, **Switch to the beta version** or **Back to the stable version**. A confirmation says what will be installed. With the Windows installer, the latest version of the chosen channel is installed by `update.exe`; elsewhere (portable version, macOS, Linux), the channel is saved and the release to install is given with a link. A beta installed by hand puts Cinearr on the beta channel.
+- **On the beta channel**, the update notice, **Check for updates** and `update.exe` offer only newer betas, never the stable version: when the beta you use comes out as stable, you wait for the next beta. With no beta in progress, nothing is installed: *No beta in progress. You will be told about the next one.*
+- **Back to the stable version** installs the latest stable version even when its number is lower than the beta you use (from `0.9.1_2` back to `0.9.0`, for instance); the confirmation says so.
+- **Backup of the data**: before the first beta is installed, and before going back to an older version, Cinearr copies its data files (settings, library, series, history, blocklist, import lists, account, state of the integrated client) into `backups/YYYY-MM-DD-HHMM-<version>` in the data folder; the 5 latest copies are kept. To restore one, quit Cinearr and copy its files back into the data folder.
+- **Docker**: the betas are published with the tag `beta` (and their own number, `0.9.0_1`); `latest` and `0.9` never move for a beta. Set `CINEARR_TAG=beta` in the `.env` file, then `docker compose pull && docker compose up -d`; back to `latest` for the stable version.
+
 ### NAS and home server
 
 The Docker image runs Cinearr on a server, used from a browser with a login: see [Docker](#docker).
@@ -349,7 +362,7 @@ Players installed by Cinearr live in its data folder, in portable mode: they cha
 
 ### Data folder
 
-The folder is listed in [Install, update and uninstall](#install-update-and-uninstall). It holds `settings.json`, `library.json`, `series.json`, `history.json`, `blocklist.json`, the indexer definitions cache, the installed players and the log. **Portable mode**: create a folder named `data` next to the executable and everything is stored there.
+The folder is listed in [Install, update and uninstall](#install-update-and-uninstall). It holds `settings.json`, `library.json`, `series.json`, `history.json`, `blocklist.json`, the indexer definitions cache, the installed players, the log and the copies made before a beta or a return to an older version (`backups`). **Portable mode**: create a folder named `data` next to the executable and everything is stored there.
 
 ### Command line
 
@@ -408,7 +421,7 @@ Then open `http://SERVER:7979` and sign in with `admin` / `admin`; a new passwor
 - **Folders**: create them before the first start, owned by `PUID`:`PGID`; a folder created by Docker belongs to root and Cinearr cannot write to it. In the wizard, type the paths as the container sees them (`/data/media/movies`, `/data/torrents`).
 - **Torrent client**: the integrated client works as is. With the qBittorrent of the compose file, use the address `http://qbittorrent:8080`, the user name and the temporary password shown by `docker compose logs qbittorrent`, and `/data/torrents` as its download folder. A VPN container (gluetun) is given as an example in comments.
 - **No credentials** go into the compose file or the environment: the account is created at the first login.
-- **Update**: `docker compose pull && docker compose up -d`. The update notice of Cinearr gives this command.
+- **Update**: `docker compose pull && docker compose up -d`. The update notice of Cinearr gives this command. For the beta versions, set `CINEARR_TAG=beta` in the `.env` file (see [Beta versions](#beta-versions)).
 - **Health**: the image checks `GET /api/health` (`cinearr -healthcheck`); `docker ps` shows *healthy*.
 - **Build the image yourself**: `docker build --build-arg VERSION=0.8.0 -t cinearr .` at the root of the repository.
 

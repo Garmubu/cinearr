@@ -1,0 +1,320 @@
+[
+ {
+  "tag_name": "v0.9.0_3",
+  "name": "Cinearr 0.9.0_3 (beta)",
+  "html_url": "https://github.com/Garmubu/cinearr/releases/tag/v0.9.0_3",
+  "draft": true,
+  "prerelease": true,
+  "created_at": "2026-12-24T10:00:00Z",
+  "published_at": "2026-12-24T10:00:00Z",
+  "body": "_Beta version, for testing._",
+  "assets": [
+   {
+    "name": "Cinearr-Setup-0.9.0_3.exe",
+    "size": 8500000,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.9.0_3/Cinearr-Setup-0.9.0_3.exe"
+   },
+   {
+    "name": "checksums.txt",
+    "size": 700,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.9.0_3/checksums.txt"
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.9.0_10",
+  "name": "Cinearr 0.9.0_10 (beta)",
+  "html_url": "https://github.com/Garmubu/cinearr/releases/tag/v0.9.0_10",
+  "draft": false,
+  "prerelease": true,
+  "created_at": "2026-12-23T12:00:00Z",
+  "published_at": "2026-12-23T12:00:00Z",
+  "body": "_Beta version, for testing._",
+  "assets": [
+   {
+    "name": "Cinearr-Setup-0.9.0_10.exe",
+    "size": 8500000,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.9.0_10/Cinearr-Setup-0.9.0_10.exe"
+   },
+   {
+    "name": "checksums.txt",
+    "size": 700,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.9.0_10/checksums.txt"
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.9.0_2",
+  "name": "Cinearr 0.9.0_2 (beta)",
+  "html_url": "https://github.com/Garmubu/cinearr/releases/tag/v0.9.0_2",
+  "draft": false,
+  "prerelease": true,
+  "created_at": "2026-12-23T10:00:00Z",
+  "published_at": "2026-12-23T10:00:00Z",
+  "body": "_Beta version, for testing._",
+  "assets": [
+   {
+    "name": "Cinearr-Setup-0.9.0_2.exe",
+    "size": 8500000,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.9.0_2/Cinearr-Setup-0.9.0_2.exe"
+   },
+   {
+    "name": "checksums.txt",
+    "size": 700,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.9.0_2/checksums.txt"
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.9.0-rc1",
+  "name": "Cinearr 0.9.0-rc1 (beta)",
+  "html_url": "https://github.com/Garmubu/cinearr/releases/tag/v0.9.0-rc1",
+  "draft": false,
+  "prerelease": true,
+  "created_at": "2026-12-22T12:00:00Z",
+  "published_at": "2026-12-22T12:00:00Z",
+  "body": "_Beta version, for testing._",
+  "assets": [
+   {
+    "name": "Cinearr-Setup-0.9.0-rc1.exe",
+    "size": 8500000,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.9.0-rc1/Cinearr-Setup-0.9.0-rc1.exe"
+   },
+   {
+    "name": "checksums.txt",
+    "size": 700,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.9.0-rc1/checksums.txt"
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.9.0_1",
+  "name": "Cinearr 0.9.0_1 (beta)",
+  "html_url": "https://github.com/Garmubu/cinearr/releases/tag/v0.9.0_1",
+  "draft": false,
+  "prerelease": true,
+  "created_at": "2026-12-22T10:00:00Z",
+  "published_at": "2026-12-22T10:00:00Z",
+  "body": "_Beta version, for testing._",
+  "assets": [
+   {
+    "name": "Cinearr-Setup-0.9.0_1.exe",
+    "size": 8500000,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.9.0_1/Cinearr-Setup-0.9.0_1.exe"
+   },
+   {
+    "name": "checksums.txt",
+    "size": 700,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.9.0_1/checksums.txt"
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.8.0",
+  "name": "Cinearr 0.8.0",
+  "html_url": "https://github.com/Garmubu/cinearr/releases/tag/v0.8.0",
+  "draft": false,
+  "prerelease": false,
+  "created_at": "2026-12-20T21:18:35Z",
+  "published_at": "2026-12-20T21:22:40Z",
+  "body": "\n- **Docker image** `ghcr.io/garmubu/cinearr` for linux/amd64 and linux/arm64, in server mode, with a health check (`cin",
+  "assets": [
+   {
+    "name": "checksums.txt",
+    "size": 698,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.8.0/checksums.txt"
+   },
+   {
+    "name": "Cinearr-0.8.0-linux-arm64.tar.gz",
+    "size": 4426869,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.8.0/Cinearr-0.8.0-linux-arm64.tar.gz"
+   },
+   {
+    "name": "Cinearr-0.8.0-linux-x64.tar.gz",
+    "size": 4885219,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.8.0/Cinearr-0.8.0-linux-x64.tar.gz"
+   },
+   {
+    "name": "Cinearr-0.8.0-macos-apple-silicon.dmg",
+    "size": 5426910,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.8.0/Cinearr-0.8.0-macos-apple-silicon.dmg"
+   },
+   {
+    "name": "Cinearr-0.8.0-macos-intel.dmg",
+    "size": 6025105,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.8.0/Cinearr-0.8.0-macos-intel.dmg"
+   },
+   {
+    "name": "Cinearr-0.8.0-windows-arm64-portable.zip",
+    "size": 4524729,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.8.0/Cinearr-0.8.0-windows-arm64-portable.zip"
+   },
+   {
+    "name": "Cinearr-0.8.0-windows-x64-portable.zip",
+    "size": 5036485,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.8.0/Cinearr-0.8.0-windows-x64-portable.zip"
+   },
+   {
+    "name": "Cinearr-Setup-0.8.0.exe",
+    "size": 8467357,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.8.0/Cinearr-Setup-0.8.0.exe"
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.7.3",
+  "name": "Cinearr 0.7.3",
+  "html_url": "https://github.com/Garmubu/cinearr/releases/tag/v0.7.3",
+  "draft": false,
+  "prerelease": false,
+  "created_at": "2026-12-19T21:21:59Z",
+  "published_at": "2026-12-19T21:25:44Z",
+  "body": "\n- Interface in Portuguese, in two variants: Portugal and Brazil (*Settings › General › Language of the interface*, or t",
+  "assets": [
+   {
+    "name": "checksums.txt",
+    "size": 698,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.3/checksums.txt"
+   },
+   {
+    "name": "Cinearr-0.7.3-linux-arm64.tar.gz",
+    "size": 4276321,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.3/Cinearr-0.7.3-linux-arm64.tar.gz"
+   },
+   {
+    "name": "Cinearr-0.7.3-linux-x64.tar.gz",
+    "size": 4726107,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.3/Cinearr-0.7.3-linux-x64.tar.gz"
+   },
+   {
+    "name": "Cinearr-0.7.3-macos-apple-silicon.dmg",
+    "size": 5261517,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.3/Cinearr-0.7.3-macos-apple-silicon.dmg"
+   },
+   {
+    "name": "Cinearr-0.7.3-macos-intel.dmg",
+    "size": 5844938,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.3/Cinearr-0.7.3-macos-intel.dmg"
+   },
+   {
+    "name": "Cinearr-0.7.3-windows-arm64-portable.zip",
+    "size": 4375002,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.3/Cinearr-0.7.3-windows-arm64-portable.zip"
+   },
+   {
+    "name": "Cinearr-0.7.3-windows-x64-portable.zip",
+    "size": 4873197,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.3/Cinearr-0.7.3-windows-x64-portable.zip"
+   },
+   {
+    "name": "Cinearr-Setup-0.7.3.exe",
+    "size": 8349823,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.3/Cinearr-Setup-0.7.3.exe"
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.7.2",
+  "name": "Cinearr 0.7.2",
+  "html_url": "https://github.com/Garmubu/cinearr/releases/tag/v0.7.2",
+  "draft": false,
+  "prerelease": false,
+  "created_at": "2026-12-19T13:00:42Z",
+  "published_at": "2026-12-19T13:04:57Z",
+  "body": "\n- Search: a title with accents is searched without them too (`Amelie 2001` as well as `Amélie 2001`), as Radarr and Son",
+  "assets": [
+   {
+    "name": "checksums.txt",
+    "size": 698,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.2/checksums.txt"
+   },
+   {
+    "name": "Cinearr-0.7.2-linux-arm64.tar.gz",
+    "size": 4215226,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.2/Cinearr-0.7.2-linux-arm64.tar.gz"
+   },
+   {
+    "name": "Cinearr-0.7.2-linux-x64.tar.gz",
+    "size": 4665120,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.2/Cinearr-0.7.2-linux-x64.tar.gz"
+   },
+   {
+    "name": "Cinearr-0.7.2-macos-apple-silicon.dmg",
+    "size": 5184088,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.2/Cinearr-0.7.2-macos-apple-silicon.dmg"
+   },
+   {
+    "name": "Cinearr-0.7.2-macos-intel.dmg",
+    "size": 5768495,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.2/Cinearr-0.7.2-macos-intel.dmg"
+   },
+   {
+    "name": "Cinearr-0.7.2-windows-arm64-portable.zip",
+    "size": 4313930,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.2/Cinearr-0.7.2-windows-arm64-portable.zip"
+   },
+   {
+    "name": "Cinearr-0.7.2-windows-x64-portable.zip",
+    "size": 4812329,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.2/Cinearr-0.7.2-windows-x64-portable.zip"
+   },
+   {
+    "name": "Cinearr-Setup-0.7.2.exe",
+    "size": 8268890,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.2/Cinearr-Setup-0.7.2.exe"
+   }
+  ]
+ },
+ {
+  "tag_name": "v0.7.1",
+  "name": "Cinearr 0.7.1",
+  "html_url": "https://github.com/Garmubu/cinearr/releases/tag/v0.7.1",
+  "draft": false,
+  "prerelease": false,
+  "created_at": "2026-12-16T21:38:11Z",
+  "published_at": "2026-12-17T12:52:13Z",
+  "body": "\n- Integrated client: each torrent shows the amount received out of its size while it downloads, and once finished the a",
+  "assets": [
+   {
+    "name": "checksums.txt",
+    "size": 698,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.1/checksums.txt"
+   },
+   {
+    "name": "Cinearr-0.7.1-linux-arm64.tar.gz",
+    "size": 4211805,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.1/Cinearr-0.7.1-linux-arm64.tar.gz"
+   },
+   {
+    "name": "Cinearr-0.7.1-linux-x64.tar.gz",
+    "size": 4659071,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.1/Cinearr-0.7.1-linux-x64.tar.gz"
+   },
+   {
+    "name": "Cinearr-0.7.1-macos-apple-silicon.dmg",
+    "size": 5181024,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.1/Cinearr-0.7.1-macos-apple-silicon.dmg"
+   },
+   {
+    "name": "Cinearr-0.7.1-macos-intel.dmg",
+    "size": 5762536,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.1/Cinearr-0.7.1-macos-intel.dmg"
+   },
+   {
+    "name": "Cinearr-0.7.1-windows-arm64-portable.zip",
+    "size": 4310698,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.1/Cinearr-0.7.1-windows-arm64-portable.zip"
+   },
+   {
+    "name": "Cinearr-0.7.1-windows-x64-portable.zip",
+    "size": 4810906,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.1/Cinearr-0.7.1-windows-x64-portable.zip"
+   },
+   {
+    "name": "Cinearr-Setup-0.7.1.exe",
+    "size": 8266667,
+    "browser_download_url": "https://github.com/Garmubu/cinearr/releases/download/v0.7.1/Cinearr-Setup-0.7.1.exe"
+   }
+  ]
+ }
+]

@@ -2,6 +2,10 @@
 
 All notable changes for users are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- **Beta update channel**: test versions are chosen in *Settings › Data and diagnostics › Version* (**Switch to the beta version**, **Back to the stable version**); nothing changes for users of the stable version, who are never offered a beta. Betas are numbered after the coming version (`0.9.0_1`, `0.9.0_2`…), offer only newer betas, and show a *beta* tag next to the version. The data files are copied into `backups/` in the data folder before a first beta and before going back to an older version. Docker: tag `beta`.
+
 ## [0.8.0]
 
 - **Docker image** `ghcr.io/garmubu/cinearr` for linux/amd64 and linux/arm64, in server mode, with a health check (`cinearr -healthcheck`), and a Docker Compose file (`deploy/docker`) with an optional qBittorrent and a gluetun example. `CINEARR_DATA` sets the data folder.

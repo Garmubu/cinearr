@@ -81,6 +81,7 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) (any, erro
 		return nil, err
 	}
 	cur := s.App.Store.Settings()
+	v.UpdateChannel = cur.UpdateChannel // changed only by its own route (changeChannel)
 	if v.Indexers == nil {
 		v.Indexers = cur.Indexers // the settings page does not edit indexers
 	}

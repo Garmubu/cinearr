@@ -460,6 +460,27 @@ with sync_playwright() as p:
     assert not pg.query_selector('#update-notice')
     pg.unroute('**/api/update/notice'); pg.unroute('**/api/update')
 
+    # ---- update channel: switch to the beta with no beta in progress, then
+    # the confirmation of the way back names the older stable version
+    assert 'Canal de mise à jour : Stable' in pg.inner_text('#version-card'), pg.inner_text('#version-card')
+    pg.route('**/api/update/target?channel=beta', lambda r: r.fulfill(status=200, content_type='application/json',
+        body='{"channel":"beta","current":"0.6.4","install":false,"downgrade":false,"installer":true,"docker":false}'))
+    pg.route('**/api/update/channel?channel=beta', lambda r: r.fulfill(status=200, content_type='application/json',
+        body='{"channel":"beta","current":"0.6.4","install":false,"downgrade":false,"installer":true,"docker":false}'))
+    pg.click('[data-act=update-channel][data-channel=beta]'); pg.wait_for_selector('.modal [data-yes]')
+    assert 'Aucune bêta en cours. Vous serez prévenu à la prochaine.' in pg.inner_text('.modal'), pg.inner_text('.modal')
+    pg.click('.modal [data-yes]')
+    wait_text(pg, '#channel-result', 'Aucune bêta en cours')
+    assert 'Canal de mise à jour : Bêta' in pg.inner_text('#version-card'), pg.inner_text('#version-card')
+    pg.screenshot(path=shots + '29f-update-channel.png')
+    pg.route('**/api/update/target?channel=stable', lambda r: r.fulfill(status=200, content_type='application/json',
+        body='{"channel":"stable","current":"9.9.9_2","latest":"9.9.8","install":true,"downgrade":true,"installer":true,"docker":false}'))
+    pg.click('[data-act=update-channel][data-channel=stable]'); pg.wait_for_selector('.modal [data-no]')
+    assert 'Vous allez revenir à la version 9.9.8.' in pg.inner_text('.modal'), pg.inner_text('.modal')
+    pg.click('.modal [data-no]')
+    pg.unroute('**/api/update/target?channel=beta'); pg.unroute('**/api/update/channel?channel=beta')
+    pg.unroute('**/api/update/target?channel=stable')
+
     # ---- reset empties the library lists, never the files
     files_before = [os.path.join(d, f) for d, _, fs in os.walk(info['library']) for f in fs]
     assert files_before, 'no film file before the reset'

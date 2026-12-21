@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
@@ -94,5 +95,119 @@ func TestUpdateNotice(t *testing.T) {
 	tagv.Store("v0.6.4")
 	if newer, _ := get(open(true)); newer {
 		t.Error("a notice for the version running")
+	}
+}
+
+// fakeReleases is GitHub with a latest stable and a list of releases.
+func fakeReleases(t *testing.T, stable string, list string) {
+	t.Helper()
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/o/r/releases/latest":
+			io.WriteString(w, `{"tag_name":"v`+stable+`"}`)
+		case "/repos/o/r/releases":
+			io.WriteString(w, list)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(gh.Close)
+	oldBase, oldRepo, oldVersion := update.APIBase, update.Repo, Version
+	update.APIBase, update.Repo = gh.URL, "o/r"
+	t.Cleanup(func() { update.APIBase, update.Repo, Version = oldBase, oldRepo, oldVersion })
+}
+
+func apiGet(t *testing.T, srv *httptest.Server, method, path string, v any) {
+	t.Helper()
+	req, _ := http.NewRequest(method, srv.URL+path, nil)
+	req.Header.Set("X-Cinearr", "1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(resp.Body)
+		t.Fatalf("%s %s: %d %s", method, path, resp.StatusCode, b)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The channels in the API: a beta installation is offered the newer beta,
+// never the stable; a stable installation never a beta. Back to the
+// stable installs the latest stable even when older, after a backup.
+func TestUpdateChannels(t *testing.T) {
+	fakeReleases(t, "0.9.0", `[{"tag_name":"v0.9.1_1","prerelease":true,"html_url":"https://x/b"},{"tag_name":"v0.9.0","prerelease":false}]`)
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer((&Server{App: app.New(st, log.New(io.Discard, "", 0)), UI: fstest.MapFS{}}).Handler())
+	t.Cleanup(srv.Close)
+	type check struct {
+		Channel, Latest string
+		Newer           bool
+	}
+	var c check
+
+	Version = "0.9.0" // a stable installation: the betas are not offered
+	apiGet(t, srv, "GET", "/api/update", &c)
+	if c.Channel != "stable" || c.Newer || c.Latest != "0.9.0" {
+		t.Fatalf("%+v", c)
+	}
+	var notice struct {
+		Newer bool
+		Beta  bool
+	}
+	apiGet(t, srv, "GET", "/api/update/notice", &notice)
+	if notice.Newer || notice.Beta {
+		t.Fatalf("notice %+v", notice)
+	}
+
+	Version = "0.9.0_3" // a beta installed by hand: channel beta by default
+	apiGet(t, srv, "GET", "/api/update", &c)
+	if c.Channel != "beta" || !c.Newer || c.Latest != "0.9.1_1" {
+		t.Fatalf("%+v", c)
+	}
+	apiGet(t, srv, "GET", "/api/update/notice", &notice)
+	if !notice.Newer || !notice.Beta {
+		t.Fatalf("notice %+v", notice)
+	}
+
+	// back to the stable from a newer beta: an older version, after a backup
+	Version = "0.9.1_2"
+	var target struct {
+		Latest             string
+		Install, Downgrade bool
+		Image              string
+	}
+	apiGet(t, srv, "GET", "/api/update/target?channel=stable", &target)
+	if !target.Install || !target.Downgrade || target.Latest != "0.9.0" || target.Image != "ghcr.io/garmubu/cinearr:latest" {
+		t.Fatalf("%+v", target)
+	}
+	apiGet(t, srv, "POST", "/api/update/channel?channel=stable", &target)
+	if st.Settings().UpdateChannel != "stable" || len(st.Backups()) != 1 {
+		t.Fatalf("channel %q, %d backups", st.Settings().UpdateChannel, len(st.Backups()))
+	}
+	// the settings saved afterwards keep the channel
+	s := st.Settings()
+	s.UpdateChannel = ""
+	b, _ := json.Marshal(s)
+	req, _ := http.NewRequest("PUT", srv.URL+"/api/settings", strings.NewReader(string(b)))
+	req.Header.Set("X-Cinearr", "1")
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatal(err, resp.StatusCode)
+	}
+	if st.Settings().UpdateChannel != "stable" {
+		t.Fatal("channel lost by a save of the settings")
+	}
+
+	// to the beta with no newer beta: nothing to install, the channel is beta
+	Version = "0.9.2"
+	apiGet(t, srv, "POST", "/api/update/channel?channel=beta", &target)
+	if target.Install || st.Settings().UpdateChannel != "beta" || len(st.Backups()) != 1 {
+		t.Fatalf("%+v %d backups", target, len(st.Backups()))
 	}
 }

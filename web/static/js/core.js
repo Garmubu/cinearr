@@ -273,7 +273,7 @@ function renderNav() {
     <div><span class="dot ${s.indexers ? 'ok' : 'bad'}"></span>${esc(plural(s.indexers, '{n} indexer', '{n} indexers'))}</div>
     ${(s.keyProblems || []).map((p) => `<a href="#/settings/${esc(p.tab)}" title="${esc(p.message)}"><span class="dot bad"></span>${esc(t('{name}: key to replace', { name: p.service }))}</a>`).join('')}
     ${s.serverMode ? `<a href="#" data-act="logout">${esc(t('Sign out'))}</a>` : ''}
-    <div class="muted" style="margin-top:6px">v${esc(s.version)}</div>`;
+    <div class="muted" style="margin-top:6px">v${esc(s.version)}${s.beta ? ` <span class="tag">${esc(t('beta'))}</span>` : ''}</div>`;
 }
 
 async function refreshStatus() {

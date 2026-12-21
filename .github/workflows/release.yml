@@ -1,21 +1,25 @@
 name: Release
 
 # Pushing a branch named "release/X.Y.Z" (for instance release/0.2.0)
-# publishes that version:
+# publishes that stable version; pushing "beta/X.Y.Z_N" (for instance
+# beta/0.9.0_1) publishes the beta N of the coming version X.Y.Z (see
+# "Releases" in AGENTS.md):
 #   1. tests on Windows and Linux;
 #   2. build of every file (tools/release/package.sh);
 #   3. Windows installer (Inno Setup), on Windows;
 #   4. Docker image ghcr.io/<owner>/cinearr for linux/amd64 and linux/arm64,
-#      tagged X.Y.Z, X.Y and latest;
-#   5. tag vX.Y.Z and GitHub release with every file and checksums.txt.
-#   6. deletion of the release/X.Y.Z branch (kept if anything failed);
+#      tagged X.Y.Z, X.Y and latest (a beta: X.Y.Z_N and beta only);
+#   5. tag vX.Y.Z and GitHub release with every file and checksums.txt (a
+#      beta: tag vX.Y.Z_N, a pre-release, never the latest release, so that
+#      GET /releases/latest of every installed version ignores it);
+#   6. deletion of the release or beta branch (kept if anything failed);
 #   7. start of the "Release macOS" workflow (release-macos.yml), which runs
 #      the tests on macOS and adds the macOS disk images to the release.
 # Nothing here waits for a macOS machine: GitHub sometimes has none for a
 # long time, and the Windows and Linux files are published all the same.
 on:
   push:
-    branches: ['release/*']
+    branches: ['release/*', 'beta/*']
 
 permissions:
   contents: write
@@ -30,6 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      channel: ${{ steps.v.outputs.channel }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,17 +42,42 @@ jobs:
       - id: v
         name: Version from the branch name
         run: |
-          version="${GITHUB_REF_NAME#release/}"
-          version="${version#v}"
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::The branch must be named release/MAJOR.MINOR.PATCH (for instance release/0.2.0), not $GITHUB_REF_NAME"
-            exit 1
-          fi
+          case "$GITHUB_REF_NAME" in
+            beta/*)
+              channel=beta
+              version="${GITHUB_REF_NAME#beta/}"
+              version="${version#v}"
+              if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+_[1-9][0-9]*$ ]]; then
+                echo "::error::The branch must be named beta/MAJOR.MINOR.PATCH_BUILD (for instance beta/0.9.0_1), not $GITHUB_REF_NAME"
+                exit 1
+              fi
+              stable="${version%_*}"
+              build="${version##*_}"
+              # no beta of a version already out: X.Y.(Z+1)_1 or X.(Y+1).0_1
+              if git rev-parse "v$stable" >/dev/null 2>&1; then
+                echo "::error::Version $stable is already released: a beta must prepare a coming version (for instance beta/${stable%.*}.$(( ${stable##*.} + 1 ))_1)"
+                exit 1
+              fi
+              if [ "$build" -gt 1 ] && ! git rev-parse "v${stable}_$(( build - 1 ))" >/dev/null 2>&1; then
+                echo "::warning::Beta ${stable}_$(( build - 1 )) was not published: check the build number"
+              fi
+              ;;
+            *)
+              channel=stable
+              version="${GITHUB_REF_NAME#release/}"
+              version="${version#v}"
+              if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                echo "::error::The branch must be named release/MAJOR.MINOR.PATCH (for instance release/0.2.0), not $GITHUB_REF_NAME"
+                exit 1
+              fi
+              ;;
+          esac
           if git rev-parse "v$version" >/dev/null 2>&1; then
             echo "::error::Version $version is already released"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
 
   test:
     needs: version
@@ -106,7 +136,10 @@ jobs:
         shell: pwsh
         run: |
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          & $iscc "/DAppVersion=${{ needs.version.outputs.version }}" "/DSourceDir=$PWD\dist\windows-installer" `
+          # VersionInfoVersion is numeric: X.Y.Z.0, or X.Y.Z.N for a beta
+          $v = '${{ needs.version.outputs.version }}'
+          $numeric = if ($v -match '^(\d+\.\d+\.\d+)_(\d+)$') { "$($Matches[1]).$($Matches[2])" } else { "$v.0" }
+          & $iscc "/DAppVersion=$v" "/DNumericVersion=$numeric" "/DSourceDir=$PWD\dist\windows-installer" `
             "/DRepoURL=https://github.com/$env:GITHUB_REPOSITORY" "/O$PWD\setup" packaging\windows\cinearr.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
@@ -133,8 +166,13 @@ jobs:
           {
             echo "tags<<EOF"
             echo "$image:$v"
-            echo "$image:${v%.*}"
-            echo "$image:latest"
+            if [ "${{ needs.version.outputs.channel }}" = beta ]; then
+              # a beta never moves latest nor X.Y
+              echo "$image:beta"
+            else
+              echo "$image:${v%.*}"
+              echo "$image:latest"
+            fi
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
@@ -188,11 +226,17 @@ jobs:
           cp artifacts/dist/Cinearr-*-windows-*-portable.zip artifacts/dist/Cinearr-*-linux-*.tar.gz out/
           (cd out && sha256sum * > checksums.txt)
           ls -la out
-          # the entry "## [X.Y.Z]" of CHANGELOG.md, when there is one, and a
-          # line about the macOS disk images that "Release macOS" removes
-          # once it has added them (the HTML comment marks it)
-          awk -v v="$v" '/^## \[/{on = index($0, "[" v "]") > 0; next} on' CHANGELOG.md > notes.md
+          # the entry "## [X.Y.Z]" of CHANGELOG.md (a beta: "## [Unreleased]",
+          # CHANGELOG.md is not changed), when there is one, and a line about
+          # the macOS disk images that "Release macOS" removes once it has
+          # added them (the HTML comment marks it)
+          entry="$v"
+          if [ "${{ needs.version.outputs.channel }}" = beta ]; then entry=Unreleased; fi
+          awk -v v="$entry" '/^## \[/{on = index($0, "[" v "]") > 0; next} on' CHANGELOG.md > notes.md
           if [ -s notes.md ]; then echo changelog > from.txt; fi
+          if [ "${{ needs.version.outputs.channel }}" = beta ]; then
+            { printf 'Beta version, for testing.\n\n'; cat notes.md; } > notes.tmp && mv notes.tmp notes.md
+          fi
           printf '\n_macOS: the disk images are not available yet; they are added to this release as soon as GitHub provides a macOS machine to build them._ <!-- macos -->\n' >> notes.md
       - name: Tag and release
         env:
@@ -203,10 +247,18 @@ jobs:
           # the pull requests, after the line about macOS
           extra=()
           if [ ! -f from.txt ]; then extra=(--generate-notes); fi
-          gh release create "v$v" out/* --target "$GITHUB_SHA" --title "Cinearr $v" --notes-file notes.md "${extra[@]}"
+          title="Cinearr $v"
+          if [ "${{ needs.version.outputs.channel }}" = beta ]; then
+            # a pre-release, never the latest release: the installed
+            # versions (GET /releases/latest) do not see it
+            extra+=(--prerelease --latest=false)
+            title="Cinearr $v (beta)"
+          fi
+          gh release create "v$v" out/* --target "$GITHUB_SHA" --title "$title" --notes-file notes.md "${extra[@]}"
       # everything passed and the release is published: the tag vX.Y.Z keeps
-      # the code, so the release/X.Y.Z branch is no longer needed (after a
-      # failure it stays, to push a fix or run the workflow again)
+      # the code, so the release/X.Y.Z (or beta/X.Y.Z_N) branch is no longer
+      # needed (after a failure it stays, to push a fix or run the workflow
+      # again)
       - name: Delete the release branch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

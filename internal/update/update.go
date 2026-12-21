@@ -2,6 +2,11 @@
 // downloads and checks a file of that release, and closes the running
 // Cinearr before an update. It is used by the updater (update.exe) and by
 // the "Check for updates" button of the settings.
+//
+// Two channels: stable (X.Y.Z, the latest release of GitHub) and beta
+// (X.Y.Z_N, the pre-releases: build N of the future X.Y.Z). The order is
+// 0.9.0_1 < 0.9.0_2 < 0.9.0 < 0.9.1_1 < 0.9.1. A stable installation is
+// never offered a beta, and a beta installation only newer betas.
 package update
 
 import (
@@ -10,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -37,10 +43,40 @@ var client = &http.Client{Timeout: 60 * time.Second}
 
 // Release is a published version.
 type Release struct {
-	Tag    string  `json:"tag_name"`
-	URL    string  `json:"html_url"`
-	Notes  string  `json:"body"`
-	Assets []Asset `json:"assets"`
+	Tag        string  `json:"tag_name"`
+	URL        string  `json:"html_url"`
+	Notes      string  `json:"body"`
+	Prerelease bool    `json:"prerelease"`
+	Draft      bool    `json:"draft"`
+	Assets     []Asset `json:"assets"`
+}
+
+// The update channels.
+const (
+	Stable = "stable"
+	Beta   = "beta"
+)
+
+// ErrNoBeta is returned by LatestFor when no beta is published.
+var ErrNoBeta = errors.New("no beta")
+
+// IsBeta reports whether a version is a beta (X.Y.Z_N).
+func IsBeta(v string) bool {
+	p, ok := parse(v)
+	return ok && p.beta
+}
+
+// Channel is the channel of an installation: the one chosen in the
+// settings, otherwise beta for a beta version and stable for the others.
+func Channel(setting, current string) string {
+	switch setting {
+	case Stable, Beta:
+		return setting
+	}
+	if IsBeta(current) {
+		return Beta
+	}
+	return Stable
 }
 
 // Asset is a file of a release.
@@ -66,30 +102,11 @@ func (r Release) Asset(name string) *Asset {
 // SetupName is the name of the Windows installer of a version.
 func SetupName(version string) string { return "Cinearr-Setup-" + version + ".exe" }
 
-// Latest returns the latest published release.
+// Latest returns the latest stable release (GitHub's latest release, which
+// is never a pre-release).
 func Latest(ctx context.Context) (*Release, error) {
-	if Repo == "" {
-		return nil, i18n.New("this build does not know where its updates are published (local build)")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, APIBase+"/repos/"+Repo+"/releases/latest", nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "Cinearr/"+Version)
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, diag.Quiet(i18n.T("GitHub cannot be reached"), err)
-	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusNotFound:
-		return nil, i18n.New("no version has been published yet")
-	case resp.StatusCode != http.StatusOK:
-		return nil, i18n.Errorf("GitHub answered HTTP %d", resp.StatusCode)
-	}
 	var r Release
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&r); err != nil {
+	if err := get(ctx, "/releases/latest", &r); err != nil {
 		return nil, err
 	}
 	if _, ok := parse(r.Version()); !ok {
@@ -98,12 +115,98 @@ func Latest(ctx context.Context) (*Release, error) {
 	return &r, nil
 }
 
-// parse reads "1.2.3" (a "v" and a "-suffix" are ignored).
-func parse(v string) ([3]int, bool) {
-	var out [3]int
+// LatestFor returns the latest release of a channel: the latest stable, or
+// the highest beta among the pre-releases (ErrNoBeta when there is none).
+func LatestFor(ctx context.Context, channel string) (*Release, error) {
+	if channel != Beta {
+		return Latest(ctx)
+	}
+	var list []Release
+	if err := get(ctx, "/releases?per_page=50", &list); err != nil {
+		return nil, err
+	}
+	if r := LatestBeta(list); r != nil {
+		return r, nil
+	}
+	return nil, ErrNoBeta
+}
+
+// Check returns the latest release of a channel and whether it is to be
+// offered to current: only when it is newer, so that a stable installation
+// never sees a beta and a beta installation only newer betas. No beta
+// published is not an error (nil, false).
+func Check(ctx context.Context, channel, current string) (*Release, bool, error) {
+	r, err := LatestFor(ctx, channel)
+	if errors.Is(err, ErrNoBeta) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return r, Newer(r.Version(), current), nil
+}
+
+// LatestBeta is the highest beta of a list of releases: published
+// pre-releases numbered X.Y.Z_N.
+func LatestBeta(list []Release) *Release {
+	var best *Release
+	for i := range list {
+		r := &list[i]
+		if !r.Prerelease || r.Draft || !IsBeta(r.Version()) {
+			continue
+		}
+		if best == nil || Newer(r.Version(), best.Version()) {
+			best = r
+		}
+	}
+	return best
+}
+
+// get reads an answer of the API of the releases of Repo.
+func get(ctx context.Context, path string, v any) error {
+	if Repo == "" {
+		return i18n.New("this build does not know where its updates are published (local build)")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, APIBase+"/repos/"+Repo+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "Cinearr/"+Version)
+	resp, err := client.Do(req)
+	if err != nil {
+		return diag.Quiet(i18n.T("GitHub cannot be reached"), err)
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
+		return i18n.New("no version has been published yet")
+	case resp.StatusCode != http.StatusOK:
+		return i18n.Errorf("GitHub answered HTTP %d", resp.StatusCode)
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(v)
+}
+
+// version is a parsed version number: X.Y.Z, or the beta X.Y.Z_N.
+type version struct {
+	n     [3]int
+	build int
+	beta  bool
+}
+
+// parse reads "1.2.3" or "1.2.3_4" (a "v" and a "-suffix" are ignored).
+func parse(v string) (version, bool) {
+	var out version
 	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
 	if i := strings.IndexAny(v, "-+"); i >= 0 {
 		v = v[:i]
+	}
+	if base, build, ok := strings.Cut(v, "_"); ok {
+		n, err := strconv.Atoi(build)
+		if err != nil || n < 1 || build != strconv.Itoa(n) {
+			return out, false
+		}
+		v, out.build, out.beta = base, n, true
 	}
 	parts := strings.Split(v, ".")
 	if len(parts) != 3 {
@@ -114,9 +217,25 @@ func parse(v string) ([3]int, bool) {
 		if err != nil || n < 0 {
 			return out, false
 		}
-		out[i] = n
+		out.n[i] = n
 	}
 	return out, true
+}
+
+// compare orders two versions: a stable comes after all its betas.
+func compare(a, b version) int {
+	for i := range a.n {
+		if a.n[i] != b.n[i] {
+			return a.n[i] - b.n[i]
+		}
+	}
+	switch {
+	case a.beta && !b.beta:
+		return -1
+	case !a.beta && b.beta:
+		return 1
+	}
+	return a.build - b.build
 }
 
 // Newer reports whether version latest comes after current. A local build
@@ -124,15 +243,13 @@ func parse(v string) ([3]int, bool) {
 func Newer(latest, current string) bool {
 	l, ok1 := parse(latest)
 	c, ok2 := parse(current)
-	if !ok1 || !ok2 {
-		return false
-	}
-	for i := range l {
-		if l[i] != c[i] {
-			return l[i] > c[i]
-		}
-	}
-	return false
+	return ok1 && ok2 && compare(l, c) > 0
+}
+
+// Valid reports whether v is a version number (X.Y.Z or X.Y.Z_N).
+func Valid(v string) bool {
+	_, ok := parse(v)
+	return ok
 }
 
 // Checksum returns the SHA-256 of a file of the release, read from its

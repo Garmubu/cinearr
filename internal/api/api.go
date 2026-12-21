@@ -23,6 +23,7 @@ import (
 	"cinearr/internal/player"
 	"cinearr/internal/subtitles"
 	"cinearr/internal/tmdb"
+	"cinearr/internal/update"
 )
 
 // pollingPaths are called every few seconds by the interface: not logged
@@ -100,6 +101,8 @@ func (s *Server) Handler() http.Handler {
 	h("GET /api/update", s.checkUpdate)
 	h("GET /api/update/notice", s.updateNotice)
 	h("POST /api/update", s.runUpdate)
+	h("GET /api/update/target", s.updateTarget)
+	h("POST /api/update/channel", s.changeChannel)
 	h("POST /api/quit", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if s.Quit != nil {
 			go func() { time.Sleep(300 * time.Millisecond); s.Quit() }()
@@ -231,5 +234,6 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) (any, error) {
 		"keyProblems": app.KeyProblems(st),
 		"serverMode":  s.ServerMode, "authRequired": s.ServerMode, "mustChangePassword": s.ServerMode && s.Auth.MustChange(),
 		"canPlay": !s.ServerMode, "canInstallPlayers": !s.ServerMode, "canSelfUpdate": !s.Docker,
+		"beta": update.IsBeta(Version), "updateChannel": s.channel(),
 	}, nil
 }
