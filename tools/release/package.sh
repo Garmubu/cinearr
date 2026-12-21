@@ -8,7 +8,8 @@
 #   Cinearr-V-linux-x64.tar.gz, Cinearr-V-linux-arm64.tar.gz (with install.sh)
 #   Cinearr-V-macos-apple-silicon.zip, Cinearr-V-macos-intel.zip (Cinearr.app)
 #   windows-installer/  cinearr.exe, update.exe, uninstall.exe and LICENSE,
-#                       for packaging/windows/cinearr.iss (Inno Setup)
+#                       for packaging/windows/cinearr.iss (Inno Setup), which
+#                       also needs player/ (packaging/player/fetch.sh)
 #   macos-arm64.app.tar, macos-amd64.app.tar: Cinearr.app with its file
 #                       modes, signed and put in a .dmg by the release workflow
 #

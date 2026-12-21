@@ -481,6 +481,39 @@ with sync_playwright() as p:
     pg.unroute('**/api/update/target?channel=beta'); pg.unroute('**/api/update/channel?channel=beta')
     pg.unroute('**/api/update/target?channel=stable')
 
+    # ---- Cinearr player: not offered here (Windows installer only)
+    pg.goto(BASE + '#/settings/player'); pg.wait_for_selector('.pcard[data-id=vlc]')
+    assert not pg.query_selector('.pcard[data-id=cinearr]'), 'Cinearr player offered without its files'
+    # where it is installed: first, and chosen as the automatic choice
+    seen = []
+    def with_cinearr(r):
+        seen.append(r.request.url)
+        info2 = r.fetch().json()
+        info2['players'].insert(0, {'id': 'cinearr', 'name': 'Lecteur Cinearr', 'desc': 'x', 'path': 'C:\\Cinearr\\player\\cinearr-player.exe', 'install': {}})
+        if 'kind=&' in r.request.url:
+            info2['active'] = {'path': 'C:\\Cinearr\\player\\cinearr-player.exe', 'family': 'cinearr'}; info2.pop('error', None)
+        r.fulfill(status=200, content_type='application/json', body=json.dumps(info2))
+    pg.route('**/api/players?*', with_cinearr)
+    pg.click('.pcard[data-id=mpv]'); pg.wait_for_selector('.pcard[data-id=cinearr]')
+    pg.click('.pcard[data-id=cinearr]'); pg.wait_for_selector('.pcard.active[data-id=cinearr]')
+    assert seen[-1].endswith('kind=&path='), seen[-1]
+    pg.screenshot(path=shots + '29h-cinearr-player.png')
+    pg.unroute('**/api/players?*')
+    pg.click('.pcard[data-id=vlc]'); pg.wait_for_selector('.pcard.active[data-id=vlc]')
+    # it does not start: another installed player is offered, then used
+    pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('[data-act=play]')
+    plays = []
+    def play(r):
+        plays.append(r.request.url)
+        r.fulfill(status=200, content_type='application/json',
+                  body='null' if 'player=vlc' in r.request.url else '{"failed":"Le lecteur Cinearr n’a pas pu démarrer.","other":"vlc","otherName":"VLC"}')
+    pg.route('**/api/movies/27205/play*', play)
+    pg.click('[data-act=play]'); pg.wait_for_selector('.modal [data-yes]')
+    assert 'n’a pas pu démarrer' in pg.inner_text('.modal') and 'Ouvrir avec VLC' in pg.inner_text('.modal'), pg.inner_text('.modal')
+    pg.click('.modal [data-yes]'); time.sleep(.5)
+    assert len(plays) == 2 and 'player=vlc' in plays[1], plays
+    pg.unroute('**/api/movies/27205/play*')
+
     # ---- cross-seed, off by default: only its section of the settings
     pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('[data-act=open-folder]')
     assert not pg.query_selector('[data-act=cs-search]') and not pg.query_selector('.cs-list'), 'cross-seed on the film page'

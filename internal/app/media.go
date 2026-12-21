@@ -503,7 +503,7 @@ func ParseSubtitleChoice(v string) (SubtitleChoice, error) {
 
 // Play opens a film or an episode (or the file being downloaded) in the
 // chosen player.
-func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice) error {
+func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice, with string) error {
 	md, err := a.media(r)
 	if err != nil {
 		return err
@@ -523,7 +523,7 @@ func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice) error {
 			file = largestVideo(content)
 		}
 	}
-	if err := a.launch(file, subs, tracks, md.player, choice); err != nil {
+	if err := a.launch(file, subs, tracks, md.player, choice, with); err != nil {
 		return err
 	}
 	a.recordFor(r, "played", "Playing %s", md.name)
@@ -560,11 +560,22 @@ func (a *App) liveContent(hash string) (string, error) {
 	return a.mapPath(ts[0].ContentPath), nil
 }
 
+// PlayerError: the Cinearr player did not start; Other is an installed
+// player to offer instead ("" when there is none).
+type PlayerError struct{ Other string }
+
+func (e *PlayerError) Error() string {
+	if e.Other == "" {
+		return i18n.T("The Cinearr player could not start. Install another player in Settings › Player.")
+	}
+	return i18n.T("The Cinearr player could not start.")
+}
+
 // launch starts the player with the settings (audio and subtitle
 // languages, full screen, resume) and the subtitle chosen by the user, if
 // any (it only applies to the subtitles of the library: not while
-// downloading).
-func (a *App) launch(file string, subs []string, tracks int, title string, choice SubtitleChoice) error {
+// downloading). with is a player to use instead of the one of the settings.
+func (a *App) launch(file string, subs []string, tracks int, title string, choice SubtitleChoice, with string) error {
 	if file == "" {
 		return i18n.New("no file to play")
 	}
@@ -572,7 +583,11 @@ func (a *App) launch(file string, subs []string, tracks int, title string, choic
 		return i18n.Errorf("file not found: %s", file)
 	}
 	st := a.Store.Settings()
-	exe, err := player.Find(st.Player.Kind, st.Player.Path, a.Store.Dir())
+	kind, own := st.Player.Kind, st.Player.Path
+	if with != "" {
+		kind, own = with, ""
+	}
+	exe, err := player.Find(kind, own, a.Store.Dir())
 	if err != nil {
 		return err
 	}
@@ -590,6 +605,10 @@ func (a *App) launch(file string, subs []string, tracks int, title string, choic
 		}
 	}
 	cmd, err := player.Play(exe, file, o)
+	if errors.Is(err, player.ErrNotStarted) {
+		a.Log.Printf("[player] %v", err)
+		return &PlayerError{Other: player.Other(a.Store.Dir())}
+	}
 	if err != nil {
 		return err
 	}

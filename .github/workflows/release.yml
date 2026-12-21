@@ -130,6 +130,9 @@ jobs:
         with:
           name: dist
           path: dist
+      - name: Cinearr player (mpv and uosc, fixed versions, SHA-256 verified)
+        shell: bash
+        run: packaging/player/fetch.sh dist/windows-installer/player
       - name: Inno Setup
         run: choco install innosetup -y --no-progress
       - name: Build the installer
@@ -142,6 +145,12 @@ jobs:
           & $iscc "/DAppVersion=$v" "/DNumericVersion=$numeric" "/DSourceDir=$PWD\dist\windows-installer" `
             "/DRepoURL=https://github.com/$env:GITHUB_REPOSITORY" "/O$PWD\setup" packaging\windows\cinearr.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Try the installer and the Cinearr player
+        shell: pwsh
+        run: tools/release/test-setup.ps1 -Setup (Get-ChildItem setup\*.exe).FullName
       - uses: actions/upload-artifact@v7
         with:
           name: setup

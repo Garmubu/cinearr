@@ -232,7 +232,7 @@ function drawSettingsTab() {
       html = `<div class="card"><h2>${esc(t('Player'))}</h2><p class="card-sub">${esc(t('The software that opens your films. If it is not installed, Cinearr can download it for you.'))}</p>
         <div id="player-box"></div>
         <div class="grid2" style="margin-top:14px">${field(s, 'player.audioLang', t('Preferred audio languages'), esc(t('Comma-separated codes (eng,en,fre,fr). Applies to VLC and mpv; for MPC-HC, set this in its own options.')))}
-        ${field(s, 'player.extraArgs', t('Extra player options'), esc(t('Added to the command line (advanced).')))}</div>
+        ${field(s, 'player.extraArgs', t('Extra player options'), esc(state.status?.playerFamily === 'cinearr' ? t('Added to the command line (advanced). Not used by the Cinearr player.') : t('Added to the command line (advanced).')))}</div>
         ${check(s, 'player.fullscreen', t('Open in full screen'))}${check(s, 'player.resume', t('Resume where I stopped'))}</div>`;
       break;
     case 'data':
@@ -440,7 +440,7 @@ async function drawPlayers() {
     const sel = kind === p.id || (auto && auto.id === p.id);
     const ins = p.install || {};
     let status = p.path ? `<span class="tag g">${esc(t('Installed'))}</span>` : `<span class="tag">${esc(t('Not installed'))}</span>`;
-    if (sel && !kind) status += ` <span class="tag q">${esc(cap(t('chosen automatically')))}</span>`;
+    if (sel && !kind && p.id !== 'cinearr') status += ` <span class="tag q">${esc(cap(t('chosen automatically')))}</span>`;
     let action = '';
     if (ins.running) {
       const pc = ins.total > 0 ? Math.floor(ins.done * 100 / ins.total) : 0;
@@ -695,6 +695,9 @@ Object.assign(actions, {
     if (e.target.closest('button, input')) return;
     readPlayerForm(plEdit);
     plEdit.kind = el.dataset.id;
+    // the Cinearr player is the automatic choice where it is installed: kept
+    // as such, an older version falls back on a player it knows
+    if (plEdit.kind === 'cinearr') { plEdit.kind = ''; plEdit.path = ''; }
     drawPlayers();
   },
   'player-install': (el) => installPlayer(el.dataset.id),

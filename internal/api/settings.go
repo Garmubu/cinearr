@@ -260,8 +260,8 @@ func (s *Server) players(w http.ResponseWriter, r *http.Request) (any, error) {
 		custom = st.Path
 	}
 	kind := st.Kind
-	if q := r.URL.Query().Get("kind"); q != "" {
-		kind = q
+	if q := r.URL.Query(); q.Has("kind") { // empty: the automatic choice
+		kind, custom = q.Get("kind"), q.Get("path")
 	}
 	res := map[string]any{"players": list, "kind": st.Kind, "customPath": custom}
 	if exe, err := player.Find(kind, custom, dir); err == nil {

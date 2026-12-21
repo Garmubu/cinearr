@@ -1,5 +1,6 @@
 // Package player finds and launches the native video player chosen by the
-// user: VLC, MPC-HC (Windows) or mpv. Playback does not go through the web
+// user: the Cinearr player (Windows installer, see cinearr.go), VLC, MPC-HC
+// (Windows) or mpv. Playback does not go through the web
 // interface: these players decode every modern codec (HEVC, AV1, VP9,
 // HDR10, Dolby Vision, TrueHD/Atmos) with hardware acceleration, which a
 // browser cannot do without transcoding. When none is installed, Cinearr
@@ -15,15 +16,17 @@ import (
 	"strings"
 
 	"cinearr/internal/desktop"
+	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
 )
 
 // Kinds of player.
 const (
-	VLC    = "vlc"
-	MPCHC  = "mpc-hc"
-	MPV    = "mpv"
-	Custom = "custom"
+	Cinearr = "cinearr"
+	VLC     = "vlc"
+	MPCHC   = "mpc-hc"
+	MPV     = "mpv"
+	Custom  = "custom"
 )
 
 // Info describes a player for the interface.
@@ -34,6 +37,7 @@ type Info struct {
 }
 
 var all = []Info{
+	{ID: Cinearr, Name: "Cinearr player", Desc: "Installed with Cinearr. Audio tracks, subtitles and their synchronization with the mouse. Plays every format, with the mpv engine."},
 	{ID: VLC, Name: "VLC", Desc: "Full interface: volume bar, choice of audio tracks and subtitles with the mouse. Plays every format."},
 	{ID: MPCHC, Name: "MPC-HC", Desc: "Light and fast, classic Windows interface with a volume bar. Plays every format (built-in LAV filters)."},
 	{ID: MPV, Name: "mpv", Desc: "Minimalist, driven mostly by the keyboard (volume: mouse wheel or keys 9 and 0). Excellent HDR rendering."},
@@ -44,8 +48,11 @@ var all = []Info{
 func Players() []Info {
 	var out []Info
 	for _, p := range all {
-		if p.ID == MPCHC && runtime.GOOS != "windows" {
+		if p.ID == MPCHC && runtime.GOOS != "windows" || p.ID == Cinearr && bundled() == "" {
 			continue
+		}
+		if p.ID == Cinearr {
+			p.Name = i18n.T(p.Name)
 		}
 		out = append(out, p)
 	}
@@ -56,7 +63,7 @@ func Players() []Info {
 func Name(id string) string {
 	for _, p := range all {
 		if p.ID == id {
-			return p.Name
+			return i18n.T(p.Name)
 		}
 	}
 	return i18n.T("the player")
@@ -82,6 +89,7 @@ type Options struct {
 	Resume     bool
 	DataDir    string
 	ExtraArgs  string
+	IPC        string // address of the JSON interface (Cinearr player)
 }
 
 // InstallDir is where Cinearr installs players.
@@ -224,6 +232,9 @@ func samePath(a, b string) bool {
 
 // Detect returns the path of an installed player, or "".
 func Detect(id, dataDir string) string {
+	if id == Cinearr {
+		return bundled()
+	}
 	for _, p := range candidates(id, dataDir) {
 		if p != "" && isFile(p) {
 			return p
@@ -280,6 +291,8 @@ func Family(exe string) string {
 		b = b[i+1:]
 	}
 	switch {
+	case strings.HasPrefix(b, bundledName):
+		return Cinearr
 	case strings.HasPrefix(b, "mpv") || strings.HasPrefix(b, "io.mpv"):
 		return MPV
 	case strings.Contains(b, "vlc"):
@@ -290,49 +303,58 @@ func Family(exe string) string {
 	return Custom
 }
 
+// mpvArgs are the options of mpv, whether a personal one or the engine of
+// the Cinearr player.
+func mpvArgs(o Options) []string {
+	args := []string{"--force-window=immediate", "--hwdec=auto-safe", "--keep-open=no", "--sub-auto=fuzzy", "--title=" + o.Title}
+	if o.SubLang != "" && !o.ChooseSubtitle {
+		args = append(args, "--slang="+o.SubLang)
+	}
+	if o.AudioLang != "" {
+		args = append(args, "--alang="+o.AudioLang)
+	}
+	if o.Fullscreen {
+		args = append(args, "--fs")
+	}
+	if o.Resume && o.DataDir != "" {
+		wl := filepath.Join(o.DataDir, "watch_later")
+		_ = os.MkdirAll(wl, 0o755)
+		args = append(args, "--save-position-on-quit", "--watch-later-dir="+wl)
+	}
+	// every subtitle stays available in the player; the one chosen in
+	// Cinearr (or none) is selected at the start by a small script, by
+	// its file name: its track number depends on the subtitles inside
+	// the video, which Cinearr does not know
+	for _, s := range o.Subtitles {
+		args = append(args, "--sub-file="+s)
+	}
+	if o.ChooseSubtitle {
+		if o.Subtitle == "" && o.Track == 0 {
+			args = append(args, "--sid=no")
+		}
+		if script := mpvScript(o.DataDir); script != "" {
+			args = append(args, "--script="+script)
+			switch {
+			case o.Track > 0:
+				args = append(args, "--script-opts-append=cinearr-track="+strconv.Itoa(o.Track))
+			case o.Subtitle == "":
+				args = append(args, "--script-opts-append=cinearr-nosub=yes")
+			default:
+				args = append(args, "--script-opts-append=cinearr-sub="+o.Subtitle)
+			}
+		}
+	}
+	return args
+}
+
 // Args builds the command line for a player.
 func Args(exe, file string, o Options) []string {
 	var args []string
 	switch Family(exe) {
+	case Cinearr:
+		return append(cinearrArgs(exe, o), "--", file)
 	case MPV:
-		args = append(args, "--force-window=immediate", "--hwdec=auto-safe", "--keep-open=no", "--sub-auto=fuzzy", "--title="+o.Title)
-		if o.SubLang != "" && !o.ChooseSubtitle {
-			args = append(args, "--slang="+o.SubLang)
-		}
-		if o.AudioLang != "" {
-			args = append(args, "--alang="+o.AudioLang)
-		}
-		if o.Fullscreen {
-			args = append(args, "--fs")
-		}
-		if o.Resume && o.DataDir != "" {
-			wl := filepath.Join(o.DataDir, "watch_later")
-			_ = os.MkdirAll(wl, 0o755)
-			args = append(args, "--save-position-on-quit", "--watch-later-dir="+wl)
-		}
-		// every subtitle stays available in the player; the one chosen in
-		// Cinearr (or none) is selected at the start by a small script, by
-		// its file name: its track number depends on the subtitles inside
-		// the video, which Cinearr does not know
-		for _, s := range o.Subtitles {
-			args = append(args, "--sub-file="+s)
-		}
-		if o.ChooseSubtitle {
-			if o.Subtitle == "" && o.Track == 0 {
-				args = append(args, "--sid=no")
-			}
-			if script := mpvScript(o.DataDir); script != "" {
-				args = append(args, "--script="+script)
-				switch {
-				case o.Track > 0:
-					args = append(args, "--script-opts-append=cinearr-track="+strconv.Itoa(o.Track))
-				case o.Subtitle == "":
-					args = append(args, "--script-opts-append=cinearr-nosub=yes")
-				default:
-					args = append(args, "--script-opts-append=cinearr-sub="+o.Subtitle)
-				}
-			}
-		}
+		args = mpvArgs(o)
 		args = append(args, strings.Fields(o.ExtraArgs)...)
 		return append(args, "--", file)
 	case VLC:
@@ -467,8 +489,16 @@ func command(exe, file string, o Options) *exec.Cmd {
 	return exec.Command(exe, args...)
 }
 
-// Play starts the player on file and returns immediately.
+// Play starts the player on file and returns immediately; the Cinearr player
+// is waited for until it answers (ErrNotStarted when it ends before).
 func Play(exe, file string, o Options) (*exec.Cmd, error) {
+	if Family(exe) == Cinearr {
+		cmd, version, err := playCinearr(exe, file, o)
+		if err == nil {
+			diag.Printf("[player] Cinearr player started (%s)", version)
+		}
+		return cmd, err
+	}
 	cmd := command(exe, file, o)
 	cmd.Dir = filepath.Dir(file)
 	desktop.HideConsole(cmd)
@@ -477,4 +507,15 @@ func Play(exe, file string, o Options) (*exec.Cmd, error) {
 	}
 	go func() { _ = cmd.Wait() }()
 	return cmd, nil
+}
+
+// Other returns another installed player to offer when the one of the
+// settings does not start, or "".
+func Other(dataDir string) string {
+	for _, p := range Players() {
+		if p.ID != Cinearr && Detect(p.ID, dataDir) != "" {
+			return p.ID
+		}
+	}
+	return ""
 }

@@ -83,7 +83,8 @@ internal/
   lists/                import lists (Radarr's and Sonarr's): Letterboxd, Trakt, TMDB, RSS, JSON, Radarr/Sonarr, CSV files; resolve.go finds the TMDB id of a title
   subtitles/            Bazarr scores (subtitles.go), provider catalog (catalog.go), providers; lang.go: language codes, language of a file name or of a subtitle text
   mediainfo/            subtitle tracks inside a video (Matroska and MP4 headers), no external tool
-  player/               detection, launch and automatic installation of VLC / MPC-HC / mpv
+  player/               detection, launch and automatic installation of VLC / MPC-HC / mpv; cinearr.go: the Cinearr player of the Windows installer (command line, translated texts, start checked); testdata/commands.txt: the command lines of the other players, compared with references (non-regression)
+  player/mpvipc/        JSON interface of mpv (named pipe on Windows, opened for overlapped operations; Unix socket elsewhere)
   store/                persistence as JSON files in the data folder
   model/                shared types: Release, Movie, Series, Season, Episode, Download…
   i18n/                 translations: i18n.go + locales/{fr,es,it,de,pt,pt-br}.json
@@ -101,8 +102,9 @@ Dockerfile              image of the server mode (distroless, nonroot, CINEARR_S
 deploy/docker/          compose.yaml (Cinearr, optional qBittorrent, gluetun example) and .env.example
 cmd/cinearr-update/     update.exe (Windows): downloads the new installer and runs it in update mode
 cmd/cinearr-uninstall/  uninstall.exe (Windows): asks whether the data is deleted, runs the Inno Setup uninstaller
+packaging/player/       Cinearr player: versions.env (mpv and uosc, fixed versions and SHA-256), fetch.sh (its folder for the installer), config/ (mpv.conf, uosc.conf, scripts/cinearr-ui.lua: the audio and subtitle menus), README.txt and licences
 packaging/              icons, Windows resources (go-winres) and installer (Inno Setup), Cinearr.app Info.plist, Linux scripts
-tools/release/          package.sh: every file of a release
+tools/release/          package.sh: every file of a release; test-setup.ps1: tries the Windows installer and the installed player before the release is published
 ```
 
 ### Data flow
@@ -143,6 +145,8 @@ tools/release/          package.sh: every file of a release
 - **Add a built-in indexer** (a site Prowlarr handles in C#, with no YAML definition): a file in `internal/indexer/native` registering a `Definition` (fields in the Cardigann format, ids it searches by, Prowlarr's rate limit, search and parsing ported from the C#, the source files and commit in its header comment), tests on recorded answers (Prowlarr's test files when it has some), its entry in `UPSTREAM.json`, `CREDITS.md`, the guide and the translations of its field labels. The manager, the API and the interface need no change.
 - **Follow Prowlarr's hard-coded indexers**: `internal/indexer/native/UPSTREAM.json` lists, for each indexer ported from the C# of Prowlarr, its source paths and the commit it was ported from (`ported_from`). The weekly workflow `veille-prowlarr.yml` (`tools/veille-prowlarr`) reports the changes of Prowlarr after that commit as fixes to carry over: when you port an indexer or carry over a fix, update its entry in the same change.
 - **Change the decision rules**: `internal/decision`; keep the rejection messages translated and add a case to the tests.
+
+- **Change the Cinearr player**: uosc stays unmodified; use `config/script-opts/uosc.conf`, its messages from `scripts/cinearr-ui.lua`, and the controls and texts given by `internal/player/cinearr.go` (translated). To move to another version of mpv or uosc, change `versions.env` (shinchiro keeps the last 30 builds only: `fetch.sh` stops once the one chosen is gone), `README.txt` (versions and sources) and check that `test-setup.ps1` passes. `CINEARR_TEST_PLAYER=<engine> go test -run TestInstalledPlayer ./internal/player` works the menus of a real player.
 
 ## Releases
 
