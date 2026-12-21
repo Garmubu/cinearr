@@ -210,7 +210,7 @@ function statusBadge(m) {
   return `<span class="badge ${esc(cls)}">${esc(label)}</span>`;
 }
 const KIND = () => ({ added: t('added'), grabbed: t('grabbed'), imported: t('imported'), upgraded: t('upgraded'), failed: t('failed'), blocked: t('blocked'),
-  warning: t('warning'), scan: t('scan'), moved: t('folder'), refresh: t('pages'), cancelled: t('cancelled'), removed: t('removed'), deleted: t('deleted'), subtitle: t('subtitle'), played: t('played'), cleanup: t('cleanup') });
+  warning: t('warning'), scan: t('scan'), moved: t('folder'), refresh: t('pages'), cancelled: t('cancelled'), removed: t('removed'), deleted: t('deleted'), subtitle: t('subtitle'), played: t('played'), cleanup: t('cleanup'), 'cross-seed': t('cross-seed') });
 const kindTag = (k) => `<span class="tag ${k === 'imported' || k === 'subtitle' ? 'g' : k === 'failed' || k === 'blocked' ? 'r' : ''}">${esc(cap(KIND()[k] || k))}</span>`;
 function posterImg(path, title, sz) {
   return path ? `<img loading="lazy" src="${esc(IMG(path, sz))}" alt="">` : `<div class="noimg">${esc(title)}</div>`;

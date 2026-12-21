@@ -57,6 +57,7 @@ func (a *App) syncDownloads(ctx context.Context) {
 		}
 	}
 	dc := a.Downloader()
+	a.followCrossSeeds(ctx, dc) // nothing asked while there is no cross-seed
 	if len(list)+len(seeding) == 0 {
 		a.probe(ctx, dc)
 		return

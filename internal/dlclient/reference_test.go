@@ -63,8 +63,8 @@ func normalise(ctype string, body []byte) string {
 		return ""
 	}
 	mt, params, _ := mime.ParseMediaType(ctype)
-	switch {
-	case mt == "multipart/form-data":
+	switch mt {
+	case "multipart/form-data":
 		mr := multipart.NewReader(bytes.NewReader(body), params["boundary"])
 		var parts []string
 		for {
@@ -81,7 +81,7 @@ func normalise(ctype string, body []byte) string {
 			}
 		}
 		return strings.Join(parts, " & ")
-	case mt == "application/x-www-form-urlencoded":
+	case "application/x-www-form-urlencoded":
 		v, _ := url.ParseQuery(string(body))
 		return v.Encode()
 	}

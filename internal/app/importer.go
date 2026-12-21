@@ -211,6 +211,7 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 		mv.Subtitles = subs
 	})
 	a.history(id, "imported", "%s imported into the library (%s)", m.Title, q.Name)
+	a.crossSeedAfterImport(MovieRef(id), hash, m.Download.Indexer, nil)
 	if s.Subtitles.Auto {
 		diag.Go("automatic subtitles", func() {
 			c, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -521,6 +522,16 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		a.seriesHistory(id, "imported", "%s %s imported into the library (%s)", s.Title, dl.Label, relQ.Name)
 	} else {
 		a.seriesHistory(id, "imported", "%s %s: %d episodes imported (%s)", s.Title, dl.Label, len(results), relQ.Name)
+	}
+	if st.ImportMode != "move" {
+		keys := make([]model.EpisodeKey, 0, len(results))
+		for k := range results {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			return keys[i].Season < keys[j].Season || keys[i].Season == keys[j].Season && keys[i].Episode < keys[j].Episode
+		})
+		a.crossSeedAfterImport(SeriesRef(id), t.Hash, dl.Indexer, keys)
 	}
 	if st.Subtitles.Auto {
 		keys := make([]model.EpisodeKey, 0, len(results))

@@ -121,6 +121,25 @@ type Settings struct {
 	// running version (update.Channel). Optional, ignored by older
 	// versions.
 	UpdateChannel string `json:"updateChannel,omitempty"`
+	// CrossSeed shares the downloads already imported on other trackers
+	// (off by default). Absent from the file until the user turns it on;
+	// ignored by older versions.
+	CrossSeed *CrossSeedSettings `json:"crossSeed,omitempty"`
+}
+
+// CrossSeedSettings are the settings of the cross-seed.
+type CrossSeedSettings struct {
+	Enabled  bool     `json:"enabled"`
+	Indexers []string `json:"indexers,omitempty"` // ids of the indexers searched; none by default
+	Backfill bool     `json:"backfill,omitempty"` // also the downloads imported before
+}
+
+// CrossSeedOn returns the settings of the cross-seed when it is turned on.
+func (st Settings) CrossSeedOn() (CrossSeedSettings, bool) {
+	if st.CrossSeed == nil || !st.CrossSeed.Enabled {
+		return CrossSeedSettings{}, false
+	}
+	return *st.CrossSeed, true
 }
 
 // Defaults returns a first-run configuration.
@@ -193,6 +212,10 @@ func (st *Settings) migrate() {
 	sub.OpenSubtitlesKey, sub.OpenSubtitlesUser, sub.OpenSubtitlesPass, sub.SubDLKey, sub.IncludeAI = "", "", "", "", false
 	if sub.Providers == nil {
 		sub.Providers = []subtitles.Config{}
+	}
+	// the cross-seed stays out of the file while it was never used
+	if c := st.CrossSeed; c != nil && !c.Enabled && len(c.Indexers) == 0 && !c.Backfill {
+		st.CrossSeed = nil
 	}
 	// versions before the import lists
 	if st.ImportLists == nil {

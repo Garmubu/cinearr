@@ -46,6 +46,7 @@ internal/
     media.go            playback and subtitle routes, shared by films and episodes
     lists.go            import lists: kinds, state, test, read now, CSV file
     recycle.go          Recycle bin tab: content of the bins, deletion by the ids of the listing (never by path)
+    crossseed.go        cross-seeds of a film or a series, search from its page, removal
     search.go           manual searches streamed as the indexers answer (NDJSON, …/search/stream)
     indexers.go         indexers, proxy test, paused sources
     auth.go             server mode: login page and account routes, authorize (session cookie or X-Api-Key), health check, download of a video with byte ranges
@@ -66,6 +67,7 @@ internal/
     media.go            subtitles (search, save, automatic) and playback of a film or an episode
     lists.go            import lists: reading every ListIntervalHours, additions, titles already handled, CSV file import
     shares.go           integrated client: space its imported torrents take (hard link or copy), deletion of their files without ever a file of the library (keeper)
+    crossseed.go        cross-seed (off by default): queue of the sources after the import, search on the trackers ticked, candidates, hard links, followed with their source; nothing runs while it is off
   decision/             decision engine: decision.go (films, Radarr), episodes.go (series, Sonarr)
   parser/               release name parser: parser.go, quality.go, language.go, releasegroup.go (Radarr), episode.go (series)
   quality/              quality catalogue and definitions, file extension risks
@@ -73,7 +75,8 @@ internal/
   indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, search
   indexer/native/       built-in indexers ported from the C# of Prowlarr, for sites with no YAML definition: native.go (registry, requests, rate limits, categories), one file per site or family (xthor.go, avistaz.go, hdbits.go, ptp.go, btn.go, beyondhd.go, filelist.go, iptorrents.go, torrentday.go), UPSTREAM.json, testdata (recorded answers)
   auth/                 server mode: the account (PBKDF2-SHA256), sessions (hashed tokens), API key, failed logins, auth.json
-  dlclient/             torrent clients behind one interface: qbittorrent, transmission, deluge, utorrent, builtin (the integrated client)
+  dlclient/             torrent clients behind one interface: qbittorrent, transmission, deluge, utorrent, builtin (the integrated client); crossseed.go: Seeder (add paused over existing data, check, start or remove without data), never used by Add; testdata/requests: the requests of every client, compared with references (non-regression)
+  crossseed/            cross-seed: strict comparison of two torrents (match.go), crossseeds.json (state.go, created only when it runs), pace of the requests (limit.go)
   bt/                   integrated BitTorrent client (beta): meta.go (metainfo, safe paths), storage.go (files, single writer), wire.go and peer.go (peer protocol), tracker.go (HTTP and UDP), runner.go (loop of a torrent: pieces, choking, ut_metadata, seeding), session.go (queue of one download at a time, persistence, incoming connections)
   qbit/                 qBittorrent Web API client (used by dlclient)
   tmdb/                 TMDB client: tmdb.go (films), tv.go (series, seasons), titles.go (alternative titles and translations of both), entries.go (lists, collections, credits, find by id)

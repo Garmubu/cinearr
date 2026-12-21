@@ -57,6 +57,7 @@ type App struct {
 	scan            ScanReport // last library scan
 	startScan       bool       // the scan of the launch is done
 	probeKey        string
+	cs              crossSeeds // the cross-seed (crossseed.go), idle while it is off
 }
 
 // New creates the service.
@@ -359,6 +360,7 @@ func (a *App) Run(ctx context.Context) {
 			a.lastListCheck = time.Now()
 			diag.Go("import lists", func() { a.syncDueLists(ctx) })
 		}
+		a.backfillCrossSeeds() // only with the cross-seed and its catch-up on
 		if time.Since(a.lastSeriesCheck) > time.Hour {
 			a.lastSeriesCheck = time.Now()
 			diag.Go("series refresh", func() { a.refreshStaleSeries(ctx) })
