@@ -23,7 +23,7 @@ function field(obj, path, label, hint = '', type = 'text', extra = '') {
   return `<div class="field"><label for="${fieldId(path)}">${esc(label)}</label><div class="row"><input id="${fieldId(path)}" type="${inputType}" data-bind="${esc(path)}" data-kind="${type}" value="${esc(v ?? '')}" autocomplete="off">${extra}</div>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
 }
 function check(obj, path, label, hint = '') {
-  return `<label class="check"><input type="checkbox" id="${fieldId(path)}" data-bind="${esc(path)}" data-kind="bool" ${getPath(obj, path) ? 'checked' : ''}>${esc(label)}</label>${hint ? `<div class="hint muted" style="margin:-4px 0 10px 30px;font-size:12.5px">${esc(hint)}</div>` : ''}`;
+  return `<label class="check"><input type="checkbox" id="${fieldId(path)}" data-bind="${esc(path)}" data-kind="bool" ${getPath(obj, path) ? 'checked' : ''}>${esc(label)}</label>${hint ? `<div class="hint check-hint muted">${esc(hint)}</div>` : ''}`;
 }
 function select(obj, path, label, options, kind = 'text', hint = '') {
   const v = String(getPath(obj, path) ?? '');
@@ -363,7 +363,7 @@ function inputRow(id, label, value, hint = '', type = 'text', extra = '') {
   return `<div class="field"><label for="${id}">${esc(label)}</label><div class="row"><input id="${id}" type="${type}" value="${esc(value ?? '')}" autocomplete="off">${extra}</div>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
 }
 function checkRow(id, label, on, hint = '') {
-  return `<label class="check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>${esc(label)}</label>${hint ? `<div class="hint muted" style="margin:-4px 0 10px 30px;font-size:12.5px">${esc(hint)}</div>` : ''}`;
+  return `<label class="check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>${esc(label)}</label>${hint ? `<div class="hint check-hint muted">${esc(hint)}</div>` : ''}`;
 }
 
 function readClientForm(c) {

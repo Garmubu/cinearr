@@ -77,33 +77,30 @@ const SUB_LANGS = ['en', 'fr', 'es', 'it', 'de', 'pt', 'pt-br', 'nl', 'ar', 'ru'
 function importSubtitleModal(path) {
   const mine = (state.settings?.subtitles?.languages || []).map((x) => x.toLowerCase());
   const langs = [...new Set([...mine, ...SUB_LANGS])];
-  const m = modal({ title: t('Add a subtitle file'),
+  ask({ title: t('Add a subtitle file'), yes: t('Add'),
     body: `<p class="muted" style="margin-top:0">${esc(t('A subtitle file downloaded from any site (.srt, .ass, .ssa, .vtt, .sub, or a .zip containing one). It is saved next to the video and loaded by the player.'))}</p>
       <div class="field"><label for="imp-lang">${esc(t('Language'))}</label><select id="imp-lang">${langs.map((l) => `<option value="${esc(l)}">${esc(l.toUpperCase())}</option>`).join('')}</select></div>
       <div class="field"><label for="imp-file">${esc(t('File'))}</label><input type="file" id="imp-file" accept=".srt,.ass,.ssa,.vtt,.sub,.zip"></div>
       <span id="imp-res"></span>`,
-    footer: `<button data-no>${esc(t('Cancel'))}</button><button class="primary" data-yes>${esc(t('Add'))}</button>` });
-  m.el.querySelector('[data-no]').onclick = m.close;
-  m.el.querySelector('[data-yes]').onclick = async (ev) => {
-    const file = $('#imp-file', m.el).files[0];
-    const res = $('#imp-res', m.el);
-    if (!file) { res.innerHTML = `<span class="bad-text">${esc(t('Choose a file'))}</span>`; return; }
-    const btn = ev.currentTarget;
-    btn.disabled = true;
-    const [base, query] = path.split('?');
-    const q = new URLSearchParams(query || '');
-    q.set('lang', $('#imp-lang', m.el).value);
-    q.set('name', file.name);
-    try {
-      const r = await fetch('/api' + base + '/import?' + q.toString(), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Cinearr': '1' }, body: await file.arrayBuffer() });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || r.statusText);
-      m.close();
-      $('#modal-root').innerHTML = '';
-      toast(t('Subtitles added'), 'ok');
-      subtitlesChanged();
-    } catch (err) { res.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`; btn.disabled = false; }
-  };
+    run: async (m, btn) => {
+      const file = $('#imp-file', m.el).files[0];
+      const res = $('#imp-res', m.el);
+      if (!file) { res.innerHTML = `<span class="bad-text">${esc(t('Choose a file'))}</span>`; return; }
+      btn.disabled = true;
+      const [base, query] = path.split('?');
+      const q = new URLSearchParams(query || '');
+      q.set('lang', $('#imp-lang', m.el).value);
+      q.set('name', file.name);
+      try {
+        const r = await fetch('/api' + base + '/import?' + q.toString(), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Cinearr': '1' }, body: await file.arrayBuffer() });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || r.statusText);
+        m.close();
+        $('#modal-root').innerHTML = '';
+        toast(t('Subtitles added'), 'ok');
+        subtitlesChanged();
+      } catch (err) { res.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`; btn.disabled = false; }
+    } });
 }
 
 // needSeriesFolder asks for the series folder the first time episodes are
@@ -111,25 +108,22 @@ function importSubtitleModal(path) {
 function needSeriesFolder() {
   if (!state.status || state.status.seriesPath) return Promise.resolve(true);
   return new Promise((resolve) => {
-    const m = modal({ title: t('Where to store the series?'),
+    ask({ title: t('Where to store the series?'), yes: t('Save and continue'), onClose: () => resolve(false),
       body: `<p class="muted" style="margin-top:0">${esc(t('Choose the folder where the episodes will be stored (each series in “Title (Year)/Season 01”). You can change it later in Settings › Library.'))}</p>
         <div class="field"><label for="sf-path">${esc(t('Series folder'))}</label><div class="row"><input id="sf-path" class="grow" autocomplete="off">
         <button data-act="pick" data-target="sf-path" aria-label="${esc(t('Browse'))}">${ICON.folder}</button></div></div><span id="sf-res"></span>`,
-      footer: `<button data-no>${esc(t('Cancel'))}</button><button class="primary" data-yes>${esc(t('Save and continue'))}</button>`,
-      onClose: () => resolve(false) });
-    m.el.querySelector('[data-no]').onclick = m.close;
-    m.el.querySelector('[data-yes]').onclick = async () => {
-      const path = $('#sf-path', m.el).value.trim();
-      if (!path) { $('#sf-res', m.el).innerHTML = `<span class="bad-text">${esc(t('Choose a folder'))}</span>`; return; }
-      try {
-        const cur = await api('GET', '/settings');
-        cur.seriesPath = path;
-        state.settings = await api('PUT', '/settings', cur);
-        await refreshStatus();
-        resolve(true);
-        m.close();
-      } catch (err) { $('#sf-res', m.el).innerHTML = `<span class="bad-text">${esc(err.message)}</span>`; }
-    };
+      run: async (m) => {
+        const path = $('#sf-path', m.el).value.trim();
+        if (!path) { $('#sf-res', m.el).innerHTML = `<span class="bad-text">${esc(t('Choose a folder'))}</span>`; return; }
+        try {
+          const cur = await api('GET', '/settings');
+          cur.seriesPath = path;
+          state.settings = await api('PUT', '/settings', cur);
+          await refreshStatus();
+          resolve(true);
+          m.close();
+        } catch (err) { $('#sf-res', m.el).innerHTML = `<span class="bad-text">${esc(err.message)}</span>`; }
+      } });
   });
 }
 
@@ -137,35 +131,31 @@ function needSeriesFolder() {
 // when the box is ticked.
 function deleteModal(title, name, filesLabel, path, done, back, after) {
   const days = state.settings?.recycleDays || 0;
-  const binNote = filesLabel ? `<div class="hint muted" style="margin:-4px 0 0 30px;font-size:12.5px">${esc(days > 0
+  const binNote = filesLabel ? `<div class="hint check-hint last muted">${esc(days > 0
     ? plural(days, 'The files are moved to the library recycle bin and kept for {n} day.', 'The files are moved to the library recycle bin and kept for {n} days.')
     : t('The files are permanently deleted (the recycle bin is disabled in Settings › Recycle bin).'))}</div>` : '';
-  const md = modal({ title, body: `<p>${te('Remove {title} from the library?', { title: name || '' })}</p>${filesLabel ? `<label class="check"><input type="checkbox" id="del-files">${esc(filesLabel)}</label>${binNote}` : ''}`,
-    footer: `<button data-no>${esc(t('Cancel'))}</button><button class="primary" data-yes>${esc(t('Delete'))}</button>` });
-  md.el.querySelector('[data-no]').onclick = md.close;
-  md.el.querySelector('[data-yes]').onclick = async () => {
-    const files = $('#del-files')?.checked ? 1 : 0;
-    try { await api('DELETE', `${path}?files=${files}`); md.close(); toast(done); if (after) after(); await refreshStatus(); location.hash = back; } catch (e) { fail(e); }
-  };
+  ask({ title, yes: t('Delete'), body: `<p>${te('Remove {title} from the library?', { title: name || '' })}</p>${filesLabel ? `<label class="check"><input type="checkbox" id="del-files">${esc(filesLabel)}</label>${binNote}` : ''}`,
+    run: async (m) => {
+      const files = $('#del-files')?.checked ? 1 : 0;
+      try { await api('DELETE', `${path}?files=${files}`); m.close(); toast(done); if (after) after(); await refreshStatus(); location.hash = back; } catch (e) { fail(e); }
+    } });
 }
 
 function resetModal() {
-  const md = modal({ title: t('Reset Cinearr'),
+  ask({ title: t('Reset Cinearr'), yes: t('Reset'), danger: true,
     body: `<p>${esc(t('Cinearr returns to its first launch and the setup wizard starts again.'))}</p>
       <p class="muted">${esc(t('Erased: settings (TMDB key, torrent client, folders, indexers, subtitle providers, player, language), the film and series lists, the history and the blocklist.'))}</p>
       <p class="ok-text">${esc(t('Kept: all files on disk. Films and series in the folders chosen in the wizard are added back to the library.'))}</p>
       <label class="check"><input type="checkbox" id="reset-players">${esc(t('Also delete the players downloaded by Cinearr'))}</label>`,
-    footer: `<button data-no>${esc(t('Cancel'))}</button><button class="danger" data-yes>${esc(t('Reset'))}</button>` });
-  md.el.querySelector('[data-no]').onclick = md.close;
-  md.el.querySelector('[data-yes]').onclick = async (e) => {
-    e.currentTarget.disabled = true;
-    try {
-      await api('POST', '/reset', { players: !!$('#reset-players')?.checked });
-      try { localStorage.removeItem('cinearr.setupStep'); localStorage.removeItem('cinearr.lang'); } catch (x) { /* ignore */ }
-      location.hash = '#/setup';
-      location.reload();
-    } catch (x) { fail(x); e.currentTarget.disabled = false; }
-  };
+    run: async (m, btn) => {
+      btn.disabled = true;
+      try {
+        await api('POST', '/reset', { players: !!$('#reset-players')?.checked });
+        try { localStorage.removeItem('cinearr.setupStep'); localStorage.removeItem('cinearr.lang'); } catch (x) { /* ignore */ }
+        location.hash = '#/setup';
+        location.reload();
+      } catch (x) { fail(x); btn.disabled = false; }
+    } });
 }
 
 Object.assign(actions, {

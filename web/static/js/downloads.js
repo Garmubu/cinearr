@@ -282,12 +282,10 @@ Object.assign(actions, {
     const sh = x?.share;
     if (!sh) return;
     const effect = sh.freeable >= MIB ? t('Frees {size}.', { size: size(sh.freeable) }) : t('Stops seeding without freeing any space: these are the library files (hard link).');
-    const md = modal({ title: t('Delete the sharing files'),
+    ask({ title: t('Delete the sharing files'), no: t('Back'), yes: t('Delete the sharing files'),
       body: `<p class="rel-title">${esc(x.name)}</p><p>${esc(t('The torrent is removed from the integrated client and its files are deleted from the download folder. {title} remains in the library and can still be played.', { title: sh.title }))}</p>
         <p><strong>${esc(effect)}</strong></p>${x.private ? `<p class="warn-text">${esc(t('Private tracker: your ratio on this tracker will no longer increase.'))}</p>` : ''}`,
-      footer: `<button data-no>${esc(t('Back'))}</button><button class="primary" data-yes>${esc(t('Delete the sharing files'))}</button>` });
-    md.el.querySelector('[data-no]').onclick = md.close;
-    md.el.querySelector('[data-yes]').onclick = async () => { md.close(); await btAction(x.hash, 'remove', '?files=1'); };
+      run: (m) => { m.close(); btAction(x.hash, 'remove', '?files=1'); } });
   },
   'bt-pause': (el) => btAction(el.dataset.hash, 'pause'),
   'bt-resume': (el) => btAction(el.dataset.hash, 'resume'),
@@ -295,16 +293,14 @@ Object.assign(actions, {
   'bt-stop': (el) => btAction(el.dataset.hash, 'stop'),
   'bt-remove': (el) => {
     const x = dl?.torrents.find((y) => y.hash === el.dataset.hash);
-    const md = modal({ title: t('Remove the torrent'),
+    ask({ title: t('Remove the torrent'), no: t('Back'), yes: t('Remove'),
       body: `<p class="rel-title">${esc(x?.name || '')}</p><p>${esc(t('The torrent is removed from the integrated client. If Cinearr is tracking it, the download is cancelled.'))}</p>
         <label class="check"><input type="checkbox" id="bt-files">${esc(t('Also delete the downloaded files (only this torrent’s files in the download folder; the library is not affected)'))}</label>`,
-      footer: `<button data-no>${esc(t('Back'))}</button><button class="primary" data-yes>${esc(t('Remove'))}</button>` });
-    md.el.querySelector('[data-no]').onclick = md.close;
-    md.el.querySelector('[data-yes]').onclick = async () => {
-      const files = $('#bt-files')?.checked ? '?files=1' : '';
-      md.close();
-      await btAction(el.dataset.hash, 'remove', files);
-    };
+      run: (m) => {
+        const files = $('#bt-files')?.checked ? '?files=1' : '';
+        m.close();
+        btAction(el.dataset.hash, 'remove', files);
+      } });
   },
   'sdl-cancel': (el) => {
     const s = state.series.find((x) => x.tmdbId === +el.dataset.series);

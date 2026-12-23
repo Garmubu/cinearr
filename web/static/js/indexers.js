@@ -124,8 +124,8 @@ async function indexerConfigModal(cfg) {
         <div class="hint">${esc(t('Jackett: “Copy Torznab Feed” button. Prowlarr: indexer › “Torznab URL” (e.g. http://localhost:9696/1/api).'))}</div></div>
         <div class="field"><label>${esc(t('API key'))}</label><input id="cfg-key" value="${esc(cfg.apiKey || '')}" autocomplete="off"></div>
         <div class="field"><label>${esc(t('Priority'))}</label><input id="cfg-prio" type="number" min="1" max="50" value="${cfg.priority || 25}"><div class="hint">${esc(t('1 = preferred, 50 = last resort.'))}</div></div>
-        <label class="check"><input type="checkbox" id="cfg-private" ${cfg.private ? 'checked' : ''}>${esc(t('Private tracker'))}</label><div class="hint muted" style="margin:-4px 0 10px 30px;font-size:12.5px">${esc(t('Its results appear in the manual search only when “Private indexers” is ticked. The automatic search uses it like the other indexers.'))}</div>
-        <label class="check"><input type="checkbox" id="cfg-noproxy" ${cfg.noProxy ? 'checked' : ''}>${esc(t('Connect directly, without the proxy'))}</label><div class="hint muted" style="margin:-4px 0 10px 30px;font-size:12.5px">${esc(t('For a site that refuses VPN addresses (some private trackers). Only useful when a proxy is set in Settings › General.'))}</div>`;
+        <label class="check"><input type="checkbox" id="cfg-private" ${cfg.private ? 'checked' : ''}>${esc(t('Private tracker'))}</label><div class="hint check-hint muted">${esc(t('Its results appear in the manual search only when “Private indexers” is ticked. The automatic search uses it like the other indexers.'))}</div>
+        <label class="check"><input type="checkbox" id="cfg-noproxy" ${cfg.noProxy ? 'checked' : ''}>${esc(t('Connect directly, without the proxy'))}</label><div class="hint check-hint muted">${esc(t('For a site that refuses VPN addresses (some private trackers). Only useful when a proxy is set in Settings › General.'))}</div>`;
     } else {
       def = await api('GET', '/indexers/definitions/' + encodeURIComponent(cfg.definitionId) + (cfg.kind === 'native' ? '?kind=native' : ''));
       m.el.querySelector('h2').textContent = def.name;
@@ -142,7 +142,7 @@ async function indexerConfigModal(cfg) {
           ${esc(t('You can also type another address (for example the one used in Prowlarr or Jackett).'))}</div></div>
         ${(def.settings || []).map((f) => settingField(f, cfg.settings?.[f.name])).join('')}
         <div class="field"><label>${esc(t('Priority'))}</label><input id="cfg-prio" type="number" min="1" max="50" value="${cfg.priority || 25}"><div class="hint">${esc(t('1 = preferred, 50 = last resort (breaks ties between equivalent releases).'))}</div></div>
-        <label class="check"><input type="checkbox" id="cfg-noproxy" ${cfg.noProxy ? 'checked' : ''}>${esc(t('Connect directly, without the proxy'))}</label><div class="hint muted" style="margin:-4px 0 10px 30px;font-size:12.5px">${esc(t('For a site that refuses VPN addresses (some private trackers). Only useful when a proxy is set in Settings › General.'))}</div>`;
+        <label class="check"><input type="checkbox" id="cfg-noproxy" ${cfg.noProxy ? 'checked' : ''}>${esc(t('Connect directly, without the proxy'))}</label><div class="hint check-hint muted">${esc(t('For a site that refuses VPN addresses (some private trackers). Only useful when a proxy is set in Settings › General.'))}</div>`;
     }
   } catch (e) { m.body.innerHTML = `<p class="bad-text">${esc(e.message)}</p>`; return; }
   const collect = () => {
