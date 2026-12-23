@@ -2,6 +2,7 @@ package crossseed
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -105,5 +106,60 @@ func TestLimiter(t *testing.T) {
 	_ = l.Wait(ctx, "b") // another indexer does not wait for the first
 	if d := time.Since(start); d < 100*time.Millisecond || d > 140*time.Millisecond {
 		t.Errorf("waited %v", d)
+	}
+}
+
+// The reports are bounded, the most recent first, and read again as saved.
+func TestReports(t *testing.T) {
+	dir := t.TempDir()
+	r, err := OpenReports(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ReportsFile)); err == nil {
+		t.Fatal("file made without a search")
+	}
+	for i := range KeptReports + 5 {
+		r.Add(Report{Movie: i + 1, Source: fmt.Sprint(i), Trackers: []TrackerReport{{IndexerID: "a", Outcome: Failed}, {IndexerID: "b", Outcome: Added}}})
+	}
+	r.Merge(Report{Source: "100", Trackers: []TrackerReport{{IndexerID: "a", Outcome: NoResult}}})
+	if err := r.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if r, err = OpenReports(dir); err != nil {
+		t.Fatal(err)
+	}
+	l := r.List()
+	if len(l) != KeptReports || l[0].Movie != 101 || l[1].Movie != KeptReports+5 || l[len(l)-1].Movie != 6 {
+		t.Fatalf("%d reports, %+v", len(l), l[0])
+	}
+	if tr := l[0].Trackers; len(tr) != 2 || tr[0].Outcome != NoResult || tr[1].Outcome != Added {
+		t.Fatalf("merged %+v", tr)
+	}
+}
+
+// A search that keeps failing is made again later and later, never before
+// the end of the pause of its site.
+func TestRetryPeriods(t *testing.T) {
+	r, _ := OpenReports(t.TempDir())
+	now := time.Now()
+	last := time.Duration(0)
+	for i := range 8 {
+		at := r.Retry(Retry{Source: "ab", IndexerID: "x"}, now, time.Time{})
+		d := at.Sub(now)
+		if d < time.Hour || d > 24*time.Hour || d < last {
+			t.Fatalf("attempt %d after %s", i, d)
+		}
+		last = d
+	}
+	if at := r.Retry(Retry{Source: "AB", IndexerID: "x"}, now, now.Add(48*time.Hour)); !at.Equal(now.Add(48 * time.Hour)) {
+		t.Fatalf("before the end of the pause: %s", at)
+	}
+	if len(r.Retries()) != 1 || !r.Retrying("AB", "x") {
+		t.Fatalf("%+v", r.Retries())
+	}
+	r.Forget("ab", "")
+	if r.Retrying("ab", "x") {
+		t.Fatal("not forgotten")
 	}
 }

@@ -11,7 +11,8 @@ import (
 )
 
 // crossSeedRoutes adds the routes of the cross-seed: the cross-seeds of a
-// film or a series, the search from its page, and their removal. The
+// film or a series, the search from its page with its result, their
+// removal, and the reports of all the searches (Activity). The
 // interface only calls them when the option is on (or, to offer their
 // removal, right after it was turned off).
 func (s *Server) crossSeedRoutes(h handle) {
@@ -20,7 +21,14 @@ func (s *Server) crossSeedRoutes(h handle) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"seeds": s.App.CrossSeedsOf(r.Context(), ref)}, nil
+		reports, searching := s.App.CrossSeedReports(ref)
+		return map[string]any{"seeds": s.App.CrossSeedsOf(r.Context(), ref), "reports": reports, "searching": searching}, nil
+	})
+	h("GET /api/crossseeds/activity", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.App.CrossSeedActivity(), nil
+	})
+	h("GET /api/crossseeds/scope", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.App.CrossSeedScope(r.Context())
 	})
 	h("GET /api/crossseeds/state", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return map[string]any{"count": s.App.CrossSeedCount(), "problem": s.App.CrossSeedProblem()}, nil
@@ -31,11 +39,12 @@ func (s *Server) crossSeedRoutes(h handle) {
 			return nil, err
 		}
 		season, _ := strconv.Atoi(r.URL.Query().Get("season"))
+		at := time.Now()
 		n, err := s.App.SearchCrossSeeds(ref, season)
 		if err != nil {
 			return nil, err
 		}
-		return map[string]int{"count": n}, nil
+		return map[string]any{"count": n, "at": at}, nil
 	})
 	h("POST /api/crossseeds/{hash}/remove", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := s.App.RemoveCrossSeed(r.Context(), r.PathValue("hash")); err != nil {

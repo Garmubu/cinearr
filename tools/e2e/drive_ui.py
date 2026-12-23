@@ -527,7 +527,27 @@ with sync_playwright() as p:
     pg.goto(BASE + '#/settings/data'); pg.wait_for_selector('#version-card')
     with open(os.path.join(info['data'], 'settings.json')) as fh:
         assert 'crossSeed' not in fh.read(), 'cross-seed in the settings'
-    assert not os.path.exists(os.path.join(info['data'], 'crossseeds.json')), 'crossseeds.json written'
+    for name in ('crossseeds.json', 'crossseed-reports.json'):
+        assert not os.path.exists(os.path.join(info['data'], name)), name + ' written'
+    pg.goto(BASE + '#/activity'); pg.wait_for_selector('[data-act=act-tab]')
+    assert not pg.query_selector('[data-t="cross-seed"]'), 'cross-seed tab in Activity'
+
+    # ---- cross-seed on: the button shows its result on the page and in Activity
+    def cross_seed(on):
+        pg.evaluate('''async (on) => { const s = await api('GET', '/settings');
+          s.crossSeed = on ? { enabled: true, indexers: s.indexers.map((x) => x.id) } : undefined;
+          await api('PUT', '/settings', s); state.settings = await api('GET', '/settings'); }''', on)
+    cross_seed(True)
+    pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('[data-act=cs-search]')
+    pg.click('[data-act=cs-search]')
+    pg.wait_for_selector('.cs-answer .cs-res', timeout=60000)
+    pg.screenshot(path=shots + '29h-cross-seed-page.png')
+    pg.click('.cs-answer a'); pg.wait_for_selector('[data-t="cross-seed"].active'); pg.wait_for_selector('#act .cs-res')
+    assert 'Inception' in pg.inner_text('#act') and 'À la demande' in pg.inner_text('#act'), pg.inner_text('#act')
+    pg.wait_for_function("document.querySelector('.cs-top').innerText.includes('concernés')")
+    pg.screenshot(path=shots + '29i-cross-seed-activity.png')
+    print('cross-seed:', pg.inner_text('#act').replace(chr(10), ' | ')[:400])
+    cross_seed(False)
 
     # ---- reset empties the library lists, never the files
     files_before = [os.path.join(d, f) for d, _, fs in os.walk(info['library']) for f in fs]

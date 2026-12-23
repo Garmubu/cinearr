@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"cinearr/internal/backoff"
@@ -19,6 +21,7 @@ import (
 	"cinearr/internal/i18n"
 	"cinearr/internal/indexer"
 	"cinearr/internal/model"
+	"cinearr/internal/store"
 	"cinearr/internal/torrent"
 )
 
@@ -33,11 +36,14 @@ import (
 type crossSeeds struct {
 	mu      sync.Mutex
 	st      *crossseed.State
+	reports *crossseed.Reports
 	jobs    []csJob
+	current *csJob // the source being searched
 	running bool
 	limit   crossseed.Limiter
 	missing map[string]int // hash → polls without it in the client
 	backAt  time.Time      // last catch-up of the existing downloads
+	retryAt time.Time      // last look at the searches to make again
 }
 
 // csJob is a source to look for on the trackers.
@@ -47,8 +53,15 @@ type csJob struct {
 	origin string // indexer the source comes from (not searched), "" unknown
 	// season and episode of a series: the episode, or the season (0)
 	season, episode int
-	manual          bool // the button of the page: searched even if searched lately
+	kind            string // what started the search ("" the import)
+	// again are the indexers whose search failed, when it is made again:
+	// only those are asked.
+	again []string
 }
+
+// manual: started from the page, the source is searched even if it was
+// lately.
+func (j csJob) manual() bool { return j.kind == crossseed.KindManual && j.again == nil }
 
 // crossState returns the records of the cross-seed (empty while it was
 // never used: the file is only read, never created, here).
@@ -113,7 +126,7 @@ func (a *App) enqueueCrossSeed(j csJob) {
 	a.cs.mu.Lock()
 	defer a.cs.mu.Unlock()
 	for _, q := range a.cs.jobs {
-		if q.source == j.source && !j.manual {
+		if q.source == j.source && !j.manual() {
 			return
 		}
 	}
@@ -134,11 +147,14 @@ func (a *App) crossSeedLoop() {
 			return
 		}
 		j := a.cs.jobs[0]
-		a.cs.jobs = a.cs.jobs[1:]
+		a.cs.jobs, a.cs.current = a.cs.jobs[1:], &j
 		a.cs.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Hour)
 		a.crossSeedJob(ctx, j)
 		cancel()
+		a.cs.mu.Lock()
+		a.cs.current = nil
+		a.cs.mu.Unlock()
 	}
 }
 
@@ -172,126 +188,205 @@ func (a *App) csLimit(ctx context.Context, id string) error {
 }
 
 // crossSeedJob searches one source on every indexer ticked, except the one
-// it comes from, and adds at most one cross-seed per indexer.
+// it comes from, adds at most one cross-seed per indexer, and reports what
+// each of them gave.
 func (a *App) crossSeedJob(ctx context.Context, j csJob) {
 	set, on := a.Store.Settings().CrossSeedOn()
 	if !on || a.CrossSeedProblem() != "" {
 		return
 	}
+	title, ok := a.refTitle(j.ref)
+	if !ok { // deleted since
+		a.crossReports().Forget(j.source, "")
+		return
+	}
+	rep := crossseed.Report{Source: j.source, Kind: cmp.Or(j.kind, crossseed.KindImport), Movie: j.ref.Movie, Series: j.ref.Series,
+		Season: j.season, Episode: j.episode, Title: title}
+	a.crossSearchAll(ctx, j, set, &rep)
+	a.fileCrossReport(j, rep)
+}
+
+// crossSearchAll fills the report rep of the source: why it could not be
+// searched, or the result of each indexer ticked.
+func (a *App) crossSearchAll(ctx context.Context, j csJob, set store.CrossSeedSettings, rep *crossseed.Report) {
+	var ticked []indexer.Config
+	for _, cfg := range a.Store.Settings().Indexers {
+		if slices.Contains(set.Indexers, cfg.ID) && (j.again == nil || slices.Contains(j.again, cfg.ID)) {
+			ticked = append(ticked, cfg)
+		}
+	}
+	if len(ticked) == 0 {
+		rep.Reason = crossseed.NoTracker
+		return
+	}
 	dc := a.Downloader()
 	seeder, _ := dc.(dlclient.Seeder)
 	list, err := dc.Torrents(ctx, []string{j.source})
-	if err != nil || len(list) == 0 || !list[0].Completed {
-		return // removed since, or not complete
+	switch {
+	case err != nil:
+		rep.Reason, rep.Detail = crossseed.Unreachable, reportText(err)
+	case len(list) == 0:
+		rep.Reason = crossseed.Absent
+	case !list[0].Completed:
+		rep.Reason = crossseed.Incomplete
+	case list[0].SeedingDone: // a cross-seed would go at once with it
+		rep.Reason = crossseed.Stopped
 	}
-	src := list[0]
-	cf, err := dc.Files(ctx, j.source)
-	if err != nil || len(cf) == 0 {
+	if rep.Reason != "" {
 		return
 	}
-	files := make([]crossseed.File, len(cf))
-	for i, f := range cf {
-		files[i] = crossseed.File{Path: f.Path, Size: f.Size}
+	src := csSource{Torrent: list[0]}
+	cf, err := dc.Files(ctx, j.source)
+	if err != nil {
+		rep.Reason, rep.Detail = crossseed.Unreachable, reportText(err)
+		return
 	}
-	size := crossseed.Size(files)
+	if len(cf) == 0 {
+		rep.Reason = crossseed.Incomplete
+		return
+	}
+	for _, f := range cf {
+		src.files = append(src.files, crossseed.File{Path: f.Path, Size: f.Size})
+	}
 	st := a.crossState()
-	for _, cfg := range a.Store.Settings().Indexers {
-		if !cfg.Enabled || !slices.Contains(set.Indexers, cfg.ID) || (j.origin != "" && cfg.Name == j.origin) {
-			continue
+	for _, cfg := range ticked {
+		tr := crossseed.TrackerReport{IndexerID: cfg.ID, Indexer: cfg.Name}
+		at := st.SearchedAt(j.source, cfg.ID, time.Now())
+		switch {
+		case !cfg.Enabled:
+			tr.Outcome = crossseed.Disabled
+		case j.origin != "" && cfg.Name == j.origin:
+			tr.Outcome = crossseed.Origin
+		case !j.manual() && !at.IsZero():
+			tr.Outcome, tr.Searched = crossseed.Recent, at
+		default:
+			a.crossTracker(ctx, j, cfg, src, seeder, &tr)
 		}
-		if !j.manual && st.Searched(j.source, cfg.ID, time.Now()) {
-			continue
-		}
-		a.waitForSearches(ctx)
-		if a.csLimit(ctx, cfg.ID) != nil {
-			return
-		}
-		rels := a.crossSearch(ctx, cfg, j)
-		st.MarkSearched(j.source, cfg.ID, time.Now())
-		a.saveCrossState(st)
-		for _, rel := range rels {
-			// the .torrent is only fetched for a size equal to the byte
-			if rel.Size != size || rel.DownloadURL == "" || strings.EqualFold(rel.InfoHash, j.source) {
-				continue
-			}
-			if a.crossCandidate(ctx, j, cfg, rel, src, files, seeder) {
-				break
-			}
-		}
+		rep.Trackers = append(rep.Trackers, tr)
 		if _, on := a.Store.Settings().CrossSeedOn(); !on {
 			return // turned off meanwhile
 		}
 	}
 }
 
+// csSource is the torrent searched, with its files.
+type csSource struct {
+	dlclient.Torrent
+	files []crossseed.File
+}
+
+// crossTracker searches the source on one indexer and tries the releases of
+// the same size, until one is added. A search that fails is not recorded as
+// made: it is planned again.
+func (a *App) crossTracker(ctx context.Context, j csJob, cfg indexer.Config, src csSource, seeder dlclient.Seeder, tr *crossseed.TrackerReport) {
+	a.waitForSearches(ctx)
+	err := a.csLimit(ctx, cfg.ID)
+	var rels []model.Release
+	if err == nil {
+		rels, err = a.crossSearch(ctx, cfg, j)
+	}
+	if err != nil {
+		tr.Outcome, tr.NextTry = crossseed.Failed, a.retryLater(j, cfg.ID)
+		tr.Detail = strings.TrimPrefix(reportText(err), cfg.Name+": ")
+		return
+	}
+	st := a.crossState()
+	st.MarkSearched(j.source, cfg.ID, time.Now())
+	a.saveCrossState(st)
+	a.crossReports().Forget(j.source, cfg.ID)
+	size := crossseed.Size(src.files)
+	tr.Outcome, tr.Count = crossseed.NoResult, len(rels)
+	for _, rel := range rels {
+		tr.Better(crossseed.Sizes, "")
+		switch {
+		case rel.InfoHash != "" && strings.EqualFold(rel.InfoHash, j.source):
+			tr.Better(crossseed.Present, "")
+			continue
+		case rel.Size != size: // the .torrent is only fetched for a size equal to the byte
+			continue
+		case rel.DownloadURL == "":
+			tr.Better(crossseed.Fetch, "")
+			continue
+		}
+		outcome, detail := a.crossCandidate(ctx, j, cfg, rel, src, seeder)
+		tr.Better(outcome, detail)
+		if outcome == crossseed.Added {
+			return
+		}
+	}
+}
+
 // crossSearch searches the source on one indexer, as the automatic search
 // does (the sites that keep failing are left alone).
-func (a *App) crossSearch(ctx context.Context, cfg indexer.Config, j csJob) []model.Release {
+func (a *App) crossSearch(ctx context.Context, cfg indexer.Config, j csJob) ([]model.Release, error) {
 	ctx = backoff.Automatic(ctx)
 	cfgs := []indexer.Config{cfg}
+	var rels []model.Release
+	var results []indexer.IndexerResult
 	if j.ref.isSeries() {
 		s, ok := a.Store.Series(j.ref.Series)
 		if !ok {
-			return nil
+			return nil, errNotInLibrary
 		}
-		rels, _ := a.Indexer.SearchTV(ctx, cfgs, tvQuery(s, j.season, j.episode), nil)
-		return rels
+		rels, results = a.Indexer.SearchTV(ctx, cfgs, tvQuery(s, j.season, j.episode), nil)
+	} else {
+		m, ok := a.Store.Movie(j.ref.Movie)
+		if !ok {
+			return nil, errNotInLibrary
+		}
+		rels, results = a.Indexer.SearchMovie(ctx, cfgs, indexer.MovieQuery{Title: m.Title, OriginalTitle: m.OriginalTitle,
+			EnglishTitle: m.EnglishTitle, Year: m.Year, ImdbID: m.ImdbID, TmdbID: m.TmdbID}, nil)
 	}
-	m, ok := a.Store.Movie(j.ref.Movie)
-	if !ok {
-		return nil
+	for _, r := range results {
+		if r.Error != "" {
+			return nil, errors.New(r.Error)
+		}
 	}
-	rels, _ := a.Indexer.SearchMovie(ctx, cfgs, indexer.MovieQuery{Title: m.Title, OriginalTitle: m.OriginalTitle,
-		EnglishTitle: m.EnglishTitle, Year: m.Year, ImdbID: m.ImdbID, TmdbID: m.TmdbID}, nil)
-	return rels
+	return rels, nil
 }
+
+var errNotInLibrary = errors.New("no longer in the library")
 
 // crossCandidate tries one release: its .torrent is fetched, checked like
 // any download, compared with the source and, when it matches, added to
-// the client over the data of the source.
-func (a *App) crossCandidate(ctx context.Context, j csJob, cfg indexer.Config, rel model.Release, src dlclient.Torrent,
-	files []crossseed.File, seeder dlclient.Seeder) bool {
+// the client over the data of the source. It returns how far it went.
+func (a *App) crossCandidate(ctx context.Context, j csJob, cfg indexer.Config, rel model.Release, src csSource,
+	seeder dlclient.Seeder) (outcome, detail string) {
 	debug := func(format string, args ...any) {
 		if a.Store.Settings().Debug {
 			a.Log.Printf("[cross-seed] "+format, args...)
 		}
 	}
-	if a.csLimit(ctx, cfg.ID) != nil {
-		return false
-	}
-	s, err := a.Indexer.Get(ctx, cfg)
+	data, err := a.crossFetch(ctx, cfg, rel)
 	if err != nil {
-		return false
-	}
-	res, err := s.Download(ctx, rel.DownloadURL)
-	if err != nil || len(res.Torrent) == 0 {
 		debug("%s: no .torrent file (%v)", rel.Title, err)
-		return false
+		return crossseed.Fetch, reportText(err)
 	}
-	info, err := torrent.Parse(res.Torrent)
+	info, err := torrent.Parse(data)
 	if err != nil {
-		return false
+		return crossseed.Fetch, reportText(err)
 	}
 	if rep := torrent.Inspect(info.Files, a.Store.Settings().RejectedExtensions); !rep.OK {
-		debug("%s refused: %s", rel.Title, strings.Join(rep.Problems, " ; "))
-		return false
+		problems := strings.Join(rep.Problems, " ; ")
+		debug("%s refused: %s", rel.Title, problems)
+		return crossseed.Unsafe, problems
 	}
-	m, err := bt.ParseTorrent(res.Torrent)
+	m, err := bt.ParseTorrent(data)
 	if err != nil {
-		return false
+		return crossseed.Fetch, reportText(err)
 	}
 	hash := m.HexHash()
 	st := a.crossState()
 	if hash == j.source || st.Has(hash) {
-		return false
+		return crossseed.Present, ""
 	}
-	match := crossseed.Match(files, m)
+	match := crossseed.Match(src.files, m)
 	if !match.OK {
 		debug("%s on %s: %s", rel.Title, cfg.Name, match.Reason)
-		return false
+		return crossseed.Files, ""
 	}
 	saveDir := dlclient.RemoteDir(src.ContentPath) // as the client sees it
-	req := dlclient.SeedRequest{File: res.Torrent, FileName: cleanFileName(rel.Title) + ".torrent", Hash: hash, SavePath: saveDir}
+	req := dlclient.SeedRequest{File: data, FileName: cleanFileName(rel.Title) + ".torrent", Hash: hash, SavePath: saveDir}
 	if tag := indexerTag(cfg.Name, a.Indexer.IsPrivate(ctx, cfg)); tag != "" {
 		req.Labels = []string{tag}
 	}
@@ -302,32 +397,57 @@ func (a *App) crossCandidate(ctx context.Context, j csJob, cfg indexer.Config, r
 		local := a.mapPath(saveDir)
 		folder := cleanFileName(cfg.Name)
 		seed.LinkDir = filepath.Join(local, "cross-seed", folder)
-		links, err := makeLinks(seed.LinkDir, local, crossseed.Links(files, m))
+		links, err := makeLinks(seed.LinkDir, local, crossseed.Links(src.files, m))
 		if err != nil {
 			debug("%s on %s: hard links not made (%v)", rel.Title, cfg.Name, err)
 			removeLinks(seed.LinkDir, links)
-			return false
+			if errors.Is(err, syscall.EXDEV) {
+				return crossseed.NoLinks, "" // another disk: the text says it
+			}
+			if le := (*os.LinkError)(nil); errors.As(err, &le) {
+				err = le.Err // without the paths
+			}
+			return crossseed.NoLinks, reportText(err)
 		}
 		seed.Links = links
 		req.SavePath = dlclient.JoinRemote(dlclient.JoinRemote(saveDir, "cross-seed"), folder)
 	}
-	err = seeder.SeedExisting(ctx, req)
-	if err != nil {
+	if err := seeder.SeedExisting(ctx, req); err != nil {
 		removeLinks(seed.LinkDir, seed.Links)
 		switch {
 		case errors.Is(err, dlclient.ErrIncomplete):
 			a.recordFor(j.ref, "cross-seed", "Cross-seed abandoned on %s: different data", cfg.Name)
+			return crossseed.Data, ""
 		case errors.Is(err, dlclient.ErrAlreadyThere):
-		default:
-			a.Log.Printf("[cross-seed] %s on %s: %v", rel.Title, cfg.Name, err)
+			return crossseed.Present, ""
 		}
-		return false
+		a.Log.Printf("[cross-seed] %s on %s: %v", rel.Title, cfg.Name, err)
+		return crossseed.Client, reportText(err)
 	}
 	seed.Added = time.Now()
 	st.Add(seed)
 	a.saveCrossState(st)
 	a.recordFor(j.ref, "cross-seed", "Cross-seed added on %s (%s)", cfg.Name, rel.Title)
-	return true
+	return crossseed.Added, ""
+}
+
+// crossFetch fetches the .torrent file of a release.
+func (a *App) crossFetch(ctx context.Context, cfg indexer.Config, rel model.Release) ([]byte, error) {
+	if err := a.csLimit(ctx, cfg.ID); err != nil {
+		return nil, err
+	}
+	s, err := a.Indexer.Get(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.Download(ctx, rel.DownloadURL)
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Torrent) == 0 {
+		return nil, i18n.New("the site gives a magnet link instead of a .torrent file")
+	}
+	return res.Torrent, nil
 }
 
 // makeLinks makes in dir the hard links of pairs (path in dir, path in
@@ -338,10 +458,10 @@ func makeLinks(dir, src string, pairs [][2]string) ([]string, error) {
 	for _, p := range pairs {
 		dst := filepath.Join(dir, filepath.FromSlash(p[0]))
 		if rel, err := filepath.Rel(dir, dst); err != nil || strings.HasPrefix(rel, "..") {
-			return made, errors.New("path outside the folder of the links")
+			return made, i18n.New("path outside the folder of the links")
 		}
 		if _, err := os.Lstat(dst); err == nil {
-			return made, errors.New("file already there: " + dst)
+			return made, i18n.New("a file with this name is already there")
 		}
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return made, err
@@ -577,10 +697,10 @@ func (a *App) SearchCrossSeeds(r Ref, season int) (int, error) {
 	if !r.isSeries() {
 		m, ok := a.Store.Movie(r.Movie)
 		if ok && m.File != nil && m.File.TorrentHash != "" {
-			jobs = append(jobs, csJob{ref: r, source: strings.ToUpper(m.File.TorrentHash), manual: true})
+			jobs = append(jobs, csJob{ref: r, source: strings.ToUpper(m.File.TorrentHash), kind: crossseed.KindManual})
 		}
 	} else if s, ok := a.Store.Series(r.Series); ok {
-		jobs = seasonJobs(s, season, true)
+		jobs = seasonJobs(s, season, crossseed.KindManual)
 	}
 	if len(jobs) == 0 {
 		return 0, i18n.New("nothing to share: no file of the library is still seeding in the torrent client")
@@ -594,7 +714,7 @@ func (a *App) SearchCrossSeeds(r Ref, season int) (int, error) {
 // seasonJobs are the torrents of the episodes of a season (every season
 // for 0) still seeding: a season pack is searched as a season, a single
 // episode as an episode.
-func seasonJobs(s model.Series, season int, manual bool) []csJob {
+func seasonJobs(s model.Series, season int, kind string) []csJob {
 	type src struct{ keys []model.EpisodeKey }
 	by := map[string]*src{}
 	for e := range s.AllEpisodes() {
@@ -609,7 +729,7 @@ func seasonJobs(s model.Series, season int, manual bool) []csJob {
 	}
 	var jobs []csJob
 	for h, x := range by {
-		j := csJob{ref: SeriesRef(s.TmdbID), source: h, season: x.keys[0].Season, manual: manual}
+		j := csJob{ref: SeriesRef(s.TmdbID), source: h, season: x.keys[0].Season, kind: kind}
 		if len(x.keys) == 1 {
 			j.episode = x.keys[0].Episode
 		}
@@ -619,66 +739,4 @@ func seasonJobs(s model.Series, season int, manual bool) []csJob {
 		return jobs[i].season < jobs[k].season || jobs[i].season == jobs[k].season && jobs[i].episode < jobs[k].episode
 	})
 	return jobs
-}
-
-// backfillCrossSeeds puts in the queue, every ten minutes, the torrents of
-// the library imported before not yet looked for, the most recent first,
-// at most crossseed.BackfillPerDay a day. Only with the option and its
-// catch-up turned on.
-func (a *App) backfillCrossSeeds() {
-	set, on := a.Store.Settings().CrossSeedOn()
-	if !on || !set.Backfill || a.CrossSeedProblem() != "" {
-		return
-	}
-	a.cs.mu.Lock()
-	due := time.Since(a.cs.backAt) > 10*time.Minute
-	if due {
-		a.cs.backAt = time.Now()
-	}
-	idle := len(a.cs.jobs) == 0
-	a.cs.mu.Unlock()
-	if !due || !idle {
-		return
-	}
-	type cand struct {
-		j  csJob
-		at time.Time
-	}
-	var cands []cand
-	for _, m := range a.Store.Movies() {
-		if m.File != nil && m.File.TorrentHash != "" {
-			cands = append(cands, cand{csJob{ref: MovieRef(m.TmdbID), source: strings.ToUpper(m.File.TorrentHash)}, m.File.Imported})
-		}
-	}
-	for _, s := range a.Store.AllSeries() {
-		for _, j := range seasonJobs(s, 0, false) {
-			var at time.Time
-			for e := range s.AllEpisodes() {
-				if e.File != nil && strings.EqualFold(e.File.TorrentHash, j.source) && e.File.Imported.After(at) {
-					at = e.File.Imported
-				}
-			}
-			cands = append(cands, cand{j, at})
-		}
-	}
-	sort.Slice(cands, func(i, k int) bool { return cands[i].at.After(cands[k].at) })
-	st := a.crossState()
-	now := time.Now()
-	var todo []csJob
-	for _, c := range cands {
-		for _, id := range set.Indexers {
-			if !st.Searched(c.j.source, id, now) {
-				todo = append(todo, c.j)
-				break
-			}
-		}
-	}
-	n := st.TakeBackfill(len(todo), now)
-	if n == 0 {
-		return
-	}
-	a.saveCrossState(st)
-	for _, j := range todo[:n] {
-		a.enqueueCrossSeed(j)
-	}
 }

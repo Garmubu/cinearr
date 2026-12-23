@@ -24,6 +24,21 @@ func TestRedaction(t *testing.T) {
 	}
 }
 
+// A message shown out of the log only keeps the site of a link.
+func TestRedactLinks(t *testing.T) {
+	for in, want := range map[string]string{
+		`Get "https://tracker.org/dl/42/AbC-dEf_123/film.torrent?x=1": EOF`: `Get "https://tracker.org": EOF`,
+		`https://jean:secret@tracker.org:8443/rss`:                          `https://tracker.org:8443`,
+		`udp://tracker.org:1337/announce, then timeout`:                     `udp://tracker.org:1337 then timeout`,
+		`bad passkey=0123456789 for the site`:                               `bad passkey=*** for the site`,
+		`no link here`:                                                      `no link here`,
+	} {
+		if got := RedactLinks(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
 // The log keeps what helps a diagnosis and loses secrets and personal data
 // (Sonarr's CleanseLogMessage cases).
 func TestRedactText(t *testing.T) {

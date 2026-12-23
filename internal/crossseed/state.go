@@ -84,11 +84,15 @@ func (s *State) Save() error {
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
+	return writeAtomic(s.path, b)
+}
+
+func writeAtomic(path string, b []byte) error {
+	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	return os.Rename(tmp, path)
 }
 
 // Seeds returns a copy of the cross-seeds.
@@ -135,10 +139,18 @@ func key(source, indexer string) string { return strings.ToUpper(source) + "|" +
 // Searched reports that source was searched on indexer less than
 // SearchAgain ago.
 func (s *State) Searched(source, indexer string, now time.Time) bool {
+	return !s.SearchedAt(source, indexer, now).IsZero()
+}
+
+// SearchedAt is the time of the search of source on indexer made less than
+// SearchAgain ago (zero: none).
+func (s *State) SearchedAt(source, indexer string, now time.Time) time.Time {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	at, ok := s.data.Searched[key(source, indexer)]
-	return ok && now.Sub(at) < SearchAgain
+	if at := s.data.Searched[key(source, indexer)]; now.Sub(at) < SearchAgain {
+		return at
+	}
+	return time.Time{}
 }
 
 // MarkSearched records a search of source on indexer.

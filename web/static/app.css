@@ -387,3 +387,7 @@ select.sub-pick, .row > select.sub-pick { width: auto; flex: 0 1 auto; max-width
 .cs-list { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; }
 .cs-list .tag { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 .cs-list .tag button { padding: 0 2px; min-height: 0; height: auto; }
+.cs-answer { margin-top: 12px; }
+.cs-res { margin: 2px 0; overflow-wrap: anywhere; }
+.cs-top { display: grid; gap: 4px; }
+.cs-reports { padding: 6px 0; overflow-x: auto; }
