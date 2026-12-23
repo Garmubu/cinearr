@@ -507,7 +507,6 @@ func fetch(ctx context.Context, u string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 20<<20))
 }
 
-// SearchAll queries every provider concurrently, scores and ranks results.
 // Pauses pauses the providers that keep failing (quota reached, site
 // down): automatic searches and downloads skip them, as Bazarr's
 // throttled providers.
@@ -532,6 +531,7 @@ func Skipped(ctx context.Context, name string) error {
 	return nil
 }
 
+// SearchAll queries every provider concurrently, scores and ranks results.
 func SearchAll(ctx context.Context, providers []Provider, v Video, langs []string, wantHI bool) ([]Candidate, []error) {
 	var (
 		mu   sync.Mutex

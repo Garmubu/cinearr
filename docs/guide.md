@@ -16,10 +16,10 @@ Everything about Cinearr in detail. For a quick overview, see the [README](../RE
 ```mermaid
 flowchart LR
     A[Discover<br/>TMDB] -->|add| B[Library<br/>films and series]
-    B -->|automatic or<br/>manual search| C[Indexers<br/>Cardigann, Torznab]
+    B -->|automatic or<br/>manual search| C[Indexers<br/>Cardigann, Torznab, built-in]
     C --> D[Decision engine<br/>parser, profile, blocklist]
     D -->|best release| E[Safety check<br/>.torrent file list]
-    E --> F[Torrent client<br/>qBittorrent, Transmission…]
+    E --> F[Torrent client<br/>yours or the integrated one]
     F -->|finished| G[Import<br/>checks, hard link]
     G --> H[Subtitles<br/>scored search]
     G --> I[Player<br/>Cinearr player, VLC, MPC-HC, mpv]
@@ -29,7 +29,7 @@ flowchart LR
 2. **Search**: from its page you start an *automatic search* (Cinearr picks the best release) or a *manual search* (you see every result and choose). Your indexers are queried in parallel, by IMDb or TVDB id when the site supports it, otherwise by title.
 3. **Decision**: every release name is parsed (title, year, season and episodes, quality, languages, group, edition) and checked against your quality profile. Refused releases show why.
 4. **Safety**: the `.torrent` file list is inspected *before* the download; for magnet links, as soon as the client knows it.
-5. **Download**: the release is sent to your torrent client and followed every few seconds (progress, paused or stalled state, errors, torrents you delete in the client).
+5. **Download**: the release is sent to your torrent client (or downloaded by the [integrated one](#integrated-client-beta)) and followed every few seconds (progress, paused or stalled state, errors, torrents you delete in the client).
 6. **Import**: when it is finished, the files are checked again, then hard-linked into your library (the torrent keeps seeding without using twice the disk space), copied or moved.
 7. **Subtitles**: the missing languages are searched on your providers and the best one above your score threshold is saved next to the video (none for a film in its original version when that version is in your language).
 8. **Play**: the *Play* button opens the film or the episode in your player, with your audio and subtitle languages.
@@ -74,7 +74,7 @@ Beta versions bring the new features before their release, for testing; they may
 - **Choosing the channel**: *Settings › Data and diagnostics › Version*, **Switch to the beta version** or **Back to the stable version**. A confirmation says what will be installed. With the Windows installer, the latest version of the chosen channel is installed by `update.exe`; elsewhere (portable version, macOS, Linux), the channel is saved and the release to install is given with a link. A beta installed by hand puts Cinearr on the beta channel.
 - **On the beta channel**, the update notice, **Check for updates** and `update.exe` offer only newer betas, never the stable version: when the beta you use comes out as stable, you wait for the next beta. With no beta in progress, nothing is installed: *No beta in progress. You will be told about the next one.*
 - **Back to the stable version** installs the latest stable version even when its number is lower than the beta you use (from `0.9.1_2` back to `0.9.0`, for instance); the confirmation says so.
-- **Backup of the data**: before the first beta is installed, and before going back to an older version, Cinearr copies its data files (settings, library, series, history, blocklist, import lists, account, state of the integrated client) into `backups/YYYY-MM-DD-HHMM-<version>` in the data folder; the 5 latest copies are kept. To restore one, quit Cinearr and copy its files back into the data folder.
+- **Backup of the data**: before the first beta is installed, and before going back to an older version, Cinearr copies its data files (settings, library, series, history, blocklist, import lists, account, records of the cross-seed, state of the integrated client) into `backups/YYYY-MM-DD-HHMM-<version>` in the data folder; the 5 latest copies are kept. To restore one, quit Cinearr and copy its files back into the data folder.
 - **Docker**: the betas are published with the tag `beta` (and their own number, `0.9.0_1`); `latest` and `0.9` never move for a beta. Set `CINEARR_TAG=beta` in the `.env` file, then `docker compose pull && docker compose up -d`; back to `latest` for the stable version.
 
 ### NAS and home server
@@ -83,9 +83,8 @@ The Docker image runs Cinearr on a server, used from a browser with a login: see
 
 ## What you need
 
-
 - **No key for the film information**: it comes from TMDB (information, posters and IMDb ids), and the official releases include a TMDB key. You can use a key of your own instead (see [Built-in keys](#built-in-keys)).
-- **A torrent client with its web interface enabled**:
+- **A torrent client with its web interface enabled**, or nothing with the [integrated client](#integrated-client-beta):
 
   | Client | Where | Default address |
   |---|---|---|
@@ -99,13 +98,12 @@ The Docker image runs Cinearr on a server, used from a browser with a login: see
 
 ## First launch
 
-
 The welcome screen opens on the motto of the project, *« Pour que la culture soit accessible au plus grand nombre »* (“so that culture is within everyone's reach”). A wizard then asks, step by step, for:
 
 1. the **language** of the interface (the film pages follow it);
 2. the **torrent client** (with a *Test* button);
 3. the **films folder** and the **series folder** (ideally on the same disk as the downloads of the torrent client: imports are then instant hard links);
-4. the **video player** (detected, or installed for you);
+4. the **video player** (the Cinearr player when it is there, otherwise detected or installed for you);
 5. your **indexers** (search the list of sites, enter your credentials, *Test* to check that the site answers, *Save*). The *Indexers* page lists them from the most preferred (priority 1) to the least (priority 50), then by name, with a *Private* tag on the private trackers;
 6. the **subtitle providers** (optional).
 
@@ -132,9 +130,8 @@ When the wizard ends, the films and series folders are read and their videos are
 - **Manual search** shows a *Score* column: the higher, the better ranked (quality, revision, languages, preferred terms, seeds); hover a score for its detail, see [Release score](#release-score). A release without any language tag is taken to be in the original language of the film, and a MULTi release (`MULTi`, `[MULTi]`, `MULTi-GROUP`…) to contain the languages chosen in the profile.
 - **Manual search** shows the releases as soon as each indexer answers, without waiting for the slowest one; *Searching on N indexers…* under the list tells how many are still searching. Each new answer is ranked into the list, but the list does not change while the pointer is on it (a line above it says how many new results wait), so a row does not move under a click: the new results come when the pointer leaves the list. Closing the window stops the search.
 - **Private indexers**: every indexer is searched, private trackers included, but the releases of the private trackers are only shown when you tick **Private indexers** at the top of the results (the switch shows when at least one private tracker answered, with the number of its results). They then take their place in the list, ranked with the others, and carry a *Private* tag. This keeps your ratio on the private trackers for the titles the public sites do not have. A release found both on a public site and on a private tracker is shown once, from the public site. The automatic search uses every indexer, private ones included. A Cardigann site is private by its definition; a Torznab feed is private when *Private tracker* is ticked in its settings.
-- Once downloaded: **Play**, **Search subtitles**, **Open the folder**, or **Search for a better release** (upgrades follow your quality profile). When the film has subtitles, a list next to **Play** chooses the one active at the launch, or none: the subtitle files first, then the subtitle tracks inside the video (*in the video*, with the name the release gave them, such as *Français (forcés)*); it starts on a file in your preferred language, else on a full track inside the video in that language. The other subtitles stay available in the player's menu during playback. The choice applies to VLC, mpv and MPC-HC (MPC-HC cannot be told which track inside the video to show, so those tracks are not in the list with it; with MPC-HC, *No subtitles* passes no file but the player may still show one of the same name by itself). The player opens in front of the other windows.
+- Once downloaded: **Play**, **Search subtitles**, **Open the folder**, or **Search for a better release** (upgrades follow your quality profile). When the film has subtitles, a list next to **Play** chooses the one active at the launch, or none: the subtitle files first, then the subtitle tracks inside the video (*in the video*, with the name the release gave them, such as *Français (forcés)*); it starts on a file in your preferred language, else on a full track inside the video in that language. The other subtitles stay available in the player's menu during playback. The choice applies to the Cinearr player, VLC, mpv and MPC-HC (MPC-HC cannot be told which track inside the video to show, so those tracks are not in the list with it; with MPC-HC, *No subtitles* passes no file but the player may still show one of the same name by itself). The player opens in front of the other windows.
 - The film page shows the cast and the crew with their photos.
-
 
 ### Series
 
@@ -147,7 +144,6 @@ When the wizard ends, the films and series folders are read and their videos are
 - The first time episodes are downloaded, Cinearr asks where to store the series if no folder was chosen.
 - Episodes are stored as `Series/Twin Peaks (1990)/Season 02/Twin Peaks - S02E01 - Episode title [Bluray-1080p].mkv`, and series still on the air are refreshed once a day so that new episodes appear.
 
-
 ### Library and downloads
 
 - **Library** has two tabs, *Films* and *Series*, with filters (available, in progress, wanted, failed, missing episodes, complete) and a text filter.
@@ -159,7 +155,6 @@ When the wizard ends, the films and series folders are read and their videos are
 - The button with the refresh icon, next to the sort, updates the library (see below).
 - **Downloads** shows every torrent in one table: the downloads of the films and episodes, and, with the integrated client, the torrents it seeds. Columns: name (title, then release), size, progress, status, seeds, peers, down and up speeds, time left (`∞` when unknown) and ratio. *Seeds* and *Peers* give the number connected, then the number announced by the trackers in brackets: `3 (120)`. A dash means that the torrent client does not give the value, or that the torrent is not running. The filters above the table count the torrents of each state. A click on a header sorts by that column, a second one reverses the order, a third one gives the default order back (in progress first, then the most recent); the sort is remembered. A click on a row opens its details: *General* (dates, folder, indexer, amounts received and sent), *Files*, and *Trackers* (their site only: the rest of the address holds your passkey). In a narrow window, the ratio, the up speed, the size and the time left are left out first, then each row becomes a card. **Cancel** removes the torrent; ticking *Also blocklist this release* prevents it from being downloaded again. A torrent client that does not answer is shown in the side bar; its error appears when a download is sent to it.
 - A torrent you delete directly in your client is noticed after about a minute: the film or the episodes go back to *Wanted*.
-
 
 ### Files added by hand and folder changes
 
@@ -234,7 +229,7 @@ Instead of a torrent client of your own, Cinearr can download by itself: in *Set
 - **What it takes**: `.torrent` files, and magnet links that name trackers (most of them). A magnet link without any tracker needs the DHT, which this beta does not have yet: Cinearr then says so. Peer exchange, µTP and encryption are not supported either.
 - **Settings**: the download folder (the files are imported into the library from there, by hard link, copy or move as for the other clients), the listening port (open it in TCP in your router so that more peers can reach Cinearr), download and upload limits in KiB/s (0 = no limit), and the seeding rules: a ratio and a duration in minutes (-1 = unlimited; a ratio of 1 by default). *Sequential download* downloads the pieces in order, to start watching before the end.
 - **VPN**: tick *Downloads through the proxy (VPN) of Settings › General* (or *Also the downloads of the integrated client* in the *Proxy (VPN)* card). The trackers and the peers are then reached through the proxy of your VPN (SOCKS5 recommended; an HTTP proxy works only if it accepts tunnels to any port). If the proxy fails, the downloads stop instead of leaving without it. Through the proxy, no other peer can call Cinearr and the UDP trackers are skipped, since they would reveal your address: the downloads can be slower.
-- **The *Downloads* page** shows all its torrents: the active download, the queue with the place of each, and the finished ones it seeds, with the total speeds, the listening port (or the proxy) and the space that can be freed at the top. The buttons of a row pause or resume a torrent, download a waiting one now (the current download goes back to the queue, right after it), stop or resume seeding, and remove a torrent, with its downloaded files only if you tick it (only the files of that torrent, in the download folder: the library is never touched). The error of a torrent, or of its trackers while it finds nobody, appears under its row.
+- **The *Downloads* page** (see [Library and downloads](#library-and-downloads)) also gives the place of each torrent in the queue and, at the top, the listening port (or the proxy) and the space that can be freed. The buttons of a row pause or resume a torrent, download a waiting one now (the current download goes back to the queue, right after it), stop or resume seeding, and remove a torrent, with its downloaded files only if you tick it (only the files of that torrent, in the download folder: the library is never touched). The error of a torrent, or of its trackers while it finds nobody, appears under its row.
 - **Delete the sharing files.** The details of a finished torrent imported into the library say what its files take: *Same file as the library (no extra space)* with a hard link (the default, when the download folder and the library are on the same disk: deleting them only stops the seeding), or *Separate copy: X freeable* when the import made a copy (another disk, or the copy mode). The top of the page gives the total space that can be freed. Its button **Delete the sharing files** (the bin) removes the torrent and its files from the download folder; the film or the episode stays in the library and can still be played. The confirmation says first whether it frees space and how much, and reminds you, for a private tracker, that your ratio stops growing there. Never a file of the library is deleted: not a file that is the one of a film or an episode (even with the download folder inside the library), not a file of a library folder. With the move mode, nothing stays in the download folder after the import.
 - It runs only while Cinearr is open. When Cinearr starts again, the torrents go on where they were: the pieces already checked are kept, and the files are checked again if they changed in between.
 
@@ -252,7 +247,7 @@ An option of *Settings › Torrent client*, **off by default**: the films and ep
 - **Afterwards**: the page of the film (or of the series) shows *Also seeded on:* with each tracker, its state and its ratio when the client gives it, and a button to remove it. The cross-seeds do not appear in *Downloads*. They follow the seeding rules of the client, and go with their source: end of its seeding, film or episode deleted or replaced by a better release, torrent removed from the client. Removing a cross-seed never touches its source nor its data; its hard links are removed with it.
 - **What the searches gave**: *Activity › Cross-seed* has a line for each torrent searched, the most recent first (the last 200), with the result of each tracker ticked: added, already present, no result, results of another size, other files, refused by the safety check, `.torrent` file not fetched, hard links impossible, different data after the check, error of the site with the time of the next attempt, or skipped (tracker the file comes from, already searched, indexer disabled). When nothing could be searched, the line says why. The top of the tab gives the searches running and waiting, and the number of films and episodes concerned or not. The result of a search started with **Find where to share** also appears on the page of the film or of the series.
 - **Turning it off**: no search is made any more, and Cinearr offers to remove the cross-seeds already added. Kept, they go on seeding until their source goes.
-- The records are in `crossseeds.json` and `crossseed-reports.json` in the data folder, created only once the cross-seed runs.
+- The records are in `crossseeds.json` and `crossseed-reports.json` in the data folder.
 
 ### Languages
 
@@ -352,7 +347,7 @@ In the results of a subtitle search, your subtitle languages come first, in the 
 
 **A film in your own language needs no subtitles**: when the downloaded file is in the original version of the film (a release tagged with that language, a MULTi or a release without a language tag) and that version is in your first subtitle language, no subtitles are searched automatically after the import, in any language; the history of the film says so. With `fr, en`, a French film in its original version gets none, while an English film still gets its French and English subtitles, even from a MULTi release that also holds a French dubbing. The same goes for the episodes of a series. When *Prefer subtitles for the deaf and hard of hearing* is ticked, the subtitles are searched as for any other film. **Search subtitles** on the page of the film still finds them when you want some.
 
-The official releases include an OpenSubtitles.com application key: you only enter your OpenSubtitles account, if you have one. Without an account, OpenSubtitles allows 5 downloads a day; with a free account, 20.
+Without an account, OpenSubtitles.com allows 5 downloads a day; with a free account, 20.
 
 ### Built-in keys
 
@@ -364,7 +359,6 @@ If one of these services stops accepting the key provided with Cinearr (it can b
 - **OpenSubtitles.com**: on [opensubtitles.com](https://www.opensubtitles.com/en/consumers), *avatar › API consumers › New consumer*; copy the API key into *Settings › Subtitles*, in the OpenSubtitles.com provider.
 
 A key you entered is always used before the built-in one. If you build Cinearr yourself, it has no built-in key unless you give one (see `CONTRIBUTING.md`).
-
 
 ### Players
 
@@ -396,7 +390,7 @@ The keyboard shortcuts of mpv work (space: pause, arrows: seek, `f`: full screen
 
 ### Data folder
 
-The folder is listed in [Install, update and uninstall](#install-update-and-uninstall). It holds `settings.json`, `library.json`, `series.json`, `history.json`, `blocklist.json`, the indexer definitions cache, the installed players, the log and the copies made before a beta or a return to an older version (`backups`). **Portable mode**: create a folder named `data` next to the executable and everything is stored there.
+The folder is listed in [Install, update and uninstall](#install-update-and-uninstall). It holds `settings.json`, `library.json`, `series.json`, `history.json`, `blocklist.json`, `lists.json` (state of the import lists), the state of the integrated client (`torrents`), the records of the cross-seed once it runs, the account of the server mode (`auth.json`), the cache of the indexer definitions, the installed players, the log and the copies made before a beta or a return to an older version (`backups`). **Portable mode**: create a folder named `data` next to the executable and everything is stored there.
 
 ### Command line
 
@@ -413,7 +407,7 @@ cinearr [-data FOLDER] [-browser] [-no-window] [-debug] [-listen ADDRESS:PORT] [
 | `-listen ADDRESS:PORT` | Listen on another address. An address of the network (`0.0.0.0:7979`, `192.168.1.10:7979`) starts the [server mode](#server-mode), with a login |
 | `-reset-password` | Server mode: put back the account `admin` / `admin` (a new password is asked at the next login), then exit |
 
-Closing the window stops Cinearr (there is no *Quit* button); downloads continue in the torrent client and are imported at the next launch.
+Closing the window stops Cinearr (there is no *Quit* button). The downloads continue in your torrent client and are imported at the next launch; those of the integrated client stop with Cinearr and go on at the next launch.
 
 ### Server mode
 
@@ -471,7 +465,7 @@ Torrent sites are a common way to spread malware (fake films as `.exe`, `.lnk` s
 - **Player installation**: VLC and MPC-HC are installed only when their published SHA-256 checksum matches; without a published checksum, the installation stops.
 - **Links from the sites**: only `http` and `https` links of indexers and providers are shown.
 - **Anti-fake**: a “1080p” release of 300 MB for a two-hour film is refused; suspicious names (executable, codec pack, keygen, password) too.
-- **Local application**: the interface only listens on `127.0.0.1`, checks the host, requires a custom header against cross-site requests and applies a strict content security policy.
+- **Local application**: the interface only listens on `127.0.0.1` (on the network, the [server mode](#server-mode) asks for a login), checks the host, requires a custom header against cross-site requests and applies a strict content security policy.
 
 Cinearr never runs a downloaded file; only the video is opened, in your player.
 
