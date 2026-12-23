@@ -9,10 +9,12 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
 	"cinearr/internal/proxy"
 	"cinearr/internal/torrent"
@@ -235,4 +237,102 @@ func announceUDP(ctx context.Context, host string, r announceRequest) (announceR
 		seeders:  int(binary.BigEndian.Uint32(resp[16:])),
 		peers:    compactPeers(resp[20:], ipLen),
 	}, nil
+}
+
+type trackerResult struct {
+	url string
+	res announceResult
+	err error
+}
+
+type trackerInfo struct {
+	answered          bool
+	seeders, leechers int
+	err               string
+}
+
+var errNoTracker error = userError("no tracker: this torrent needs the DHT, which the integrated client does not support yet")
+
+func mergeTrackers(a, b []string) []string {
+	out := append([]string(nil), a...)
+	for _, u := range b {
+		if !slices.Contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+func (r *runner) trackerLoop(url string, kick chan string) {
+	event, wait, fails, ok := "started", time.Duration(0), 0, false
+	for {
+		select {
+		case <-r.ctx.Done():
+			if ok {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				_, _ = announce(ctx, r.proxy(), url, r.announceRequest("stopped"))
+				cancel()
+			}
+			return
+		case e := <-kick:
+			event = e
+		case <-time.After(wait):
+		}
+		res, err := announce(r.ctx, r.proxy(), url, r.announceRequest(event))
+		if r.ctx.Err() != nil {
+			continue
+		}
+		select {
+		case r.tracked <- trackerResult{url: url, res: res, err: err}:
+		case <-r.ctx.Done():
+			continue
+		}
+		if err != nil {
+			fails++
+			wait = min(time.Duration(1<<min(fails, 5))*time.Minute, 30*time.Minute)
+			if errors.Is(err, errUDPProxy) {
+				wait = 24 * time.Hour
+			}
+			continue
+		}
+		ok, fails, event = true, 0, ""
+		wait = min(max(res.interval, 2*time.Minute), 30*time.Minute)
+	}
+}
+
+func (r *runner) proxy() proxy.Settings {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	return r.s.cfg.Proxy
+}
+
+func (r *runner) announceRequest(event string) announceRequest {
+	r.s.mu.Lock()
+	port := r.s.port
+	r.s.mu.Unlock()
+	left := r.left.Load()
+	if r.meta == nil {
+		left = 1 << 30
+	}
+	return announceRequest{hash: r.t.hash, peerID: r.s.peerID, port: port, uploaded: r.sentTotal.Load(),
+		downloaded: r.total.Load(), left: left, event: event, numWant: 80}
+}
+
+func (r *runner) trackerDone(tr trackerResult) {
+	info := r.trackers[tr.url]
+	if info == nil {
+		return
+	}
+	if tr.err != nil {
+		// an HTTP error holds the address of the tracker, with its passkey
+		info.err = diag.RedactLinks(tr.err.Error())
+		return
+	}
+	info.answered, info.err, info.seeders, info.leechers = true, "", tr.res.seeders, tr.res.leechers
+	for _, a := range tr.res.peers {
+		if _, ok := r.known[a]; !ok && len(r.known) < maxKnown {
+			r.known[a] = &candidate{}
+		}
+	}
+	r.connect()
 }

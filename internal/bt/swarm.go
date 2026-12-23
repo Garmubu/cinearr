@@ -1,0 +1,148 @@
+package bt
+
+import (
+	"context"
+	"math/rand/v2"
+	"sort"
+	"time"
+
+	"cinearr/internal/proxy"
+)
+
+// The peers of a torrent: who to connect to, and who to send data to.
+
+// candidate is an address of a peer of the swarm.
+type candidate struct {
+	lastTry   time.Time
+	fails     int
+	connected bool
+	banned    bool
+	bad       int
+}
+
+// connect calls new peers, a few at a time.
+func (r *runner) connect() {
+	limit := r.maxPeers()
+	if len(r.peers)+r.dialing >= limit {
+		return
+	}
+	r.s.mu.Lock()
+	px := r.s.cfg.Proxy
+	r.s.mu.Unlock()
+	now := time.Now()
+	for addr, c := range r.known {
+		if r.dialing >= maxDialing || len(r.peers)+r.dialing >= limit {
+			return
+		}
+		if c.connected || c.banned || now.Sub(c.lastTry) < backoff(c.fails) {
+			continue
+		}
+		c.lastTry = now
+		r.dialing++
+		go r.dial(px, addr)
+	}
+}
+
+func backoff(fails int) time.Duration {
+	if fails == 0 {
+		return 0
+	}
+	return min(time.Duration(1<<min(fails, 5))*time.Minute, 30*time.Minute)
+}
+
+func (r *runner) dial(px proxy.Settings, addr string) {
+	ctx, cancel := context.WithTimeout(r.ctx, 15*time.Second)
+	defer cancel()
+	ev := event{addr: addr, dialed: true}
+	c, err := proxy.Dial(ctx, px, addr)
+	if err == nil {
+		hash := r.t.hash
+		ev.id, ev.ext, err = handshake(c, &hash, r.s.peerID, nil)
+		if err != nil {
+			c.Close()
+		} else {
+			ev.conn = c
+		}
+	}
+	select {
+	case r.events <- ev:
+	case <-r.ctx.Done():
+		if ev.conn != nil {
+			ev.conn.Close()
+		}
+	}
+}
+
+func (r *runner) maxPeers() int {
+	r.s.mu.Lock()
+	n := r.s.cfg.MaxPeers
+	r.s.mu.Unlock()
+	if n <= 0 {
+		n = 50
+	}
+	if r.seed {
+		n = min(n, 20)
+	}
+	return n
+}
+
+func (r *runner) unchoked() int {
+	n := 0
+	for p := range r.peers {
+		if !p.choking.Load() {
+			n++
+		}
+	}
+	return n
+}
+
+func (r *runner) unchoke(p *peer) {
+	if p.choking.Swap(false) {
+		p.write(frame(msgUnchoke))
+	}
+}
+
+func (r *runner) choke(p *peer) {
+	if !p.choking.Swap(true) {
+		p.write(frame(msgChoke))
+	}
+}
+
+// rechoke lets the 3 best interested peers download from us (those that
+// give us the most, or that take the most when seeding), plus one chosen
+// at random every 30 seconds.
+func (r *runner) rechoke() {
+	r.lastChoke = time.Now()
+	var list []*peer
+	for p := range r.peers {
+		if p.peerInterested {
+			list = append(list, p)
+		}
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if r.seed {
+			return list[i].up.perSec > list[j].up.perSec
+		}
+		return list[i].down.perSec > list[j].down.perSec
+	})
+	keep := map[*peer]bool{}
+	for i, p := range list {
+		if i < 3 {
+			keep[p] = true
+		}
+	}
+	if time.Since(r.lastOpt) >= 30*time.Second && len(list) > 3 {
+		r.lastOpt = time.Now()
+		for p := range r.peers {
+			p.optimistic = false
+		}
+		list[3+rand.IntN(len(list)-3)].optimistic = true
+	}
+	for p := range r.peers {
+		if keep[p] || p.optimistic && p.peerInterested {
+			r.unchoke(p)
+		} else {
+			r.choke(p)
+		}
+	}
+}

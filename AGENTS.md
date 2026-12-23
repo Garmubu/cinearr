@@ -75,12 +75,12 @@ internal/
   parser/               release name parser: parser.go, quality.go, language.go, releasegroup.go (Radarr), episode.go (series)
   quality/              quality catalogue and definitions, file extension risks
   indexer/              manager (parallel searches, progress as each indexer answers, private trackers), repository (Prowlarr definitions), torznab.go
-  indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, search
+  indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, search (request.go: CardigannRequestGenerator, parse.go: CardigannParser)
   indexer/native/       built-in indexers ported from the C# of Prowlarr, for sites with no YAML definition: native.go (registry, requests, rate limits, categories), one file per site or family (xthor.go, avistaz.go, hdbits.go, ptp.go, btn.go, beyondhd.go, filelist.go, iptorrents.go, torrentday.go), UPSTREAM.json, testdata (recorded answers)
   auth/                 server mode: the account (PBKDF2-SHA256), sessions (hashed tokens), API key, failed logins, auth.json
   dlclient/             torrent clients behind one interface: qbittorrent, transmission, deluge, utorrent, builtin (the integrated client); crossseed.go: Seeder (add paused over existing data, check, start or remove without data), never used by Add; testdata/requests: the requests of every client, compared with references (non-regression)
   crossseed/            cross-seed: strict comparison of two torrents (match.go), crossseeds.json (state.go) and crossseed-reports.json (reports.go), created only when it runs, pace of the requests (limit.go)
-  bt/                   integrated BitTorrent client (beta): meta.go (metainfo, safe paths), storage.go (files, single writer), wire.go and peer.go (peer protocol), tracker.go (HTTP and UDP), runner.go (loop of a torrent: pieces, choking, ut_metadata, seeding), session.go (queue of one download at a time, persistence, incoming connections)
+  bt/                   integrated BitTorrent client (beta): meta.go (metainfo, safe paths), storage.go (files, single writer), wire.go and peer.go (peer protocol), tracker.go (HTTP and UDP), runner.go (loop of a torrent), with download.go (pieces), metadata.go (magnet links) and swarm.go (connections, choking), session.go (queue of one download at a time, persistence, incoming connections)
   tmdb/                 TMDB client: tmdb.go (films), tv.go (series, seasons), titles.go (alternative titles and translations of both), entries.go (lists, collections, credits, find by id)
   lists/                import lists (Radarr's and Sonarr's): Letterboxd, Trakt, TMDB, RSS, JSON, Radarr/Sonarr, CSV files; resolve.go finds the TMDB id of a title
   subtitles/            Bazarr scores (subtitles.go), provider catalog (catalog.go), providers; lang.go: language codes, language of a file name or of a subtitle text
