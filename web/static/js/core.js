@@ -233,11 +233,18 @@ function modal({ title, body = '', footer = '', wide = false, onClose }) {
   return { el: wrap.querySelector('.modal'), body: wrap.querySelector('.body'), close };
 }
 
+// ask opens a dialog with two buttons: the first one closes it, the second
+// one (yes) runs run(dialog, button), which closes it when it is done.
+function ask({ title, body, yes, no = t('Cancel'), danger = false, onClose, run }) {
+  const m = modal({ title, body, onClose, footer: `<button data-no>${esc(no)}</button><button class="${danger ? 'danger' : 'primary'}" data-yes>${esc(yes)}</button>` });
+  m.el.querySelector('[data-no]').onclick = m.close;
+  m.el.querySelector('[data-yes]').onclick = (e) => run(m, e.currentTarget);
+  return m;
+}
+
 function confirmBox(title, html, okLabel) {
   return new Promise((resolve) => {
-    const m = modal({ title, body: `<p>${html}</p>`, footer: `<button data-no>${esc(t('Cancel'))}</button><button class="primary" data-yes>${esc(okLabel || t('Confirm'))}</button>`, onClose: () => resolve(false) });
-    m.el.querySelector('[data-yes]').onclick = () => { resolve(true); m.close(); };
-    m.el.querySelector('[data-no]').onclick = () => { m.close(); };
+    ask({ title, body: `<p>${html}</p>`, yes: okLabel || t('Confirm'), onClose: () => resolve(false), run: (m) => { resolve(true); m.close(); } });
   });
 }
 

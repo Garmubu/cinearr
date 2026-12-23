@@ -23,8 +23,8 @@ function crossSeedCard() {
   const problem = csProblem();
   return `<div class="card" id="cs-card"><h2>${esc(t('Cross-seed'))}</h2>
     <label class="check"><input type="checkbox" id="cs-on" data-act="cs-toggle" ${cs.enabled ? 'checked' : ''}>${esc(t('Also share my downloads on other trackers (cross-seed)'))}</label>
-    <div class="hint muted" style="margin:-4px 0 10px 30px;font-size:12.5px">${esc(t('When a film or an episode is already downloaded, Cinearr looks for the same release on the trackers ticked below and also shares it from them, from the files already there. Nothing is downloaded.'))}</div>
-    <div class="hint muted" style="margin:-4px 0 10px 30px;font-size:12.5px">${esc(t('Only the films and episodes downloaded by Cinearr and still seeding are concerned. Titles already imported are only searched with the option “Also look for the downloads imported before” or the button “Find where to share” on their page.'))}</div>
+    <div class="hint check-hint muted">${esc(t('When a film or an episode is already downloaded, Cinearr looks for the same release on the trackers ticked below and also shares it from them, from the files already there. Nothing is downloaded.'))}</div>
+    <div class="hint check-hint muted">${esc(t('Only the films and episodes downloaded by Cinearr and still seeding are concerned. Titles already imported are only searched with the option “Also look for the downloads imported before” or the button “Find where to share” on their page.'))}</div>
     ${problem ? `<p class="warn-text" id="cs-problem">${esc(problem)}</p>` : ''}
     <div id="cs-more"></div></div>`;
 }
@@ -44,7 +44,7 @@ async function drawCrossSeed() {
       ${c.private ? `<span class="tag">${esc(cap(t('private')))}</span>` : `<span class="muted">${esc(t('of little use on a public tracker'))}</span>`}${c.enabled ? '' : ` <span class="muted">${esc(t('(disabled)'))}</span>`}</label>`).join('')}`
     : `<p class="muted">${esc(t('No indexer'))}</p>`}</div>
     <label class="check"><input type="checkbox" id="cs-backfill" ${cs.backfill ? 'checked' : ''}>${esc(t('Also look for the downloads imported before'))}</label>
-    <div class="hint muted" style="margin:-4px 0 10px 30px;font-size:12.5px">${esc(t('At most 50 downloads a day, the most recent first.'))}</div>`;
+    <div class="hint check-hint muted">${esc(t('At most 50 downloads a day, the most recent first.'))}</div>`;
 }
 
 // readCrossSeed copies the section into the edited settings.

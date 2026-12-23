@@ -237,17 +237,15 @@ async function seriesManualSearch(id, season, episode) {
 
 // cancelModal asks whether to blocklist the release too (off by default).
 function cancelModal(releaseTitle, path) {
-  const md = modal({ title: t('Cancel the download'),
+  ask({ title: t('Cancel the download'), no: t('Back'), yes: t('Cancel the download'),
     body: `<p>${te('The torrent and its files will be removed from {client}.', { client: clientName() })}</p>
       ${releaseTitle ? `<p class="rel-title muted">${esc(releaseTitle)}</p>` : ''}
       <label class="check"><input type="checkbox" id="cancel-block">${esc(t('Also blocklist this release (it will never be downloaded again)'))}</label>`,
-    footer: `<button data-no>${esc(t('Back'))}</button><button class="primary" data-yes>${esc(t('Cancel the download'))}</button>` });
-  md.el.querySelector('[data-no]').onclick = md.close;
-  md.el.querySelector('[data-yes]').onclick = async () => {
-    const block = $('#cancel-block')?.checked ? 1 : 0;
-    try { await api('POST', `${path}${path.includes('?') ? '&' : '?'}blocklist=${block}`); md.close(); toast(t('Download cancelled')); await refreshStatus(); }
-    catch (e) { fail(e); }
-  };
+    run: async (m) => {
+      const block = $('#cancel-block')?.checked ? 1 : 0;
+      try { await api('POST', `${path}${path.includes('?') ? '&' : '?'}blocklist=${block}`); m.close(); toast(t('Download cancelled')); await refreshStatus(); }
+      catch (e) { fail(e); }
+    } });
 }
 
 Object.assign(actions, {

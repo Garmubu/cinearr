@@ -81,6 +81,8 @@ label { display: block; font-weight: 600; margin-bottom: 6px; }
 .row > input, .row > select { flex: 1; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
 .check { display: flex; align-items: center; gap: 10px; font-weight: 500; margin: 8px 0; cursor: pointer; }
+.hint.check-hint { margin: -4px 0 10px 30px; font-size: 12.5px; }
+.hint.check-hint.last { margin-bottom: 0; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 550; }
 .chip.active { background: rgba(240, 178, 74, .14); border-color: rgba(240, 178, 74, .5); color: var(--accent); }
