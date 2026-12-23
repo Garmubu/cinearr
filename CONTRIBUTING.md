@@ -40,7 +40,7 @@ pip install playwright && playwright install chromium
 make e2e
 ```
 
-It runs `series_api.py` (series flow through the API) then `drive_ui.py` (setup wizard, films, series, settings, reset, in French), and fails on any error, including JavaScript console errors. Screenshots land in `e2e-shots/`.
+It runs `series_api.py` (series flow through the API), `drive_ui.py` (setup wizard, films, series, settings, reset, in French) and `server_ui.py` (server mode and its login), and fails on any error, including JavaScript console errors. Screenshots land in `e2e-shots/`.
 
 You can also start the harness alone and use the interface by hand:
 
@@ -48,14 +48,9 @@ You can also start the harness alone and use the interface by hand:
 PATH="$PWD/tools/e2e/fakebin:$PATH" go run ./tools/e2e
 ```
 
-`tools/e2e/screenshots.py` regenerates the screenshots of the README with demonstration data only (open films of the Blender Foundation, public-domain classics, a Creative Commons series; the posters are generated):
+The screenshots of the README (`docs/screenshots/`) are made by the maintainer: leave them as they are in a pull request, and say which ones your change makes obsolete. They only show demonstration data (open films of the Blender Foundation, public-domain classics, a Creative Commons series), which `E2E_DEMO=1` gives to the harness above; `tools/e2e/screenshots.py` can take them.
 
-```bash
-E2E_DEMO=1 PATH="$PWD/tools/e2e/fakebin:$PATH" go run ./tools/e2e > /tmp/e2e.log &
-python3 tools/e2e/screenshots.py
-```
-
-The detailed documentation for users is [docs/guide.md](docs/guide.md); keep the README short and update the guide with every user-visible change.
+The detailed documentation for users is [docs/guide.md](docs/guide.md); keep the README short and update the guide and the `## [Unreleased]` section of [CHANGELOG.md](CHANGELOG.md) with every user-visible change.
 
 ## Ground rules
 
@@ -68,7 +63,7 @@ The detailed documentation for users is [docs/guide.md](docs/guide.md); keep the
 
 ## Translations
 
-The interface and the messages are written in English in the code and translated through one catalog per language in `internal/i18n/locales/` (`fr.json`, `es.json`, `it.json`, `de.json`). The key is the English text, the value its translation:
+The interface and the messages are written in English in the code and translated through one catalog per language in `internal/i18n/locales/` (`fr.json`, `es.json`, `it.json`, `de.json`, `pt.json` for Portugal, `pt-br.json` for Brazil). The key is the English text, the value its translation:
 
 ```json
 "{n} episodes selected": "{n} épisodes sélectionnés"
@@ -76,7 +71,7 @@ The interface and the messages are written in English in the code and translated
 
 - Keep the placeholders exactly (`{name}`, `%s`, `%d`, `%%`): `go test ./internal/i18n` checks them.
 - A missing key falls back to English, so partial catalogs are fine.
-- To add a language: copy `fr.json`, translate the values, then add the language to `i18n.Languages` (`internal/i18n/i18n.go`) and to `UI_LANGUAGES` and `LOCALES` in `web/static/js/core.js`.
+- To add a language: copy `fr.json`, translate the values, then add the language to `i18n.Languages` (`internal/i18n/i18n.go`), to `UI_LANGUAGES` and `LOCALES` in `web/static/js/core.js` and, for the Windows programs, to `desktop.SystemLanguage` (`internal/desktop`) and `packaging/windows/cinearr.iss`.
 
 ## Where things live
 
@@ -87,30 +82,32 @@ The interface and the messages are written in English in the code and translated
 | Support a new torrent client | `internal/dlclient` (implement `Client`, register it in `Clients` and `New`) |
 | Add a subtitle provider | `internal/subtitles` (`catalog.go` + a provider) |
 | Support another player | `internal/player` |
-| Change searches, downloads or imports | `internal/app` (`movies.go`, `series_search.go`, `ref.go`, `release.go`, `monitor.go`, `importer.go`) |
-| Change the interface | `web/static/js/` (one script per view), `app.css` |
+| Change searches, downloads or imports | `internal/app` (`movies.go`, `series_search.go`, `ref.go`, `release.go`, `monitor.go`, `importer.go`, `import_movie.go`, `import_series.go`) |
+| Change the interface | `web/static/js/` (one script per view), `web/static/app.css` |
 | Add an API route | `internal/api` (one file per part of the interface: `movies.go`, `series.go`, `media.go`, `settings.go`…) |
 
 ## Releases
 
-To publish a version, push a branch named `release/MAJOR.MINOR.PATCH`:
+To publish a version, push a branch named `release/MAJOR.MINOR.PATCH`, or `beta/MAJOR.MINOR.PATCH_BUILD` for a beta of a coming version:
 
 ```bash
 git push origin main:release/0.2.0
+git push origin main:beta/0.3.0_1
 ```
 
 The release workflow (`.github/workflows/release.yml`):
 
-1. runs the tests on Windows and Linux;
+1. checks the name (a version already published is refused, and so is a beta of a version already out) and runs the tests on Windows and Linux;
 2. builds every file with `tools/release/package.sh` (portable Windows archives, Linux archives with `install.sh`, `update.sh` and `uninstall.sh`, `Cinearr.app`, and the files of the Windows installer), with the icons and version information made by `go-winres` from `packaging/windows/winres-*.json`;
-3. builds `Cinearr-Setup-X.Y.Z.exe` with Inno Setup (`packaging/windows/cinearr.iss`) on Windows;
-4. creates the tag `v0.2.0` and publishes the GitHub release with the Windows and Linux files and `checksums.txt`; its notes say that the macOS version is not available yet;
-5. deletes the `release/0.2.0` branch: only the tag and the release remain. If any step fails, the branch is kept, so a fix can be pushed to it or the workflow run again;
-6. starts the *Release macOS* workflow (`.github/workflows/release-macos.yml`): it runs the tests on macOS, builds the `.dmg` disk images (ad hoc signed) from the tag, adds them to the release with a new `checksums.txt`, and removes the line about macOS from the notes.
+3. builds `Cinearr-Setup-X.Y.Z.exe` with Inno Setup (`packaging/windows/cinearr.iss`) on Windows, with the Cinearr player (`packaging/player/fetch.sh`: mpv and uosc, fixed versions), and tries it (`tools/release/test-setup.ps1`);
+4. builds and pushes the Docker image `ghcr.io/garmubu/cinearr` (linux/amd64 and linux/arm64), tagged `0.2.0`, `0.2` and `latest`, or for a beta `0.3.0_1` and `beta` only;
+5. creates the tag `v0.2.0` and publishes the GitHub release with the Windows and Linux files and `checksums.txt`; its notes say that the macOS version is not available yet. A beta is a pre-release, never the latest release;
+6. deletes the `release/0.2.0` branch: only the tag and the release remain. If any step fails, the branch is kept, so a fix can be pushed to it or the workflow run again;
+7. starts the *Release macOS* workflow (`.github/workflows/release-macos.yml`): it runs the tests on macOS, builds the `.dmg` disk images (ad hoc signed) from the tag, adds them to the release with a new `checksums.txt`, and removes the line about macOS from the notes.
 
 macOS is kept apart because GitHub sometimes has no macOS machine for a long time: the Windows and Linux files are published without waiting for one. GitHub cancels a job that waits about 15 minutes for a macOS machine; *Release macOS* then starts itself again (one run per attempt, named with its number) for up to 24 hours after the first attempt (`RETRY_HOURS`), so the disk images come as soon as a machine is free, with nobody watching. A real failure (tests, signature, upload) is not retried. To stop the attempts, cancel the run in progress. After 24 hours, or after a failure, start it again by hand: *Actions › Release macOS › Run workflow*, with the version (`0.2.0`). In the CI of the pull requests, the macOS tests are the `test-macos` job, which nothing waits for and which is not a required check of `main`: a pull request can be merged without it, but when its tests fail it is red.
 
-The Windows updater (`update.exe`, `cmd/cinearr-update`) and the in-app update check look for the installer and `checksums.txt` in the latest release: keep the file names of `package.sh` and of the installer. When `CHANGELOG.md` has an entry `## [0.2.0]`, it becomes the text of the release. The workflow stops if the branch name is not a version or if the version already exists. The repository secrets `OPENSUBTITLES_API_KEY` and `TMDB_API_KEY`, when set, are built into the executables so that users need no key of their own; they must never appear in the repository. The *Built-in keys* step of the workflows (and the `keys` job of the CI) says which ones are set, without showing them. To build with keys locally: `OPENSUBTITLES_API_KEY=… TMDB_API_KEY=… make build`.
+The Windows updater (`update.exe`, `cmd/cinearr-update`) and the in-app update check look for the installer and `checksums.txt` in the latest release of their channel: keep the file names of `package.sh` and of the installer. The entry `## [0.2.0]` of `CHANGELOG.md` becomes the text of the release (for a beta, `## [Unreleased]`, which stays as it is). The repository secrets `OPENSUBTITLES_API_KEY` and `TMDB_API_KEY`, when set, are built into the executables so that users need no key of their own; they must never appear in the repository. The *Built-in keys* step of the workflows (and the `keys` job of the CI) says which ones are set, without showing them. To build with keys locally: `OPENSUBTITLES_API_KEY=… TMDB_API_KEY=… make build`; for the Docker image, they are BuildKit secrets (see the `Dockerfile`), never build arguments.
 
 ## License
 

@@ -6,6 +6,7 @@
 #   E2E_DEMO=1 PATH="$PWD/tools/e2e/fakebin:$PATH" go run ./tools/e2e > /tmp/e2e.log &
 #   python3 tools/e2e/screenshots.py
 #
+# Run by the maintainer only: it overwrites docs/screenshots/ (see AGENTS.md).
 # Needs Python 3, Pillow and Playwright (pip install pillow playwright &&
 # playwright install chromium).
 import hashlib, io, json, os, re, time, urllib.request

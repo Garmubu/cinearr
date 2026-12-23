@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// The cases below are extracted automatically from Radarr's own NUnit
-// fixtures (NzbDrone.Core.Test/ParserTests) by tools/gen_testdata.py.
+// radarrCases is testdata/radarr_cases.json, extracted from Radarr's own
+// NUnit fixtures (NzbDrone.Core.Test/ParserTests).
 type radarrCases struct {
 	Quality []struct {
 		Method     string

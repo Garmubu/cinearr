@@ -11,7 +11,7 @@
 #                       for packaging/windows/cinearr.iss (Inno Setup), which
 #                       also needs player/ (packaging/player/fetch.sh)
 #   macos-arm64.app.tar, macos-amd64.app.tar: Cinearr.app with its file
-#                       modes, signed and put in a .dmg by the release workflow
+#                       modes, signed and put in a .dmg by the Release macOS workflow
 #
 # The application keys built into Cinearr are read from OPENSUBTITLES_API_KEY
 # (OpenSubtitles.com) and TMDB_API_KEY (TMDB); without them, users enter
