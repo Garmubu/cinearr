@@ -201,7 +201,11 @@ func (t *Torznab) run(ctx context.Context, params url.Values, categories []int) 
 }
 
 type rssDoc struct {
-	Error *struct {
+	XMLName xml.Name
+	// an error is the whole answer (<error code="100" description="…"/>),
+	// or an element of the feed for some sites
+	Description string `xml:"description,attr"`
+	Error       *struct {
 		Description string `xml:"description,attr"`
 	} `xml:"error"`
 	Channel struct {
@@ -230,6 +234,9 @@ func (t *Torznab) parse(data []byte) ([]model.Release, error) {
 	var doc rssDoc
 	if err := xml.Unmarshal(data, &doc); err != nil {
 		return nil, i18n.Errorf("%s: invalid Torznab feed", t.Name)
+	}
+	if doc.XMLName.Local == "error" {
+		return nil, fmt.Errorf("%s: %s", t.Name, doc.Description)
 	}
 	if doc.Error != nil {
 		return nil, fmt.Errorf("%s: %s", t.Name, doc.Error.Description)

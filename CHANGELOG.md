@@ -9,6 +9,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - **Optional cross-seed, off by default**: the films and episodes already downloaded are also shared on other trackers you tick (*Settings › Torrent client › Cross-seed*), from the files already there, without downloading anything (integrated client, qBittorrent, Transmission, Deluge). Only the same files are shared, checked piece by piece; a torrent named otherwise seeds from hard links. While the option stays off, nothing changes.
 - **Results of the cross-seed** (only when it is on): *Activity › Cross-seed* shows what each search gave, tracker by tracker, and how many films and episodes are concerned; the button **Find where to share** shows its result on the page.
 - Cross-seed: a tracker that did not answer was recorded as searched and left alone for 30 days. The search is now made again later, after a pause that grows with the failures. The search of the existing downloads no longer counts the torrents that have left the torrent client.
+- Torznab indexers (Prowlarr, Jackett): an error answered by the site, such as a refused key, is shown instead of a search without result.
 
 ## [0.8.0]
 
