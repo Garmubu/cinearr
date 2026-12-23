@@ -116,6 +116,7 @@ func (s *Server) Handler() http.Handler {
 	s.discoverRoutes(h)
 	s.movieRoutes(h)
 	s.seriesRoutes(h)
+	s.libraryRoutes(h)
 	s.indexerRoutes(h)
 	s.listRoutes(h)
 	s.recycleRoutes(h)

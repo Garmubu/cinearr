@@ -17,6 +17,9 @@ func (s *Server) discoverRoutes(h handle) {
 	h("GET /api/discover", s.discover)
 	h("GET /api/discover/rows", s.discoverRows)
 	h("GET /api/lookup", s.lookup)
+	h("GET /api/tmdb/tv/{id}", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
+		return s.App.TMDB().TV(ctx, id)
+	}))
 	h("GET /api/tmdb/{id}", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		return s.App.TMDB().Movie(ctx, id)
 	}))
