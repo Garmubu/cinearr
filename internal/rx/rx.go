@@ -1437,22 +1437,3 @@ func (m *Match) expand(repl string) string {
 	}
 	return b.String()
 }
-
-// Escape escapes all regex metacharacters in s (like Regex.Escape).
-func Escape(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		switch r {
-		case '\\', '*', '+', '?', '|', '{', '[', '(', ')', '^', '$', '.', '#', ' ':
-			b.WriteRune('\\')
-			b.WriteRune(r)
-		case '\t':
-			b.WriteString(`\t`)
-		case '\n':
-			b.WriteString(`\n`)
-		default:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}

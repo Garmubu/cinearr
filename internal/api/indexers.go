@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -151,7 +152,7 @@ func (s *Server) saveIndexer(w http.ResponseWriter, r *http.Request) (any, error
 	}
 	st := s.App.Store.Settings()
 	if c.ID == "" {
-		c.ID = fmt.Sprintf("%s-%d", strings.ToLower(strings.ReplaceAll(firstNonEmpty(c.DefinitionID, "torznab"), " ", "-")), time.Now().UnixNano()%1e9)
+		c.ID = fmt.Sprintf("%s-%d", strings.ToLower(strings.ReplaceAll(cmp.Or(c.DefinitionID, "torznab"), " ", "-")), time.Now().UnixNano()%1e9)
 		st.Indexers = append(st.Indexers, c)
 	} else {
 		found := false
@@ -194,13 +195,4 @@ func nativeDefinition(id string) (any, error) {
 	return map[string]any{"id": d.ID, "name": d.Name, "description": d.Description, "type": d.Type(),
 		"language": d.Language, "links": d.Links, "settings": settings, "login": "", "captcha": false,
 		"imdbSearch": d.Caps.MovieImdb, "native": true}, nil
-}
-
-func firstNonEmpty(v ...string) string {
-	for _, s := range v {
-		if s != "" {
-			return s
-		}
-	}
-	return ""
 }

@@ -97,7 +97,7 @@ func TestOrder(t *testing.T) {
 		}
 	}
 	for _, v := range []string{"0.9.0_0", "0.9.0_", "0.9.0_x", "0.9.0_01", "0.9_1", "dev", "", "0.9.0__1"} {
-		if Valid(v) {
+		if _, ok := parse(v); ok {
 			t.Errorf("%q accepted", v)
 		}
 	}

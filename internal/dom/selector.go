@@ -8,7 +8,6 @@ import (
 
 // Selector is a compiled CSS selector list.
 type Selector struct {
-	src    string
 	groups []*complexSel
 }
 
@@ -34,10 +33,8 @@ func Compile(sel string) (*Selector, error) {
 	if p.i < len(p.s) {
 		return nil, fmt.Errorf("css: unexpected %q in %q", p.s[p.i:], sel)
 	}
-	return &Selector{src: sel, groups: groups}, nil
+	return &Selector{groups: groups}, nil
 }
-
-func (s *Selector) String() string { return s.src }
 
 // Match reports whether n matches the selector.
 func (s *Selector) Match(n *Node) bool {

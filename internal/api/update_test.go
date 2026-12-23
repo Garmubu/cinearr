@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -187,9 +188,13 @@ func TestUpdateChannels(t *testing.T) {
 	if !target.Install || !target.Downgrade || target.Latest != "0.9.0" || target.Image != "ghcr.io/garmubu/cinearr:latest" {
 		t.Fatalf("%+v", target)
 	}
+	backups := func() int {
+		list, _ := os.ReadDir(filepath.Join(st.Dir(), store.BackupsDir))
+		return len(list)
+	}
 	apiGet(t, srv, "POST", "/api/update/channel?channel=stable", &target)
-	if st.Settings().UpdateChannel != "stable" || len(st.Backups()) != 1 {
-		t.Fatalf("channel %q, %d backups", st.Settings().UpdateChannel, len(st.Backups()))
+	if st.Settings().UpdateChannel != "stable" || backups() != 1 {
+		t.Fatalf("channel %q, %d backups", st.Settings().UpdateChannel, backups())
 	}
 	// the settings saved afterwards keep the channel
 	s := st.Settings()
@@ -207,7 +212,7 @@ func TestUpdateChannels(t *testing.T) {
 	// to the beta with no newer beta: nothing to install, the channel is beta
 	Version = "0.9.2"
 	apiGet(t, srv, "POST", "/api/update/channel?channel=beta", &target)
-	if target.Install || st.Settings().UpdateChannel != "beta" || len(st.Backups()) != 1 {
-		t.Fatalf("%+v %d backups", target, len(st.Backups()))
+	if target.Install || st.Settings().UpdateChannel != "beta" || backups() != 1 {
+		t.Fatalf("%+v %d backups", target, backups())
 	}
 }

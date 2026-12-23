@@ -200,7 +200,7 @@ var errFilesChanged error = userError("the files changed since this torrent was 
 func mergeTrackers(a, b []string) []string {
 	out := append([]string(nil), a...)
 	for _, u := range b {
-		if !contains(out, u) {
+		if !slices.Contains(out, u) {
 			out = append(out, u)
 		}
 	}

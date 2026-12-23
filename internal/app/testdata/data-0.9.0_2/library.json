@@ -1,0 +1,43 @@
+[
+  {
+    "tmdbId": 27205,
+    "imdbId": "tt1375666",
+    "title": "Inception",
+    "originalTitle": "Inception",
+    "englishTitle": "Inception",
+    "originalLanguage": "en",
+    "alternativeTitles": [
+      "El origen"
+    ],
+    "year": 2010,
+    "runtime": 148,
+    "overview": "Dom Cobb est un voleur expérimenté dans l'art périlleux de l'extraction : sa spécialité consiste à s'approprier les secrets les plus précieux d'un individu, enfouis au plus profond de son subconscient, pendant qu'il rêve.",
+    "genres": [
+      "Action",
+      "Science-Fiction",
+      "Aventure"
+    ],
+    "countries": [
+      "US",
+      "GB"
+    ],
+    "rating": 8.4,
+    "status": "available",
+    "added": "2026-12-23T18:59:18.318487284+01:00",
+    "file": {
+      "path": "/tmp/cinearr-old/library/Inception (2010)/Inception (2010) [Bluray-1080p].mkv",
+      "size": 67108864,
+      "qualityId": 7,
+      "qualityName": "Bluray-1080p",
+      "releaseTitle": "Inception.2010.1080p.BluRay.x264-REAL",
+      "releaseGroup": "REAL",
+      "languages": [
+        "English",
+        "Original"
+      ],
+      "imported": "2026-12-23T18:59:23.153293663+01:00",
+      "torrentHash": "A7518166A49033D822E231AFF55F43F512E17771",
+      "tracksRead": true
+    }
+  }
+]
