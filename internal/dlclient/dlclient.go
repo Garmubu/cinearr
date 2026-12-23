@@ -231,7 +231,7 @@ func New(s Settings) Client {
 	case Builtin:
 		return NewBuiltin(nil, s, nil) // the app gives its engine; without it, nothing works
 	default:
-		return newQBit(s)
+		return newQBittorrent(s)
 	}
 }
 
@@ -262,9 +262,9 @@ func redirected(name string, resp *http.Response) error {
 	return i18n.Errorf("%s: the address redirects to %s, check the address and the port", name, resp.Header.Get("Location"))
 }
 
-// joinRemote joins a folder and a name with the separator used by the
-// client's system.
-func joinRemote(dir, name string) string {
+// JoinRemote joins a folder and a name with the separator of the client's
+// system (a path as the client sees it).
+func JoinRemote(dir, name string) string {
 	if dir == "" {
 		return name
 	}
@@ -274,10 +274,6 @@ func joinRemote(dir, name string) string {
 	}
 	return strings.TrimRight(dir, `/\`) + sep + name
 }
-
-// JoinRemote joins a folder and a name with the separator of the client's
-// system (a path as the client sees it).
-func JoinRemote(dir, name string) string { return joinRemote(dir, name) }
 
 // RemoteDir returns the folder of a path in either syntax.
 func RemoteDir(p string) string {

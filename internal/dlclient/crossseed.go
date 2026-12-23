@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"cinearr/internal/bt"
-	"cinearr/internal/qbit"
 )
 
 // The cross-seed: a torrent of another tracker added over the data that a
@@ -136,20 +135,24 @@ func waitCheck(ctx context.Context, c Client, hash string, checking func(Torrent
 
 // ---------------------------------------------------------------- qBittorrent
 
-func (q *qbitClient) SeedExisting(ctx context.Context, r SeedRequest) error {
-	if err := q.prepare(ctx); err != nil {
+func (c *qbittorrent) SeedExisting(ctx context.Context, r SeedRequest) error {
+	if err := c.prepare(ctx); err != nil {
 		return err
 	}
-	return seedExisting(ctx, q, r.Hash, steps{
+	return seedExisting(ctx, c, r.Hash, steps{
 		add: func() error {
-			if err := q.c.EnsureSeedCategory(ctx, SeedLabel); err != nil {
+			// a category without a folder: each cross-seed stays over the
+			// data it shares
+			if err := c.ensureCategory(ctx, SeedLabel, ""); err != nil {
 				return err
 			}
-			o := qbit.AddOptions{Seed: true, Paused: true, Category: SeedLabel, SavePath: r.SavePath, Tags: strings.Join(r.Labels, ",")}
-			return q.c.AddTorrentFile(ctx, r.FileName, r.File, o)
+			// no automatic management, which would move it to the folder of
+			// the category, and the folders of the torrent, as on disk
+			return c.add(ctx, AddRequest{File: r.File, FileName: r.FileName}, true, [][2]string{{"category", SeedLabel},
+				{"savepath", r.SavePath}, {"autoTMM", "false"}, {"contentLayout", "Original"}, {"tags", strings.Join(r.Labels, ",")}})
 		},
-		recheck:  func() error { return q.c.Recheck(ctx, r.Hash) },
-		start:    func() error { return q.c.Start(ctx, r.Hash) },
+		recheck:  func() error { return c.recheck(ctx, r.Hash) },
+		start:    func() error { return c.start(ctx, r.Hash) },
 		checking: func(t Torrent) bool { return strings.HasPrefix(t.State, "checking") || t.State == "moving" },
 	})
 }

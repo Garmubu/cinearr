@@ -146,7 +146,7 @@ func (c *transmission) Test(ctx context.Context) (TestResult, error) {
 		c.downloadDir = c.s.SavePath
 	case !c.labels && c.s.Category != "" && cfg.DownloadDir != "":
 		// Transmission < 4 has no labels: Radarr uses a sub-folder
-		c.downloadDir = joinRemote(cfg.DownloadDir, c.s.Category)
+		c.downloadDir = JoinRemote(cfg.DownloadDir, c.s.Category)
 	default:
 		c.downloadDir = ""
 	}
@@ -310,7 +310,7 @@ func (t trTorrent) normalise() Torrent {
 		DlSpeed: t.RateDownload, UpSpeed: t.RateUpload, ETA: t.ETA, Seeds: t.PeersSendingToUs, Peers: t.PeersGetting,
 		SwarmSeeds: Unknown, SwarmPeers: Unknown, Ratio: known(t.UploadRatio), Message: t.ErrorString,
 		// Transmission replaces ':' in names on disk
-		ContentPath: joinRemote(t.DownloadDir, strings.ReplaceAll(t.Name, ":", "_")),
+		ContentPath: JoinRemote(t.DownloadDir, strings.ReplaceAll(t.Name, ":", "_")),
 		State:       strconv.Itoa(t.Status),
 	}
 	for _, x := range t.TrackerStats {
