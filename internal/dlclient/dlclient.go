@@ -107,11 +107,14 @@ type Torrent struct {
 	Progress float64 // 0..1
 	DlSpeed  int64
 	ETA      int64 // seconds, < 0 when unknown
-	Seeds    int
-	// Peers are the peers connected that are not seeds, when the client
-	// tells them (PeersKnown: the integrated client).
-	Peers      int
-	PeersKnown bool
+	Seeds    int   // connected seeds
+	// Unknown when the client does not tell them: the connected peers that
+	// are not seeds, the seeds and the other peers its trackers announce,
+	// the upload rate and the upload ratio.
+	Peers                  int
+	SwarmSeeds, SwarmPeers int
+	UpSpeed                int64
+	Ratio                  float64
 	// Status is one of downloading, stalled, metadata, queued, paused,
 	// completed, error.
 	Status    string
@@ -124,15 +127,41 @@ type Torrent struct {
 	ContentPath string
 	Message     string // error reported by the client
 	State       string // raw state, for the log
-	// Ratio is the upload ratio, when the client gives it without another
-	// request (qBittorrent, Deluge, the integrated client).
-	Ratio float64
 }
+
+// Unknown is a value the client does not give (Torrent, Tracker).
+const Unknown = -1
+
+// known is n, or Unknown for any negative value (the clients have several).
+func known[T int | int64 | float64](n T) T { return max(n, Unknown) }
 
 // File is a file of a torrent.
 type File struct {
 	Path string
 	Size int64
+}
+
+// Tracker is the state of a tracker of a torrent.
+type Tracker struct {
+	// Site is the address of the tracker without its path, which often
+	// holds the passkey of the user.
+	Site    string
+	Status  string // working, waiting (not contacted yet), error, "" unknown
+	Seeds   int    // announced, Unknown when the client does not tell them
+	Peers   int
+	Message string // last error, without links
+}
+
+// Tracker states.
+const (
+	TrackerWorking = "working"
+	TrackerWaiting = "waiting"
+	TrackerError   = "error"
+)
+
+// newTracker is a tracker whose counts are not known yet.
+func newTracker(address, status string) Tracker {
+	return Tracker{Site: diag.RedactLinks(address), Status: status, Seeds: Unknown, Peers: Unknown}
 }
 
 // AddRequest is a torrent to send: a magnet link or a .torrent file.
@@ -177,6 +206,8 @@ type Client interface {
 	Torrents(ctx context.Context, hashes []string) ([]Torrent, error)
 	// Files lists the files of a torrent (empty until metadata is known).
 	Files(ctx context.Context, hash string) ([]File, error)
+	// Trackers lists the trackers of a torrent.
+	Trackers(ctx context.Context, hash string) ([]Tracker, error)
 	// Remove deletes a torrent, optionally with its data.
 	Remove(ctx context.Context, hash string, deleteData bool) error
 }

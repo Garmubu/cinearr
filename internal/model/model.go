@@ -111,9 +111,16 @@ type Download struct {
 	State        string    `json:"state"`
 	ETA          int64     `json:"eta"`
 	DlSpeed      int64     `json:"dlSpeed"`
-	Seeds        int       `json:"seeds"`
-	Peers        *int      `json:"peers,omitempty"` // connected peers, when the client tells them
-	Checked      bool      `json:"checked"`         // file list verified for dangerous content
+	Seeds        int       `json:"seeds"` // connected
+	// Absent when the client does not tell them: the connected peers that
+	// are not seeds, the seeds and the other peers the trackers announce,
+	// the upload rate and the upload ratio.
+	Peers      *int     `json:"peers,omitempty"`
+	SwarmSeeds *int     `json:"swarmSeeds,omitempty"`
+	SwarmPeers *int     `json:"swarmPeers,omitempty"`
+	UpSpeed    *int64   `json:"upSpeed,omitempty"`
+	Ratio      *float64 `json:"ratio,omitempty"`
+	Checked    bool     `json:"checked"` // file list verified for dangerous content
 }
 
 // SubtitleFile is a subtitle saved next to the movie file.

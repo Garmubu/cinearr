@@ -37,21 +37,24 @@ type Settings struct {
 
 // Torrent is an entry of /torrents/info.
 type Torrent struct {
-	Hash        string  `json:"hash"`
-	Name        string  `json:"name"`
-	Size        int64   `json:"size"`
-	Progress    float64 `json:"progress"`
-	DlSpeed     int64   `json:"dlspeed"`
-	UpSpeed     int64   `json:"upspeed"`
-	ETA         int64   `json:"eta"`
-	State       string  `json:"state"`
-	Category    string  `json:"category"`
-	SavePath    string  `json:"save_path"`
-	ContentPath string  `json:"content_path"`
-	Ratio       float64 `json:"ratio"`
-	NumSeeds    int     `json:"num_seeds"`
-	AddedOn     int64   `json:"added_on"`
-	Tags        string  `json:"tags"`
+	Hash          string  `json:"hash"`
+	Name          string  `json:"name"`
+	Size          int64   `json:"size"`
+	Progress      float64 `json:"progress"`
+	DlSpeed       int64   `json:"dlspeed"`
+	UpSpeed       int64   `json:"upspeed"`
+	ETA           int64   `json:"eta"`
+	State         string  `json:"state"`
+	Category      string  `json:"category"`
+	SavePath      string  `json:"save_path"`
+	ContentPath   string  `json:"content_path"`
+	Ratio         float64 `json:"ratio"`
+	NumSeeds      int     `json:"num_seeds"`      // connected
+	NumLeechs     int     `json:"num_leechs"`     // connected
+	NumComplete   int     `json:"num_complete"`   // seeds of the swarm, -1 unknown
+	NumIncomplete int     `json:"num_incomplete"` // other peers of the swarm, -1 unknown
+	AddedOn       int64   `json:"added_on"`
+	Tags          string  `json:"tags"`
 }
 
 // File is an entry of /torrents/files.
@@ -342,6 +345,29 @@ func (c *Client) Torrents(ctx context.Context, hashes ...string) ([]Torrent, err
 		return nil, err
 	}
 	var out []Torrent
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Tracker is an entry of /torrents/trackers.
+type Tracker struct {
+	URL       string `json:"url"`
+	Status    int    `json:"status"` // 1 not contacted, 2 working, 3 updating, 4 and more failed
+	NumSeeds  int    `json:"num_seeds"`
+	NumLeechs int    `json:"num_leeches"`
+	Msg       string `json:"msg"`
+}
+
+// Trackers lists the trackers of a torrent, and its other sources of peers
+// ("** [DHT] **").
+func (c *Client) Trackers(ctx context.Context, hash string) ([]Tracker, error) {
+	b, err := c.do(ctx, http.MethodGet, "/api/v2/torrents/trackers?hash="+strings.ToLower(hash), nil, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []Tracker
 	if err := json.Unmarshal(b, &out); err != nil {
 		return nil, err
 	}

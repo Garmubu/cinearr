@@ -211,8 +211,6 @@ tr:hover td { background: rgba(255, 255, 255, .015); }
 .toast { background: #1d2230; border: 1px solid #323a4c; border-left: 4px solid var(--accent); padding: 12px 16px; border-radius: 10px; box-shadow: var(--shadow); max-width: 440px; animation: pop .2s ease; }
 .toast.bad { border-left-color: var(--bad); }
 .toast.ok { border-left-color: var(--ok); }
-.bt-head { cursor: pointer; }
-.bt-details { display: grid; gap: 3px; margin-top: 8px; font-size: 12.5px; overflow-wrap: anywhere; }
 .update-notice .row { justify-content: flex-end; margin-top: 10px; gap: 8px; }
 
 .empty { text-align: center; color: var(--muted); padding: 60px 20px; }
@@ -391,3 +389,79 @@ select.sub-pick, .row > select.sub-pick { width: auto; flex: 0 1 auto; max-width
 .cs-res { margin: 2px 0; overflow-wrap: anywhere; }
 .cs-top { display: grid; gap: 4px; }
 .cs-reports { padding: 6px 0; overflow-x: auto; }
+
+/* Downloads: the table of the torrents. The least useful columns go first
+   when the page is narrow, then each row becomes a card. */
+#dl { container-type: inline-size; }
+#dl-top { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; font-variant-numeric: tabular-nums; }
+#dl-top .dl-rates { color: var(--text); font-weight: 600; min-width: 84px; }
+#dl-filters { margin: -6px 0 16px; }
+#dl-filters .n { opacity: .7; font-variant-numeric: tabular-nums; }
+table.dl { table-layout: fixed; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); border-collapse: separate; border-spacing: 0; }
+table.dl > thead th { padding: 0; border-radius: var(--radius) var(--radius) 0 0; }
+table.dl > thead button { width: 100%; padding: 10px 6px; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; font-size: 11px;
+  letter-spacing: .03em; text-transform: inherit; display: block; white-space: normal; text-align: right; }
+table.dl > thead button:hover, table.dl > thead th[aria-sort$="ending"] button { color: var(--text); }
+table.dl > thead i { font-style: normal; font-size: 9px; margin-left: 4px; vertical-align: 1px; }
+table.dl > thead .c-name button, table.dl > thead .c-progress button, table.dl > thead .c-state button { text-align: left; }
+table.dl > thead .c-name button { padding-left: 14px; }
+table.dl > tbody > tr > td { padding: 8px 6px; font-size: 13px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.dl > tbody > tr > td.c-name, table.dl > tbody > tr > td.c-state, table.dl > tbody > tr.dl-open > td, table.dl td.dl-none { text-align: left; white-space: normal; }
+table.dl > tbody:last-child > tr:last-child > td { border-bottom: 0; }
+table.dl .dl-row { cursor: pointer; }
+.c-size { width: 76px; } .c-progress { width: 116px; } .c-state { width: 116px; } .c-seeds, .c-peers { width: 72px; }
+.c-down, .c-up { width: 80px; } .c-eta { width: 72px; } .c-ratio { width: 52px; } .c-act { width: 98px; }
+.dl-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dl-more { padding: 3px; flex: none; }
+.dl-more svg { transform: rotate(-90deg); transition: transform .15s; }
+.dl-more[aria-expanded="true"] svg { transform: none; }
+.dl-poster { width: 30px; aspect-ratio: 2/3; border-radius: 4px; overflow: hidden; background: var(--panel2); flex: none; }
+.dl-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dl-titles { min-width: 0; flex: 1; }
+.dl-titles .name { display: block; color: var(--text); font-weight: 650; }
+.dl-titles .rel-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
+.dl-titles a.name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; line-height: 1.3; }
+table.dl > tbody > tr.noted > td { border-bottom: 0; padding-bottom: 2px; }
+table.dl > tbody > tr.dl-note > td { text-align: left; white-space: normal; overflow-wrap: anywhere; padding: 0 16px 9px 76px; }
+.dl-up { display: none; font-size: 12px; }
+.dl-progress { display: flex; align-items: center; gap: 8px; }
+.dl-progress .progress { flex: 1; height: 7px; }
+.dl-progress span { min-width: 40px; }
+.dl-queue { font-size: 11.5px; }
+.c-act button { padding: 6px 5px; }
+table.dl > tbody > tr.dl-open > td { padding: 4px 16px 16px 46px; background: rgba(255, 255, 255, .015); }
+.dl-details { display: grid; gap: 12px; }
+.dl-details .kv { margin: 0; overflow-wrap: anywhere; }
+.dl-sub th { position: static; background: transparent; }
+.dl-sub td, .dl-sub th { padding: 6px 10px 6px 0; }
+.dl-sub .num { text-align: right; width: 110px; font-variant-numeric: tabular-nums; }
+/* a hidden column keeps its place, 0 px wide: the rows that span the table
+   count every column */
+@container (max-width: 1060px) { table.dl > * > tr > .c-ratio { width: 0; padding: 0; font-size: 0; visibility: hidden; overflow: hidden; } }
+@container (max-width: 1000px) { table.dl > * > tr > .c-up { width: 0; padding: 0; font-size: 0; visibility: hidden; overflow: hidden; } .dl-up { display: block; } }
+@container (max-width: 920px) { table.dl > * > tr > .c-size { width: 0; padding: 0; font-size: 0; visibility: hidden; overflow: hidden; } }
+@container (max-width: 840px) {
+  table.dl > * > tr > .c-eta { width: 0; padding: 0; font-size: 0; visibility: hidden; overflow: hidden; }
+  .dl-poster { display: none; }
+  table.dl > tbody > tr.dl-note > td { padding-left: 38px; }
+}
+@container (max-width: 720px) {
+  .dl-poster { display: block; }
+  table.dl, table.dl > tbody { display: block; }
+  table.dl { background: transparent; border: 0; }
+  table.dl > thead { display: none; }
+  table.dl > tbody { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 10px; }
+  table.dl > tbody > tr.dl-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; padding: 12px; }
+  table.dl > tbody > tr.dl-row > td { display: block; width: auto; padding: 0; border: 0; text-align: left; background: transparent; }
+  table.dl > tbody > tr.dl-row > td.c-name { grid-column: 1 / 4; }
+  table.dl > tbody > tr.dl-row > td.c-act { grid-column: 4; grid-row: 1; text-align: right; }
+  table.dl > tbody > tr.dl-row > td.c-progress { grid-column: 1 / -1; }
+  table.dl .c-seeds::before, table.dl .c-peers::before, table.dl .c-down::before { content: attr(data-label); display: block; color: var(--dim); font-size: 11px; }
+  table.dl > tbody > tr.dl-row > td.c-size, table.dl > tbody > tr.dl-row > td.c-up, table.dl > tbody > tr.dl-row > td.c-eta,
+  table.dl > tbody > tr.dl-row > td.c-ratio { display: none; }
+  table.dl > tbody > tr:not(.dl-row), table.dl > tbody > tr:not(.dl-row) > td { display: block; }
+  table.dl > tbody > tr.dl-note > td { padding: 0 12px 12px; border: 0; }
+  table.dl > tbody > tr.dl-open > td { padding: 0 12px 12px; border: 0; background: transparent; }
+  .dl-details .kv { grid-template-columns: 1fr; gap: 0; }
+  .dl-details .kv dd { margin-bottom: 8px; }
+}

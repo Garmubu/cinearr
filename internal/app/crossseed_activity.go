@@ -39,10 +39,15 @@ func (a *App) refTitle(r Ref) (string, bool) {
 		return s.Title, ok
 	}
 	m, ok := a.Store.Movie(r.Movie)
-	if ok && m.Year > 0 {
-		return m.Title + " (" + strconv.Itoa(m.Year) + ")", true
+	return movieLabel(m), ok
+}
+
+// movieLabel is the title of a film with its year.
+func movieLabel(m model.Movie) string {
+	if m.Year == 0 {
+		return m.Title
 	}
-	return m.Title, ok
+	return m.Title + " (" + strconv.Itoa(m.Year) + ")"
 }
 
 // crossReports returns the reports of the searches (only read here: the

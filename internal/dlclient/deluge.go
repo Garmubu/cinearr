@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 
+	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
 )
 
@@ -295,14 +297,19 @@ type delugeTorrent struct {
 	TotalDone     int64   `json:"total_done"`
 	Ratio         float64 `json:"ratio"`
 	DownloadRate  float64 `json:"download_payload_rate"`
+	UploadRate    float64 `json:"upload_payload_rate"`
 	NumSeeds      int     `json:"num_seeds"`
+	NumPeers      int     `json:"num_peers"`   // connected, without the seeds
+	TotalSeeds    int     `json:"total_seeds"` // of the swarm, -1 unknown
+	TotalPeers    int     `json:"total_peers"`
 	IsAutoManaged bool    `json:"is_auto_managed"`
 	StopAtRatio   bool    `json:"stop_at_ratio"`
 	StopRatio     float64 `json:"stop_ratio"`
 }
 
 var delugeFields = []string{"hash", "name", "state", "progress", "eta", "message", "is_finished", "save_path", "total_size", "total_done",
-	"ratio", "download_payload_rate", "num_seeds", "is_auto_managed", "stop_at_ratio", "stop_ratio"}
+	"ratio", "download_payload_rate", "upload_payload_rate", "num_seeds", "num_peers", "total_seeds", "total_peers", "is_auto_managed",
+	"stop_at_ratio", "stop_ratio"}
 
 func (c *deluge) Torrents(ctx context.Context, hashes []string) ([]Torrent, error) {
 	if len(hashes) == 0 {
@@ -330,7 +337,8 @@ func (c *deluge) Torrents(ctx context.Context, hashes []string) ([]Torrent, erro
 func (t delugeTorrent) normalise() Torrent {
 	r := Torrent{
 		Hash: strings.ToUpper(t.Hash), Name: t.Name, Size: t.TotalSize, Progress: t.Progress / 100, DlSpeed: int64(t.DownloadRate),
-		ETA: int64(t.ETA), Seeds: t.NumSeeds, ContentPath: joinRemote(t.SavePath, t.Name), State: t.State, Ratio: t.Ratio,
+		UpSpeed: int64(t.UploadRate), ETA: int64(t.ETA), Seeds: t.NumSeeds, Peers: known(t.NumPeers), SwarmSeeds: known(t.TotalSeeds),
+		SwarmPeers: known(t.TotalPeers), ContentPath: joinRemote(t.SavePath, t.Name), State: t.State, Ratio: known(t.Ratio),
 	}
 	if t.State == "Error" {
 		r.Message = t.Message
@@ -356,6 +364,41 @@ func (t delugeTorrent) normalise() Torrent {
 	}
 	r.SeedingDone = r.Completed && t.IsAutoManaged && t.StopAtRatio && t.Ratio >= t.StopRatio && t.State == "Paused"
 	return r
+}
+
+// Trackers lists the trackers of a torrent. Deluge only tells the state of
+// the one in use.
+func (c *deluge) Trackers(ctx context.Context, hash string) ([]Tracker, error) {
+	var t struct {
+		Trackers []struct {
+			URL string `json:"url"`
+		} `json:"trackers"`
+		Host       string `json:"tracker_host"`   // example.org
+		Status     string `json:"tracker_status"` // "Announce OK", "Error: …"
+		TotalSeeds int    `json:"total_seeds"`
+		TotalPeers int    `json:"total_peers"`
+	}
+	fields := []string{"trackers", "tracker_host", "tracker_status", "total_seeds", "total_peers"}
+	if err := c.call(ctx, "core.get_torrent_status", []any{strings.ToLower(hash), fields}, &t); err != nil {
+		return nil, err
+	}
+	var out []Tracker
+	for _, a := range t.Trackers {
+		x := newTracker(a.URL, "")
+		if u, err := url.Parse(a.URL); err == nil && t.Host != "" && strings.HasSuffix(u.Hostname(), t.Host) {
+			x.Seeds, x.Peers = known(t.TotalSeeds), known(t.TotalPeers)
+			switch msg, failed := strings.CutPrefix(t.Status, "Error: "); {
+			case failed:
+				x.Status, x.Message = TrackerError, diag.RedactLinks(msg)
+			case strings.Contains(t.Status, "OK"):
+				x.Status = TrackerWorking
+			default:
+				x.Status = TrackerWaiting
+			}
+		}
+		out = append(out, x)
+	}
+	return out, nil
 }
 
 func (c *deluge) Files(ctx context.Context, hash string) ([]File, error) {
