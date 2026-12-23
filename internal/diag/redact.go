@@ -79,6 +79,9 @@ var rules = []rule{
 	// tracker announce URLs: /announce/<passkey>, /<passkey>/announce
 	{regexp.MustCompile(`(?i)(announce(?:\.php)?(?:/|%2f|\?passkey=|%3fpasskey%3d))[a-z0-9]{16,}`), "${1}***"},
 	{regexp.MustCompile(`(?i)((?:^|[^a-z0-9%])|%2f)[a-z0-9]{16,}((?:/|%2f)announce)`), "${1}***${2}"},
+	// passkeys in the path of a link: /rss/<32 hex>/…, /download/42/<32 hex>
+	// (an info-hash, 40 or 64 digits, is kept)
+	{regexp.MustCompile(`(?i)(://[^\s"'<>]*/)[0-9a-f]{32}([/?"'\s]|$)`), "${1}***${2}"},
 	// user names in home folders: C:\Users\<name>\, /home/<name>/, /Users/<name>/
 	{regexp.MustCompile(`(?i)\b([a-z]:(?:\\\\|\\|/)(?:users|documents and settings)(?:\\\\|\\|/))[^\\/"'\r\n]+`), "${1}***"},
 	{regexp.MustCompile(`(/(?:home|Users)/)[^/"'\s]+`), "${1}***"},
