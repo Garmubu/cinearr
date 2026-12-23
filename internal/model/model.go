@@ -2,6 +2,7 @@
 package model
 
 import (
+	"cmp"
 	"iter"
 	"strings"
 	"time"
@@ -245,6 +246,11 @@ type SeriesDownload struct {
 	Episodes  []EpisodeKey `json:"episodes"`
 	Label     string       `json:"label"` // S02E01, S02E01-E03, S02…
 	Importing bool         `json:"importing,omitempty"`
+}
+
+// CompareEpisodes orders episodes by season, then by number.
+func CompareEpisodes(a, b EpisodeKey) int {
+	return cmp.Or(cmp.Compare(a.Season, b.Season), cmp.Compare(a.Episode, b.Episode))
 }
 
 // AllEpisodes iterates over every episode of the series, season after

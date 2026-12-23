@@ -42,7 +42,8 @@ internal/
     settings.go         settings and their tests, players, folder picker
     discover.go         Discover (rows, search, lookup), TMDB details
     movies.go           film routes
-    series.go           series routes, library scan, reset
+    series.go           series routes
+    library.go          library scan, reset
     media.go            playback and subtitle routes, shared by films and episodes
     lists.go            import lists: kinds, state, test, read now, CSV file
     recycle.go          Recycle bin tab: content of the bins, deletion by the ids of the listing (never by path)
@@ -59,12 +60,12 @@ internal/
     series_search.go    series: searches, season packs, grab, cancel
     release.go          fetch .torrent / magnet, safety check, send to the torrent client
     monitor.go          polling of the torrent client (one loop for films and series), cleanup after seeding
-    importer.go         checks and import into the library (hard link, copy or move)
+    importer.go         checks and import into the library (hard link, copy or move), shared by import_movie.go and import_series.go
     scan.go             reading of the library folders (at launch and on demand), rebuild of a damaged library; scan_movies.go and scan_series.go read each folder
     subfiles.go         subtitles of a video: tracks inside it, files of the release (copied at import), language of a file found by hand
     folders.go          checks of the films and series folders (system folders, nesting, download folder), folder change
     recycle.go          recycle bin of the library folders; recycle_bin.go lists the bins and empties them (day folders only, links never followed)
-    media.go            subtitles (search, save, automatic) and playback of a film or an episode
+    media.go            what the subtitles (subtitles.go) and the playback (playback.go) read of a film or an episode
     lists.go            import lists: reading every ListIntervalHours, additions, titles already handled, CSV file import
     downloads.go        rows of the Downloads page (one per torrent, whatever the client), files and trackers of a torrent (never the address of a tracker: it holds the passkey)
     shares.go           integrated client: space its imported torrents take (hard link or copy), deletion of their files without ever a file of the library (keeper)
@@ -86,7 +87,7 @@ internal/
   mediainfo/            subtitle tracks inside a video (Matroska and MP4 headers), no external tool
   player/               detection, launch and automatic installation of VLC / MPC-HC / mpv; cinearr.go: the Cinearr player of the Windows installer (command line, translated texts, start checked); testdata/commands.txt: the command lines of the other players, compared with references (non-regression)
   player/mpvipc/        JSON interface of mpv (named pipe on Windows, opened for overlapped operations; Unix socket elsewhere)
-  store/                persistence as JSON files in the data folder
+  store/                persistence as JSON files in the data folder: store.go (files, recovery), settings.go (defaults, migrations), library.go (films, series), records.go (lists, blocklist, history), backup.go
   model/                shared types: Release, Movie, Series, Season, Episode, Download…
   i18n/                 translations: i18n.go + locales/{fr,es,it,de,pt,pt-br}.json
   rx/                   .NET-compatible regular expression engine

@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -12,7 +11,6 @@ import (
 	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
 	"cinearr/internal/model"
-	"cinearr/internal/proxy"
 )
 
 // seriesSummary is the light view of a series polled by the interface.
@@ -193,35 +191,4 @@ func (s *Server) seriesRoutes(h handle) {
 		}
 		return out, nil
 	}))
-	// library scan (also run at each launch)
-	h("GET /api/library/scan", func(w http.ResponseWriter, r *http.Request) (any, error) { return s.App.LastScan(), nil })
-	h("POST /api/library/scan", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		return map[string]bool{"started": s.App.StartScan()}, nil
-	})
-	h("GET /api/tmdb/tv/{id}", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
-		return s.App.TMDB().TV(ctx, id)
-	}))
-	h("POST /api/reset", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		var v struct {
-			Players bool `json:"players"`
-		}
-		if err := readJSON(r, &v); err != nil {
-			return nil, err
-		}
-		var indexers []string
-		for _, c := range s.App.Store.Settings().Indexers {
-			indexers = append(indexers, c.ID)
-		}
-		if err := s.App.Store.Reset(); err != nil {
-			return nil, err
-		}
-		s.App.ForgetState(indexers)
-		proxy.Set(s.App.Store.Settings().Proxy)
-		if v.Players {
-			_ = os.RemoveAll(filepath.Join(s.App.Store.Dir(), "players"))
-		}
-		i18n.SetLanguage("")
-		diag.Printf("[app] configuration reset (library emptied, players removed: %v)", v.Players)
-		return nil, nil
-	})
 }

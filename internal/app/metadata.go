@@ -153,33 +153,27 @@ func (a *App) originCountries() {
 		return
 	}
 	failed := 0
-	for _, m := range a.Store.Movies() {
-		if len(m.Countries) > 0 {
-			continue
+	type details interface{ Countries() []string }
+	read := func(known []string, get func(context.Context) (details, error)) []string {
+		if len(known) > 0 {
+			return nil
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		d, err := c.Movie(ctx, m.TmdbID)
-		cancel()
+		defer cancel()
+		d, err := get(ctx)
 		if err != nil {
 			failed++
-			continue
+			return nil
 		}
-		if cs := d.Countries(); len(cs) > 0 {
+		return d.Countries()
+	}
+	for _, m := range a.Store.Movies() {
+		if cs := read(m.Countries, func(ctx context.Context) (details, error) { return c.Movie(ctx, m.TmdbID) }); len(cs) > 0 {
 			a.Store.UpdateMovie(m.TmdbID, func(x *model.Movie) { x.Countries = cs })
 		}
 	}
 	for _, s := range a.Store.AllSeries() {
-		if len(s.Countries) > 0 {
-			continue
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		d, err := c.TV(ctx, s.TmdbID)
-		cancel()
-		if err != nil {
-			failed++
-			continue
-		}
-		if cs := d.Countries(); len(cs) > 0 {
+		if cs := read(s.Countries, func(ctx context.Context) (details, error) { return c.TV(ctx, s.TmdbID) }); len(cs) > 0 {
 			a.Store.UpdateSeries(s.TmdbID, func(x *model.Series) { x.Countries = cs })
 		}
 	}

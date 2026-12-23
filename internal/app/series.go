@@ -48,15 +48,7 @@ func (a *App) addSeries(ctx context.Context, tmdbID int, o origin) (model.Series
 	if err := a.Store.PutSeries(s); err != nil {
 		return model.Series{}, false, err
 	}
-	switch {
-	case o.quiet:
-	case o.list != "":
-		a.seriesHistory(s.TmdbID, "added", "%s (%d) added to the library from the list %s", s.Title, s.Year, o.list)
-	case o.file != "":
-		a.seriesHistory(s.TmdbID, "added", "%s (%d) added to the library from the file %s", s.Title, s.Year, o.file)
-	default:
-		a.seriesHistory(s.TmdbID, "added", "%s (%d) added to the library", s.Title, s.Year)
-	}
+	a.recordAdded(SeriesRef(s.TmdbID), s.Title, s.Year, o)
 	return s, true, nil
 }
 
@@ -120,39 +112,17 @@ func (a *App) loadSeasons(ctx context.Context, d *tmdb.TVDetails, old *model.Ser
 		out = append(out, s)
 	}
 	if old != nil {
-		for si := range out {
-			for ei := range out[si].Episodes {
-				e := &out[si].Episodes[ei]
-				if o := old.Episode(e.Season, e.Number); o != nil {
-					e.Status, e.StatusMessage, e.DownloadHash, e.File, e.Subtitles = o.Status, o.StatusMessage, o.DownloadHash, o.File, o.Subtitles
-				}
-			}
-		}
+		keepStates(out, old)
 		// episodes that disappeared from TMDB but have a file are kept
-		for _, olds := range old.Seasons {
-			for _, oe := range olds.Episodes {
-				if oe.File == nil {
-					continue
-				}
-				found := false
-				for _, s := range out {
-					for _, e := range s.Episodes {
-						if e.Season == oe.Season && e.Number == oe.Number {
-							found = true
-						}
-					}
-				}
-				if !found {
-					for si := range out {
-						if out[si].Number == oe.Season {
-							out[si].Episodes = append(out[si].Episodes, oe)
-							found = true
-						}
-					}
-					if !found {
-						out = append(out, model.Season{Number: oe.Season, Episodes: []model.Episode{oe}})
-					}
-				}
+		for oe := range old.AllEpisodes() {
+			now := model.Series{Seasons: out}
+			if oe.File == nil || now.Episode(oe.Season, oe.Number) != nil {
+				continue
+			}
+			if s := now.SeasonByNumber(oe.Season); s != nil {
+				s.Episodes = append(s.Episodes, *oe)
+			} else {
+				out = append(out, model.Season{Number: oe.Season, Episodes: []model.Episode{*oe}})
 			}
 		}
 	}
@@ -161,6 +131,19 @@ func (a *App) loadSeasons(ctx context.Context, d *tmdb.TVDetails, old *model.Ser
 		sort.Slice(out[i].Episodes, func(x, y int) bool { return out[i].Episodes[x].Number < out[i].Episodes[y].Number })
 	}
 	return out, nil
+}
+
+// keepStates gives the episodes of seasons the state (files, downloads,
+// subtitles) they have in from.
+func keepStates(seasons []model.Season, from *model.Series) {
+	for si := range seasons {
+		for ei := range seasons[si].Episodes {
+			e := &seasons[si].Episodes[ei]
+			if o := from.Episode(e.Season, e.Number); o != nil {
+				e.Status, e.StatusMessage, e.DownloadHash, e.File, e.Subtitles = o.Status, o.StatusMessage, o.DownloadHash, o.File, o.Subtitles
+			}
+		}
+	}
 }
 
 // RefreshSeries reloads the series and its episodes from TMDB.
@@ -179,15 +162,7 @@ func (a *App) RefreshSeries(ctx context.Context, id int) error {
 	}
 	fresh := seriesFromDetails(d)
 	a.Store.UpdateSeries(id, func(s *model.Series) {
-		// state changed while TMDB was queried: take it from the store
-		for si := range seasons {
-			for ei := range seasons[si].Episodes {
-				e := &seasons[si].Episodes[ei]
-				if cur := s.Episode(e.Season, e.Number); cur != nil {
-					e.Status, e.StatusMessage, e.DownloadHash, e.File, e.Subtitles = cur.Status, cur.StatusMessage, cur.DownloadHash, cur.File, cur.Subtitles
-				}
-			}
-		}
+		keepStates(seasons, s) // changed while TMDB was queried
 		added, downloads := s.Added, s.Downloads
 		*s = fresh
 		s.Added, s.Downloads, s.Seasons, s.Refreshed = added, downloads, seasons, time.Now()

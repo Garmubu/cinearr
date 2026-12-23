@@ -1,0 +1,213 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"cinearr/internal/desktop"
+	"cinearr/internal/i18n"
+	"cinearr/internal/model"
+	"cinearr/internal/parser"
+	"cinearr/internal/player"
+	"cinearr/internal/quality"
+)
+
+// Playback of a film or an episode.
+
+// SubtitleChoice is the subtitle chosen before the launch: Set is false to
+// keep the default (every subtitle file, the player picks by language);
+// otherwise Index is a subtitle file of the film or episode, or -1 for
+// none, and Track a subtitle track inside the video (from 1; 0 for none).
+type SubtitleChoice struct {
+	Set   bool
+	Index int
+	Track int
+}
+
+// ParseSubtitleChoice reads the "sub" parameter: empty for the default,
+// "none", the index of a subtitle file, or "e" and the index of a track
+// inside the video ("e0").
+func ParseSubtitleChoice(v string) (SubtitleChoice, error) {
+	switch v {
+	case "":
+		return SubtitleChoice{}, nil
+	case "none":
+		return SubtitleChoice{Set: true, Index: -1}, nil
+	}
+	if t, ok := strings.CutPrefix(v, "e"); ok {
+		i, err := strconv.Atoi(t)
+		if err != nil || i < 0 {
+			return SubtitleChoice{}, i18n.New("subtitle not found")
+		}
+		return SubtitleChoice{Set: true, Index: -1, Track: i + 1}, nil
+	}
+	i, err := strconv.Atoi(v)
+	if err != nil || i < 0 {
+		return SubtitleChoice{}, i18n.New("subtitle not found")
+	}
+	return SubtitleChoice{Set: true, Index: i}, nil
+}
+
+// Play opens a film or an episode (or the file being downloaded) in the
+// chosen player.
+func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice, with string) error {
+	md, err := a.media(r)
+	if err != nil {
+		return err
+	}
+	file, subs, tracks := "", []string(nil), 0
+	switch {
+	case md.file != nil && !whileDownloading:
+		file, subs, tracks = md.file.Path, subtitlePaths(md.subtitles), len(md.file.Embedded)
+	case md.hash != "":
+		content, err := a.liveContent(md.hash)
+		if err != nil {
+			return err
+		}
+		if r.isSeries() {
+			file = episodeFile(content, r.Season, r.Episode)
+		} else {
+			file = largestVideo(content)
+		}
+	}
+	if err := a.launch(file, subs, tracks, md.player, choice, with); err != nil {
+		return err
+	}
+	a.recordFor(r, "played", "Playing %s", md.name)
+	return nil
+}
+
+// MediaFile is the path of the video of a film or an episode in the library.
+func (a *App) MediaFile(r Ref) (string, error) {
+	md, err := a.media(r)
+	if err != nil {
+		return "", err
+	}
+	if md.file == nil || md.file.Path == "" {
+		return "", i18n.New("no file in the library")
+	}
+	return md.file.Path, nil
+}
+
+func subtitlePaths(subs []model.SubtitleFile) []string {
+	out := make([]string, 0, len(subs))
+	for _, s := range subs {
+		out = append(out, s.Path)
+	}
+	return out
+}
+
+// liveContent returns the local path of a torrent being downloaded.
+func (a *App) liveContent(hash string) (string, error) {
+	dc := a.Downloader()
+	ts, err := dc.Torrents(context.Background(), []string{hash})
+	if err != nil || len(ts) == 0 {
+		return "", i18n.Errorf("download not found in %s", dc.Name())
+	}
+	return a.mapPath(ts[0].ContentPath), nil
+}
+
+// PlayerError: the Cinearr player did not start; Other is an installed
+// player to offer instead ("" when there is none).
+type PlayerError struct{ Other string }
+
+func (e *PlayerError) Error() string {
+	if e.Other == "" {
+		return i18n.T("The Cinearr player could not start. Install another player in Settings › Player.")
+	}
+	return i18n.T("The Cinearr player could not start.")
+}
+
+// launch starts the player with the settings (audio and subtitle
+// languages, full screen, resume) and the subtitle chosen by the user, if
+// any (it only applies to the subtitles of the library: not while
+// downloading). with is a player to use instead of the one of the settings.
+func (a *App) launch(file string, subs []string, tracks int, title string, choice SubtitleChoice, with string) error {
+	if file == "" {
+		return i18n.New("no file to play")
+	}
+	if _, err := os.Stat(file); err != nil {
+		return i18n.Errorf("file not found: %s", file)
+	}
+	st := a.Store.Settings()
+	kind, own := st.Player.Kind, st.Player.Path
+	if with != "" {
+		kind, own = with, ""
+	}
+	exe, err := player.Find(kind, own, a.Store.Dir())
+	if err != nil {
+		return err
+	}
+	o := player.Options{
+		Title: title, Subtitles: subs, Fullscreen: st.Player.Fullscreen, AudioLang: st.Player.AudioLang,
+		SubLang: strings.Join(st.Subtitles.Languages, ","), Resume: st.Player.Resume, DataDir: a.Store.Dir(), ExtraArgs: st.Player.ExtraArgs,
+	}
+	if choice.Set {
+		if choice.Index >= len(subs) || choice.Track > tracks {
+			return i18n.New("subtitle not found")
+		}
+		o.ChooseSubtitle, o.Track = true, choice.Track
+		if choice.Index >= 0 {
+			o.Subtitle = subs[choice.Index]
+		}
+	}
+	cmd, err := player.Play(exe, file, o)
+	if errors.Is(err, player.ErrNotStarted) {
+		a.Log.Printf("[player] %v", err)
+		return &PlayerError{Other: player.Other(a.Store.Dir())}
+	}
+	if err != nil {
+		return err
+	}
+	// started by a click of the user: its window comes to the front
+	desktop.BringToFront(cmd.Process.Pid)
+	return nil
+}
+
+// videosIn lists the videos of a file or folder.
+func videosIn(p string) []video {
+	st, err := os.Stat(p)
+	if err != nil {
+		return nil
+	}
+	if !st.IsDir() {
+		return []video{{p, st.Size()}}
+	}
+	var out []video
+	_ = filepath.WalkDir(p, func(f string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !quality.IsMediaExtension(filepath.Ext(f)) {
+			return nil
+		}
+		if fi, err := d.Info(); err == nil {
+			out = append(out, video{f, fi.Size()})
+		}
+		return nil
+	})
+	return out
+}
+
+// largestVideo returns the main video of a download.
+func largestVideo(p string) string {
+	best := video{}
+	for _, v := range videosIn(p) {
+		if v.size > best.size {
+			best = v
+		}
+	}
+	return best.path
+}
+
+// episodeFile finds the video of one episode in a download (the largest
+// video when no file is named after the episode).
+func episodeFile(p string, season, number int) string {
+	for _, v := range videosIn(p) {
+		if pe := parser.ParseEpisodeTitle(filepath.Base(v.path)); pe != nil && pe.Covers(season, number) && !pe.FullSeason {
+			return v.path
+		}
+	}
+	return largestVideo(p)
+}
