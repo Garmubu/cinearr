@@ -56,7 +56,7 @@ func TestBackup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n := len(st.Backups()); n != KeptBackups {
+	if n := len(backupNames(filepath.Join(dir, BackupsDir))); n != KeptBackups {
 		t.Fatalf("%d backups kept", n)
 	}
 	if _, err := os.Stat(filepath.Join(dir, BackupsDir, "mine")); err != nil {

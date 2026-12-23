@@ -46,12 +46,6 @@ func (p *posterMemo) put(k, v string) {
 	p.m[k] = v
 }
 
-func (p *posterMemo) reset() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.m = nil
-}
-
 var posters posterMemo
 
 // interfaceLanguage is the ISO 639-1 code of the language of the pages

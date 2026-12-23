@@ -13,8 +13,8 @@ import (
 // without text, else the localised one; titles stay in the interface
 // language.
 func TestOriginalPosters(t *testing.T) {
-	posters.reset()
-	defer posters.reset()
+	posters.m = nil
+	defer func() { posters.m = nil }()
 	images := map[string]string{
 		// Spirited Away (Japanese): a French, a Japanese and a textless poster
 		"/movie/129/images": `{"posters":[{"file_path":"/fr.jpg","iso_639_1":"fr","vote_average":9},

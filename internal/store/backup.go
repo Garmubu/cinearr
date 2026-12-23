@@ -55,11 +55,7 @@ func (s *Store) Backup(version string) (string, error) {
 	return dest, nil
 }
 
-// Backups lists the backups, from the oldest to the newest.
-func (s *Store) Backups() []string {
-	return backupNames(filepath.Join(s.dir, BackupsDir))
-}
-
+// backupNames lists the backups of the folder root, the oldest first.
 func backupNames(root string) []string {
 	entries, _ := os.ReadDir(root)
 	var names []string

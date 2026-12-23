@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -210,7 +211,7 @@ func (c *deluge) SeedExisting(ctx context.Context, r SeedRequest) error {
 			if labels {
 				var known []string
 				_ = c.call(ctx, "label.get_labels", nil, &known)
-				if !contains(known, SeedLabel) {
+				if !slices.Contains(known, SeedLabel) {
 					_ = c.call(ctx, "label.add", []any{SeedLabel}, nil)
 				}
 				_ = c.call(ctx, "label.set_torrent", []any{hash, SeedLabel}, nil)
@@ -222,15 +223,6 @@ func (c *deluge) SeedExisting(ctx context.Context, r SeedRequest) error {
 		start:    func() error { return c.call(ctx, "core.resume_torrent", []any{[]string{hash}}, nil) },
 		checking: func(t Torrent) bool { return t.State == "Checking" || t.State == "Allocating" },
 	})
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 // ---------------------------------------------------------------- integrated client

@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"path"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -77,7 +78,7 @@ func ParseTorrent(data []byte) (*Meta, error) {
 	}
 	add := func(u string) {
 		u = strings.TrimSpace(u)
-		if u != "" && !contains(m.Trackers, u) {
+		if u != "" && !slices.Contains(m.Trackers, u) {
 			m.Trackers = append(m.Trackers, u)
 		}
 	}
@@ -96,15 +97,6 @@ func ParseTorrent(data []byte) (*Meta, error) {
 		}
 	}
 	return m, nil
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 // maxPieceLength bounds the size of a piece kept in memory while it is
