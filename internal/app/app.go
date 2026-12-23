@@ -360,6 +360,7 @@ func (a *App) Run(ctx context.Context) {
 			a.lastListCheck = time.Now()
 			diag.Go("import lists", func() { a.syncDueLists(ctx) })
 		}
+		a.retryCrossSeeds()    // only with the cross-seed on
 		a.backfillCrossSeeds() // only with the cross-seed and its catch-up on
 		if time.Since(a.lastSeriesCheck) > time.Hour {
 			a.lastSeriesCheck = time.Now()

@@ -95,6 +95,15 @@ func RedactText(s string) string {
 	return s
 }
 
+var anyURL = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)(?:[^/\s"'<>@]*@)?([^/\s"'<>?#]*)[^\s"'<>]*`)
+
+// RedactLinks is RedactText for a message kept or shown out of the log:
+// every link is also cut down to its site, since the path of a download
+// link often holds a key that no rule can tell.
+func RedactLinks(s string) string {
+	return RedactText(anyURL.ReplaceAllString(s, "${1}${2}"))
+}
+
 // redactWriter cleans every log line before writing it.
 type redactWriter struct{ w io.Writer }
 

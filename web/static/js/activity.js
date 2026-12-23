@@ -1,13 +1,17 @@
 'use strict';
-/* Activity: history, blocklist and log. */
+/* Activity: history, blocklist, log and, when it is on, the cross-seed
+   (its content is in crossseed.js). */
 
 let activityTab = 'history';
-function viewActivity(v) {
+function viewActivity(v, arg) {
+  if (arg === 'cross-seed') activityTab = arg;
+  const tabs = [['history', t('History')], ['blocklist', t('Blocklist')], ...(csOn() ? [['cross-seed', t('Cross-seed')]] : []), ['log', t('Log')]];
+  if (!tabs.some(([id]) => id === activityTab)) activityTab = 'history';
   v.innerHTML = `<div class="page"><div class="page-head"><h1>${esc(t('Activity'))}</h1><div class="chips">
-    <span class="chip ${activityTab === 'history' ? 'active' : ''}" data-act="act-tab" data-t="history">${esc(t('History'))}</span>
-    <span class="chip ${activityTab === 'blocklist' ? 'active' : ''}" data-act="act-tab" data-t="blocklist">${esc(t('Blocklist'))}</span>
-    <span class="chip ${activityTab === 'log' ? 'active' : ''}" data-act="act-tab" data-t="log">${esc(t('Log'))}</span></div></div><div id="act"></div></div>`;
+    ${tabs.map(([id, label]) => `<span class="chip ${activityTab === id ? 'active' : ''}" data-act="act-tab" data-t="${id}">${esc(label)}</span>`).join('')}</div></div><div id="act"></div></div>`;
+  state.refresh = null;
   if (activityTab === 'log') { drawLog(true); state.refresh = () => drawLog(false); return; }
+  if (activityTab === 'cross-seed') { viewCrossSeedActivity(); return; }
   drawActivity();
 }
 
