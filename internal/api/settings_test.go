@@ -4,14 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"log"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-	"testing/fstest"
 
-	"cinearr/internal/app"
 	"cinearr/internal/i18n"
 	"cinearr/internal/lists"
 	"cinearr/internal/store"
@@ -21,12 +17,7 @@ import (
 // saving without changing it leaves the list alone.
 func TestSaveSettingsSubtitleLanguages(t *testing.T) {
 	defer i18n.SetLanguage("")
-	st, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer((&Server{App: app.New(st, log.New(io.Discard, "", 0)), UI: fstest.MapFS{}}).Handler())
-	defer srv.Close()
+	srv, st := newServer(t, false)
 	save := func(ui string, langs ...string) []string {
 		s := st.Settings()
 		s.UILanguage, s.Subtitles.Languages = ui, langs
@@ -66,12 +57,7 @@ func TestSaveSettingsSubtitleLanguages(t *testing.T) {
 // A new import list gets an id when the settings are saved; an unknown kind
 // and an interval out of bounds are refused.
 func TestSaveSettingsLists(t *testing.T) {
-	st, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer((&Server{App: app.New(st, log.New(io.Discard, "", 0)), UI: fstest.MapFS{}}).Handler())
-	defer srv.Close()
+	srv, st := newServer(t, false)
 	save := func(s store.Settings) int {
 		body, _ := json.Marshal(s)
 		req, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/settings", bytes.NewReader(body))

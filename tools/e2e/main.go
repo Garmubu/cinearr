@@ -115,6 +115,21 @@ func discoverFake(items []map[string]any) http.HandlerFunc {
 	}
 }
 
+// searchFake answers /search from a list: the titles (field key) that hold
+// the query.
+func searchFake(items []map[string]any, key string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q := strings.ToLower(r.URL.Query().Get("query"))
+		var out []map[string]any
+		for _, m := range items {
+			if strings.Contains(strings.ToLower(m[key].(string)), q) {
+				out = append(out, m)
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"results": out, "page": 1, "total_pages": 1})
+	}
+}
+
 // genreListFake gives the names of the genres (/genre/movie/list, /genre/tv/list).
 func genreListFake(w http.ResponseWriter, r *http.Request) {
 	names := map[int]string{12: "Adventure", 14: "Fantasy", 16: "Animation", 18: "Drama", 27: "Horror", 28: "Action", 35: "Comedy",
@@ -147,16 +162,7 @@ func fakeTMDB() http.Handler {
 	mux.HandleFunc("/movie/popular", list)
 	mux.HandleFunc("/discover/movie", discoverFake(others))
 	mux.HandleFunc("/genre/movie/list", genreListFake)
-	mux.HandleFunc("/search/movie", func(w http.ResponseWriter, r *http.Request) {
-		q := strings.ToLower(r.URL.Query().Get("query"))
-		var out []map[string]any
-		for _, m := range others {
-			if strings.Contains(strings.ToLower(m["title"].(string)), q) {
-				out = append(out, m)
-			}
-		}
-		json.NewEncoder(w).Encode(map[string]any{"results": out, "page": 1, "total_pages": 1})
-	})
+	mux.HandleFunc("/search/movie", searchFake(others, "title"))
 	// series: Twin Peaks (3 seasons) and an unaired series
 	twin := map[string]any{"id": 1920, "name": "Twin Peaks", "original_name": "Twin Peaks", "original_language": "en",
 		"overview": "The body of Laura Palmer is found wrapped in plastic.", "first_air_date": "1990-04-08", "vote_average": 8.3, "genre_ids": []int{9648, 18}}
@@ -172,16 +178,7 @@ func fakeTMDB() http.Handler {
 	mux.HandleFunc("/tv/popular", tvl)
 	mux.HandleFunc("/discover/tv", discoverFake(tvList))
 	mux.HandleFunc("/genre/tv/list", genreListFake)
-	mux.HandleFunc("/search/tv", func(w http.ResponseWriter, r *http.Request) {
-		q := strings.ToLower(r.URL.Query().Get("query"))
-		var out []map[string]any
-		for _, m := range tvList {
-			if strings.Contains(strings.ToLower(m["name"].(string)), q) {
-				out = append(out, m)
-			}
-		}
-		json.NewEncoder(w).Encode(map[string]any{"results": out, "page": 1, "total_pages": 1})
-	})
+	mux.HandleFunc("/search/tv", searchFake(tvList, "name"))
 	mux.HandleFunc("/tv/1920", func(w http.ResponseWriter, r *http.Request) {
 		d := map[string]any{}
 		for k, v := range twin {

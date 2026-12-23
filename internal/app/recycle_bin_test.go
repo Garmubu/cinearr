@@ -1,14 +1,10 @@
 package app
 
 import (
-	"io"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"cinearr/internal/store"
 )
 
 // binApp is an App whose films and series folders hold recycle bins.
@@ -16,16 +12,13 @@ func binApp(t *testing.T) (a *App, films, series string) {
 	t.Helper()
 	dir := t.TempDir()
 	films, series = filepath.Join(dir, "Films"), filepath.Join(dir, "Series")
-	st, err := store.Open(filepath.Join(dir, "data"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := st.Settings()
+	a = testApp(t)
+	s := a.Store.Settings()
 	s.LibraryPath, s.SeriesPath = films, series
-	if err := st.SaveSettings(s); err != nil {
+	if err := a.Store.SaveSettings(s); err != nil {
 		t.Fatal(err)
 	}
-	return New(st, log.New(io.Discard, "", 0)), films, series
+	return a, films, series
 }
 
 // writeSized creates a file of n bytes, with its folders.

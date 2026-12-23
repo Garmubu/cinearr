@@ -73,20 +73,8 @@ func TestDownloadsIntegrated(t *testing.T) {
 // place of the values it does not tell.
 func TestDownloadsExternal(t *testing.T) {
 	const hash = "0123456789ABCDEF0123456789ABCDEF01234567"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v2/auth/login":
-			w.Write([]byte("Ok."))
-		case "/api/v2/app/webapiVersion":
-			w.Write([]byte("2.11.4"))
-		case "/api/v2/torrents/info":
-			w.Write([]byte(`[{"hash":"` + strings.ToLower(hash) + `","state":"downloading","size":1000,"progress":0.5,"dlspeed":100,"num_seeds":3,"num_leechs":0,
-				"num_complete":-1,"num_incomplete":40,"upspeed":0,"ratio":0.1,"eta":60}]`))
-		case "/api/v2/torrents/files":
-			w.Write([]byte(`[{"name":"Film/Film.mkv","size":1000}]`))
-		}
-	}))
-	defer srv.Close()
+	srv := fakeQBittorrent(t, `[{"hash":"`+strings.ToLower(hash)+`","state":"downloading","size":1000,"progress":0.5,"dlspeed":100,"num_seeds":3,"num_leechs":0,
+		"num_complete":-1,"num_incomplete":40,"upspeed":0,"ratio":0.1,"eta":60}]`, `[{"name":"Film/Film.mkv","size":1000}]`)
 	a := testApp(t)
 	s := a.Store.Settings()
 	s.SetupDone, s.Client = true, dlclient.Settings{Kind: dlclient.QBittorrent, URL: srv.URL}

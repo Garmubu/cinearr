@@ -5,18 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"cinearr/internal/app"
 	"cinearr/internal/indexer"
 	"cinearr/internal/model"
-	"cinearr/internal/store"
 )
 
 // feed is a Torznab feed answering every search with one release after a
@@ -41,14 +38,9 @@ func feed(t *testing.T, delay time.Duration, title, hash string) string {
 // line after each indexer, then the final list with "done"; the last
 // progress line holds the same releases as the final list.
 func TestSearchStream(t *testing.T) {
-	st, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	srv, st := newServer(t, false)
 	_ = st.PutMovie(model.Movie{TmdbID: 27205, Title: "Inception", OriginalTitle: "Inception", EnglishTitle: "Inception",
 		OriginalLanguage: "en", Year: 2010, Status: model.StatusWanted})
-	srv := httptest.NewServer((&Server{App: app.New(st, log.New(io.Discard, "", 0)), UI: fstest.MapFS{}}).Handler())
-	defer srv.Close()
 	post := func(path string) *http.Response {
 		req, _ := http.NewRequest(http.MethodPost, srv.URL+path, nil)
 		req.Header.Set("X-Cinearr", "1")

@@ -2,25 +2,13 @@ package app
 
 import (
 	"context"
-	"io"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"cinearr/internal/model"
-	"cinearr/internal/store"
 )
-
-func testApp(t *testing.T) *App {
-	t.Helper()
-	st, err := store.Open(filepath.Join(t.TempDir(), "data"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return New(st, log.New(io.Discard, "", 0))
-}
 
 // A blocklist entry applies to its film or its series, and an entry
 // without either to every title.

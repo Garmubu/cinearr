@@ -1,28 +1,22 @@
 package app
 
 import (
-	"io"
-	"log"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"cinearr/internal/model"
-	"cinearr/internal/store"
 )
 
 func TestRecycleBin(t *testing.T) {
 	dir := t.TempDir()
 	films := filepath.Join(dir, "Films")
-	st, err := store.Open(filepath.Join(dir, "data"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := testApp(t)
+	st := a.Store
 	s := st.Settings()
 	s.LibraryPath = films
 	_ = st.SaveSettings(s)
-	a := New(st, log.New(io.Discard, "", 0))
 
 	video := filepath.Join(films, "Film (2020)", "Film (2020).mkv")
 	sub := filepath.Join(films, "Film (2020)", "Film (2020).fr.srt")

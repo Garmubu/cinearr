@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"cinearr/internal/model"
-	"cinearr/internal/tmdb"
 )
 
 // A refresh takes the new episodes and titles of TMDB, and keeps the state
@@ -36,10 +35,7 @@ func TestRefreshSeriesKeepsState(t *testing.T) {
 			w.Write([]byte("{}"))
 		}
 	}))
-	defer srv.Close()
-	old := tmdb.APIBase
-	tmdb.APIBase = srv.URL
-	defer func() { tmdb.APIBase = old }()
+	useTMDB(t, srv)
 	a := testApp(t)
 	s := a.Store.Settings()
 	s.TMDBKey = "k"

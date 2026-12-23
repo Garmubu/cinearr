@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"io"
-	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,9 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"testing/fstest"
 
-	"cinearr/internal/app"
 	"cinearr/internal/store"
 	"cinearr/internal/update"
 )
@@ -39,10 +36,7 @@ func TestUpdateNotice(t *testing.T) {
 	defer func() { update.APIBase, update.Repo, Version = oldBase, oldRepo, oldVersion }()
 
 	open := func(on bool) *httptest.Server {
-		st, err := store.Open(filepath.Join(t.TempDir(), "data"))
-		if err != nil {
-			t.Fatal(err)
-		}
+		srv, st := newServer(t, false)
 		if !st.Settings().UpdateNotice {
 			t.Fatal("the notice is off by default")
 		}
@@ -51,8 +45,6 @@ func TestUpdateNotice(t *testing.T) {
 		if err := st.SaveSettings(s); err != nil {
 			t.Fatal(err)
 		}
-		srv := httptest.NewServer((&Server{App: app.New(st, log.New(io.Discard, "", 0)), UI: fstest.MapFS{}}).Handler())
-		t.Cleanup(srv.Close)
 		return srv
 	}
 	get := func(srv *httptest.Server) (newer bool, latest string) {
@@ -141,12 +133,7 @@ func apiGet(t *testing.T, srv *httptest.Server, method, path string, v any) {
 // stable installs the latest stable even when older, after a backup.
 func TestUpdateChannels(t *testing.T) {
 	fakeReleases(t, "0.9.0", `[{"tag_name":"v0.9.1_1","prerelease":true,"html_url":"https://x/b"},{"tag_name":"v0.9.0","prerelease":false}]`)
-	st, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer((&Server{App: app.New(st, log.New(io.Discard, "", 0)), UI: fstest.MapFS{}}).Handler())
-	t.Cleanup(srv.Close)
+	srv, st := newServer(t, false)
 	type check struct {
 		Channel, Latest string
 		Newer           bool

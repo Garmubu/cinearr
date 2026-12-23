@@ -3,11 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
-	"io"
-	"log"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -15,17 +12,13 @@ import (
 	"time"
 
 	"cinearr/internal/lists"
-	"cinearr/internal/store"
-	"cinearr/internal/tmdb"
 )
 
 // listApp is an App on a fake TMDB, with a JSON list whose content the test
 // changes.
 func listApp(t *testing.T, tm *httptest.Server) (*App, *string, lists.Config) {
 	t.Helper()
-	old := tmdb.APIBase
-	tmdb.APIBase = tm.URL
-	t.Cleanup(func() { tmdb.APIBase = old; tm.Close() })
+	useTMDB(t, tm)
 	var mu sync.Mutex
 	body := new(string)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -34,18 +27,15 @@ func listApp(t *testing.T, tm *httptest.Server) (*App, *string, lists.Config) {
 		fmt.Fprint(w, *body)
 	}))
 	t.Cleanup(srv.Close)
-	st, err := store.Open(filepath.Join(t.TempDir(), "data"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := testApp(t)
 	cfg := lists.Config{ID: "l1", Kind: "custom", Name: "My list", Enabled: true, Settings: map[string]string{"url": srv.URL}}
-	s := st.Settings()
+	s := a.Store.Settings()
 	s.TMDBKey = "key"
 	s.ImportLists = []lists.Config{cfg}
-	if err := st.SaveSettings(s); err != nil {
+	if err := a.Store.SaveSettings(s); err != nil {
 		t.Fatal(err)
 	}
-	return New(st, log.New(io.Discard, "", 0)), body, cfg
+	return a, body, cfg
 }
 
 func historyWith(a *App, part string) []string {
