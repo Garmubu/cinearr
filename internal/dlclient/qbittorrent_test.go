@@ -1,4 +1,4 @@
-package qbit
+package dlclient
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 )
 
 // Recent qBittorrent versions answer 204 No Content instead of "200 Ok.".
-func TestNoContentResponses(t *testing.T) {
+func TestQBittorrentAnswers(t *testing.T) {
 	for _, code := range []int{http.StatusOK, http.StatusNoContent} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
@@ -33,13 +33,10 @@ func TestNoContentResponses(t *testing.T) {
 		}))
 		c := New(Settings{URL: srv.URL, Username: "u", Password: "p"})
 		ctx := context.Background()
-		if v, err := c.Version(ctx); err != nil || v != "v5.1.2" {
-			t.Fatalf("HTTP %d: version %q %v", code, v, err)
+		if res, err := c.Test(ctx); err != nil || res.Version != "v5.1.2" || res.Warning != "" { // the category too
+			t.Fatalf("HTTP %d: test %+v %v", code, res, err)
 		}
-		if err := c.EnsureCategory(ctx); err != nil {
-			t.Fatalf("HTTP %d: category %v", code, err)
-		}
-		if err := c.AddMagnet(ctx, "magnet:?xt=urn:btih:C9E15763F722F23E98A29DECDFAE341B98D53056", AddOptions{}); err != nil {
+		if err := c.Add(ctx, AddRequest{Magnet: "magnet:?xt=urn:btih:C9E15763F722F23E98A29DECDFAE341B98D53056"}); err != nil {
 			t.Fatalf("HTTP %d: add %v", code, err)
 		}
 		srv.Close()
@@ -47,7 +44,7 @@ func TestNoContentResponses(t *testing.T) {
 	// wrong credentials still fail
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "Fails.") }))
 	defer srv.Close()
-	if _, err := New(Settings{URL: srv.URL}).Version(context.Background()); !errors.Is(err, ErrAuth) {
+	if _, err := New(Settings{URL: srv.URL}).Test(context.Background()); !errors.Is(err, errQBitAuth) {
 		t.Fatalf("bad credentials: %v", err)
 	}
 }

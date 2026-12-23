@@ -338,7 +338,7 @@ func (t delugeTorrent) normalise() Torrent {
 	r := Torrent{
 		Hash: strings.ToUpper(t.Hash), Name: t.Name, Size: t.TotalSize, Progress: t.Progress / 100, DlSpeed: int64(t.DownloadRate),
 		UpSpeed: int64(t.UploadRate), ETA: int64(t.ETA), Seeds: t.NumSeeds, Peers: known(t.NumPeers), SwarmSeeds: known(t.TotalSeeds),
-		SwarmPeers: known(t.TotalPeers), ContentPath: joinRemote(t.SavePath, t.Name), State: t.State, Ratio: known(t.Ratio),
+		SwarmPeers: known(t.TotalPeers), ContentPath: JoinRemote(t.SavePath, t.Name), State: t.State, Ratio: known(t.Ratio),
 	}
 	if t.State == "Error" {
 		r.Message = t.Message

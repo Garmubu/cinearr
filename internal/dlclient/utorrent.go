@@ -291,7 +291,7 @@ func (t utTorrent) normalise() Torrent {
 		if baseName(t.SavePath) == t.Name {
 			r.ContentPath = t.SavePath
 		} else {
-			r.ContentPath = joinRemote(t.SavePath, t.Name)
+			r.ContentPath = JoinRemote(t.SavePath, t.Name)
 		}
 	}
 	has := func(f int) bool { return t.Status&f != 0 }

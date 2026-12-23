@@ -80,7 +80,6 @@ internal/
   dlclient/             torrent clients behind one interface: qbittorrent, transmission, deluge, utorrent, builtin (the integrated client); crossseed.go: Seeder (add paused over existing data, check, start or remove without data), never used by Add; testdata/requests: the requests of every client, compared with references (non-regression)
   crossseed/            cross-seed: strict comparison of two torrents (match.go), crossseeds.json (state.go) and crossseed-reports.json (reports.go), created only when it runs, pace of the requests (limit.go)
   bt/                   integrated BitTorrent client (beta): meta.go (metainfo, safe paths), storage.go (files, single writer), wire.go and peer.go (peer protocol), tracker.go (HTTP and UDP), runner.go (loop of a torrent: pieces, choking, ut_metadata, seeding), session.go (queue of one download at a time, persistence, incoming connections)
-  qbit/                 qBittorrent Web API client (used by dlclient)
   tmdb/                 TMDB client: tmdb.go (films), tv.go (series, seasons), titles.go (alternative titles and translations of both), entries.go (lists, collections, credits, find by id)
   lists/                import lists (Radarr's and Sonarr's): Letterboxd, Trakt, TMDB, RSS, JSON, Radarr/Sonarr, CSV files; resolve.go finds the TMDB id of a title
   subtitles/            Bazarr scores (subtitles.go), provider catalog (catalog.go), providers; lang.go: language codes, language of a file name or of a subtitle text

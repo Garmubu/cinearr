@@ -367,8 +367,8 @@ func TestJoinRemote(t *testing.T) {
 		{`D:\Torrents\`, "Film", `D:\Torrents\Film`},
 		{"", "Film", "Film"},
 	} {
-		if got := joinRemote(c[0], c[1]); got != c[2] {
-			t.Errorf("joinRemote(%q, %q) = %q", c[0], c[1], got)
+		if got := JoinRemote(c[0], c[1]); got != c[2] {
+			t.Errorf("JoinRemote(%q, %q) = %q", c[0], c[1], got)
 		}
 	}
 }
