@@ -2,18 +2,13 @@ package api
 
 import (
 	"encoding/json"
-	"io"
-	"log"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"cinearr/internal/app"
-	"cinearr/internal/store"
 )
 
 // The Recycle bin tab lists the bins and deletes the items named by their
@@ -21,10 +16,7 @@ import (
 func TestRecycleRoutes(t *testing.T) {
 	dir := t.TempDir()
 	films := filepath.Join(dir, "Films")
-	st, err := store.Open(filepath.Join(dir, "data"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	srv, st := newServer(t, false)
 	s := st.Settings()
 	s.LibraryPath = films
 	if err := st.SaveSettings(s); err != nil {
@@ -37,8 +29,6 @@ func TestRecycleRoutes(t *testing.T) {
 	if err := os.WriteFile(video, make([]byte, 100), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer((&Server{App: app.New(st, log.New(io.Discard, "", 0)), UI: fstest.MapFS{}}).Handler())
-	defer srv.Close()
 
 	resp, err := http.Get(srv.URL + "/api/recycle")
 	if err != nil {

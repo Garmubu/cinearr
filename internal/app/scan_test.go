@@ -15,7 +15,6 @@ import (
 
 	"cinearr/internal/model"
 	"cinearr/internal/store"
-	"cinearr/internal/tmdb"
 )
 
 func fakeTMDB() *httptest.Server {
@@ -76,11 +75,7 @@ func touch(t *testing.T, p string) {
 // The scan finds films in folders and at the root, files moved by hand,
 // subtitles added next to the videos, deleted files, and series episodes.
 func TestScanLibrary(t *testing.T) {
-	srv := fakeTMDB()
-	defer srv.Close()
-	old := tmdb.APIBase
-	tmdb.APIBase = srv.URL
-	defer func() { tmdb.APIBase = old }()
+	useTMDB(t, fakeTMDB())
 
 	dir := t.TempDir()
 	films, series := filepath.Join(dir, "Films"), filepath.Join(dir, "Series")
@@ -98,10 +93,8 @@ func TestScanLibrary(t *testing.T) {
 	touch(t, filepath.Join(series, "Twin Peaks (1990)", "Extras", "Twin Peaks - S02E02 - Bonus.mkv"))
 	touch(t, filepath.Join(series, ".Trash-1000", "Twin Peaks - S02E03.mkv"))
 
-	st, err := store.Open(filepath.Join(dir, "data"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := testApp(t)
+	st := a.Store
 	s := st.Settings()
 	s.SetupDone, s.TMDBKey, s.LibraryPath, s.SeriesPath = true, "k", films, series
 	_ = st.SaveSettings(s)
@@ -109,7 +102,6 @@ func TestScanLibrary(t *testing.T) {
 	touch(t, filepath.Join(films, "Gone (2001)", "keep.txt"))
 	_ = st.PutMovie(model.Movie{TmdbID: 1, Title: "Gone", Year: 2001, Status: model.StatusAvailable,
 		File: &model.MovieFile{Path: filepath.Join(films, "Gone (2001)", "Gone (2001).mkv")}})
-	a := New(st, log.New(io.Discard, "", 0))
 
 	if !a.StartScan() {
 		t.Fatal("scan not started")
@@ -174,11 +166,7 @@ func TestSkipDir(t *testing.T) {
 
 // A damaged library.json is rebuilt from the films folder.
 func TestRebuildDamagedLibrary(t *testing.T) {
-	srv := fakeTMDB()
-	defer srv.Close()
-	old := tmdb.APIBase
-	tmdb.APIBase = srv.URL
-	defer func() { tmdb.APIBase = old }()
+	useTMDB(t, fakeTMDB())
 
 	dir := t.TempDir()
 	films, data := filepath.Join(dir, "Films"), filepath.Join(dir, "data")
@@ -226,11 +214,7 @@ func TestRebuildDamagedLibrary(t *testing.T) {
 // After a reset, the report of the last scan (which named the folders of
 // the previous configuration) is no longer shown.
 func TestForgetState(t *testing.T) {
-	st, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := New(st, log.New(io.Discard, "", 0))
+	a := testApp(t)
 	a.scan = ScanReport{Finished: time.Now(), Errors: []string{"films folder not readable (old)"}}
 	a.missing["HASH"] = 3
 	a.ForgetState(nil)
@@ -265,11 +249,8 @@ func TestSyncMovieSubtitles(t *testing.T) {
 	touch(t, video)
 	fr := filepath.Join(dir, "Inception (2010)", "Inception (2010).fr.srt")
 	touch(t, fr)
-	st, err := store.Open(filepath.Join(dir, "data"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	a := New(st, log.New(io.Discard, "", 0))
+	a := testApp(t)
+	st := a.Store
 	if err := st.PutMovie(model.Movie{TmdbID: 27205, Title: "Inception", File: &model.MovieFile{Path: video},
 		Subtitles: []model.SubtitleFile{{Path: fr, Language: "fr"}}}); err != nil {
 		t.Fatal(err)
@@ -311,23 +292,16 @@ func TestSyncMovieSubtitles(t *testing.T) {
 // Wanted when the user had added it. A year that matches no film keeps the
 // link, with a note; a TMDB id in the name wins.
 func TestScanYearOfFolder(t *testing.T) {
-	srv := fakeTMDB()
-	defer srv.Close()
-	old := tmdb.APIBase
-	tmdb.APIBase = srv.URL
-	defer func() { tmdb.APIBase = old }()
+	useTMDB(t, fakeTMDB())
 	dir := t.TempDir()
 	films := filepath.Join(dir, "Films")
 	touch(t, filepath.Join(films, "Ubu roi", "Ubu.Roi.mkv"))
 	touch(t, filepath.Join(films, "Ubu roi", "Ubu.Roi.fr.srt"))
-	st, err := store.Open(filepath.Join(dir, "data"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := testApp(t)
+	st := a.Store
 	s := st.Settings()
 	s.TMDBKey, s.LibraryPath = "k", films
 	_ = st.SaveSettings(s)
-	a := New(st, log.New(io.Discard, "", 0))
 	scan := func() ScanReport {
 		var r ScanReport
 		a.scanFilms(context.Background(), films, &r)

@@ -196,19 +196,7 @@ func TestCrossSeedNothingSearched(t *testing.T) {
 		t.Errorf("source stopped: %+v", r)
 	}
 	// another client, stopped, or with the source half downloaded
-	client := func(state string) *httptest.Server {
-		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch r.URL.Path {
-			case "/api/v2/auth/login":
-				w.Write([]byte("Ok."))
-			case "/api/v2/app/webapiVersion":
-				w.Write([]byte("2.9.3"))
-			case "/api/v2/torrents/info":
-				json.NewEncoder(w).Encode([]map[string]any{{"hash": strings.ToLower(f.source), "state": state, "progress": 0.5}})
-			}
-		}))
-	}
-	srv := client("downloading")
+	srv := fakeQBittorrent(t, `[{"hash":"`+strings.ToLower(f.source)+`","state":"downloading","progress":0.5}]`, "[]")
 	s := a.Store.Settings()
 	s.Client.Kind, s.Client.URL = "qbittorrent", srv.URL
 	a.Store.SaveSettings(s)

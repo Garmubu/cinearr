@@ -3,29 +3,19 @@ package api
 import (
 	"encoding/json"
 	"io"
-	"log"
 	"net/http"
-	"net/http/httptest"
 	"testing"
-	"testing/fstest"
 
-	"cinearr/internal/app"
 	"cinearr/internal/model"
-	"cinearr/internal/store"
 )
 
 // The films and series sent to the interface leave out their alternative
 // titles; the library keeps them for the searches.
 func TestLibraryWithoutAlternativeTitles(t *testing.T) {
-	st, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	srv, st := newServer(t, false)
 	titles := []string{"Origen", "El origen", "盗梦空间"}
 	_ = st.PutMovie(model.Movie{TmdbID: 27205, Title: "Inception", AlternativeTitles: titles})
 	_ = st.PutSeries(model.Series{TmdbID: 1920, Title: "Twin Peaks", AlternativeTitles: titles})
-	srv := httptest.NewServer((&Server{App: app.New(st, log.New(io.Discard, "", 0)), UI: fstest.MapFS{}}).Handler())
-	defer srv.Close()
 	for _, path := range []string{"/api/movies", "/api/movies/27205", "/api/series/1920"} {
 		resp, err := http.Get(srv.URL + path)
 		if err != nil {
