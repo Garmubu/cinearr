@@ -66,6 +66,7 @@ internal/
     recycle.go          recycle bin of the library folders; recycle_bin.go lists the bins and empties them (day folders only, links never followed)
     media.go            subtitles (search, save, automatic) and playback of a film or an episode
     lists.go            import lists: reading every ListIntervalHours, additions, titles already handled, CSV file import
+    downloads.go        rows of the Downloads page (one per torrent, whatever the client), files and trackers of a torrent (never the address of a tracker: it holds the passkey)
     shares.go           integrated client: space its imported torrents take (hard link or copy), deletion of their files without ever a file of the library (keeper)
     crossseed.go        cross-seed (off by default): queue of the sources after the import, search on the trackers ticked, candidates, hard links, followed with their source; nothing runs while it is off
     crossseed_activity.go reports of the searches (Activity), searches made again after an error, catch-up, titles concerned

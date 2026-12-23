@@ -149,7 +149,7 @@ with sync_playwright() as p:
     pg.click('.hero [data-act=manual]'); pg.wait_for_selector('.modal table', timeout=60000); shot('manual-search')
     pg.keyboard.press('Escape')
     time.sleep(10)  # downloads in progress
-    pg.goto(BASE + '#/downloads'); pg.wait_for_selector('#dl .item'); shot('downloads')
+    pg.goto(BASE + '#/downloads'); pg.wait_for_selector('#dl .dl-row'); shot('downloads')
     time.sleep(40)  # the demo downloads finish and are imported
     pg.goto(BASE + '#/movie/45745'); pg.wait_for_selector('.hero h1'); shot('movie')
     pg.goto(BASE + '#/series/33838'); pg.wait_for_selector('table.eps')

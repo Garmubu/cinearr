@@ -231,6 +231,11 @@ type utTorrent struct {
 	DownSpeed      int64
 	ETA            int64
 	SeedsConnected int
+	PeersConnected int // without the seeds
+	SwarmSeeds     int
+	SwarmPeers     int
+	UpSpeed        int64
+	Ratio          int // per mille
 	Remaining      int64
 	StatusMessage  string
 	SavePath       string
@@ -261,9 +266,14 @@ func parseUTorrent(row []json.RawMessage) (utTorrent, bool) {
 	t.Name = str(2)
 	t.Size = num(3)
 	t.Progress = int(num(4))
+	t.Ratio = int(num(7))
+	t.UpSpeed = num(8)
 	t.DownSpeed = num(9)
 	t.ETA = num(10)
+	t.PeersConnected = int(num(12))
+	t.SwarmPeers = int(num(13))
 	t.SeedsConnected = int(num(14))
+	t.SwarmSeeds = int(num(15))
 	t.Remaining = num(18)
 	t.StatusMessage = str(21)
 	t.SavePath = str(26)
@@ -274,7 +284,8 @@ func parseUTorrent(row []json.RawMessage) (utTorrent, bool) {
 func (t utTorrent) normalise() Torrent {
 	r := Torrent{
 		Hash: t.Hash, Name: t.Name, Size: t.Size, Progress: float64(t.Progress) / 1000, DlSpeed: t.DownSpeed,
-		ETA: t.ETA, Seeds: t.SeedsConnected, State: t.StatusMessage,
+		UpSpeed: t.UpSpeed, ETA: t.ETA, Seeds: t.SeedsConnected, Peers: known(t.PeersConnected), SwarmSeeds: known(t.SwarmSeeds),
+		SwarmPeers: known(t.SwarmPeers), Ratio: known(float64(t.Ratio) / 1000), State: t.StatusMessage,
 	}
 	if t.SavePath != "" {
 		if baseName(t.SavePath) == t.Name {
@@ -325,6 +336,24 @@ func (c *utorrent) Torrents(ctx context.Context, hashes []string) ([]Torrent, er
 		if ok && want[t.Hash] {
 			list = append(list, t.normalise())
 		}
+	}
+	return list, nil
+}
+
+// Trackers lists the trackers of a torrent; µTorrent does not tell their
+// state.
+func (c *utorrent) Trackers(ctx context.Context, hash string) ([]Tracker, error) {
+	var out struct {
+		Props []struct {
+			Trackers string `json:"trackers"` // one address per line, tiers separated by an empty line
+		} `json:"props"`
+	}
+	if err := c.request(ctx, pairs{{"action", "getprops"}, {"hash", strings.ToUpper(hash)}}, nil, "", &out); err != nil || len(out.Props) == 0 {
+		return nil, err
+	}
+	var list []Tracker
+	for _, u := range strings.Fields(out.Props[0].Trackers) {
+		list = append(list, newTracker(u, ""))
 	}
 	return list, nil
 }

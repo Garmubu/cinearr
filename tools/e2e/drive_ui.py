@@ -411,7 +411,7 @@ with sync_playwright() as p:
     code = pg.evaluate("([u, b]) => fetch(u, {method: 'POST', headers: {'X-Cinearr': '1', 'Content-Type': 'application/json'}, body: JSON.stringify(b)}).then(r => r.status)",
                        ['/api/movies/27205/grab', rel])
     assert code == 200, code
-    pg.goto(BASE + '#/downloads'); pg.wait_for_selector('#bt .item', timeout=15000)
+    pg.goto(BASE + '#/downloads'); pg.wait_for_selector('#dl .dl-row [data-act=bt-pause], #dl .dl-row [data-act=bt-stop]', timeout=15000)
     for _ in range(300):
         m = [x for x in pg.evaluate("fetch('/api/movies').then(r => r.json())") if x['tmdbId'] == 27205][0]
         if m['status'] == 'available' and (m.get('file') or {}).get('releaseTitle', '').endswith('-REAL'):
@@ -419,24 +419,58 @@ with sync_playwright() as p:
         time.sleep(.2)
     assert m['status'] == 'available' and m['file']['releaseTitle'].endswith('-REAL'), (m['status'], m.get('file'), m.get('statusMessage'))
     assert m['file']['size'] == 64 << 20
-    wait_text(pg, '#bt', 'Partage')
-    text = pg.inner_text('#bt')
-    assert 'envoyé : 0 o' in text and 'ratio 0.00' in text and 'partagé depuis' in text and 'Sources : 0 connectées sur 1' in text, text
-    pg.click('#bt [data-act=bt-open]'); wait_text(pg, '#bt .bt-details', 'Indexeur : indexeur:Demo Tracker')
-    assert 'Tracker : Public' in pg.inner_text('#bt .bt-details'), pg.inner_text('#bt .bt-details')
+    wait_text(pg, '#dl', 'Partage')
+    # one row for the torrent, now a file of the library, with its columns
+    assert pg.locator('#dl .dl-row').count() == 1, pg.inner_text('#dl')
+    cell = lambda c: pg.inner_text(f'#dl .dl-row .c-{c}').strip()
+    assert 'Inception (2010)' in cell('name') and 'x264-REAL' in cell('name'), cell('name')
+    assert [cell(c) for c in ('size', 'progress', 'state', 'seeds', 'eta', 'ratio')] == ['64 Mo', '100 %', 'Partage', '0 (1)', '–', '0,00'], pg.inner_text('#dl .dl-row')
+    assert 'à l’écoute sur le port 7991' in pg.inner_text('#dl-top'), pg.inner_text('#dl-top')
+    pg.click('#dl .dl-row .c-size'); wait_text(pg, '#dl', 'Inception · Même fichier que la bibliothèque (aucune place en plus)')
+    text = pg.inner_text('#dl .dl-details')
+    for part in ('Demo Tracker', 'Public', 'partagé depuis', info['btDownloads']):
+        assert part in text, (part, text)
+    pg.click('#dl [data-act=dl-tab][data-t=files]'); wait_text(pg, '#dl .dl-details', '.mkv')
+    pg.click('#dl [data-act=dl-tab][data-t=trackers]'); wait_text(pg, '#dl .dl-details', 'Fonctionne')
+    assert '/announce' not in pg.inner_text('#dl .dl-details'), pg.inner_text('#dl .dl-details')
     pg.screenshot(path=shots + '29g-builtin-downloads.png')
-    assert 'Dans la bibliothèque : Inception · Même fichier que la bibliothèque (aucune place en plus)' in pg.inner_text('#bt'), pg.inner_text('#bt')
-    pg.click('#bt [data-act=bt-stop]'); wait_text(pg, '#bt .item .tag', 'Terminé')
-    pg.click('#bt [data-act=bt-resume]'); wait_text(pg, '#bt .item .tag', 'Partage')
-    pg.click('#bt [data-act=bt-remove]'); pg.wait_for_selector('.modal [data-yes]')
+    pg.click('#dl [data-act=bt-stop]'); wait_text(pg, '#dl .dl-row .tag', 'Terminé')
+    assert pg.query_selector('#dl .dl-details'), 'details closed by a refresh'
+    pg.click('#dl [data-act=bt-resume]'); wait_text(pg, '#dl .dl-row .tag', 'Partage')
+    pg.click('#dl [data-act=bt-remove]'); pg.wait_for_selector('.modal [data-yes]')
     assert not pg.is_checked('#bt-files')
     pg.click('.modal [data-no]')
-    pg.click('#bt [data-act=bt-unshare]'); pg.wait_for_selector('.modal [data-yes]')
+    pg.click('#dl [data-act=bt-unshare]'); pg.wait_for_selector('.modal [data-yes]')
     assert 'ne libère aucune place' in pg.inner_text('.modal') and 'reste dans la bibliothèque' in pg.inner_text('.modal'), pg.inner_text('.modal')
     pg.click('.modal [data-yes]')
-    wait_text(pg, '#bt', 'Aucun torrent dans le client intégré.')
+    pg.wait_for_selector('#dl .empty')
     assert not os.path.exists(os.path.join(info['btDownloads'], 'Inception.2010.1080p.BluRay.x264-REAL')), 'sharing files left'
     assert os.path.getsize(m['file']['path']) == 64 << 20, 'the film of the library was touched'
+
+    # ---- many torrents: filter, sort, scroll and details stay across the
+    # refreshes, the sort across the visits
+    many = [{'hash': f'{i:040X}', 'name': f'Release.{i}', 'state': ('downloading', 'seeding', 'paused', 'completed', 'error')[i % 5], 'size': (i * 37 % 200 + 1) << 30,
+             'progress': 1 if i % 5 in (1, 3) else .5, 'done': i % 5 in (1, 3), 'paused': i % 5 == 2, 'integrated': True, 'seeds': 1, 'peers': 2, 'swarmSeeds': 3, 'downRate': i, 'upRate': 1,
+             'eta': -1, 'ratio': 1, 'added': f'2026-01-01T{i // 60:02d}:{i % 60:02d}:00Z', 'error': 'disque plein' if i % 5 == 4 else ''} for i in range(200)]
+    pg.route('**/api/torrents', lambda r: (many[0].update(downRate=many[0]['downRate'] + 1024), r.fulfill(json={'torrents': many, 'integrated': True, 'port': 1, 'freeable': 0})))
+    names = lambda: [x.split(chr(10))[0] for x in pg.locator('#dl .dl-row .rel-title').all_inner_texts()]
+    pg.goto(BASE + '#/downloads'); pg.wait_for_selector('#dl .dl-row >> nth=199')
+    assert names()[0] == 'Release.195' and '2 (–)' in pg.inner_text('#dl .dl-row .c-peers'), names()[:3]  # in progress first, the most recent first
+    assert 'disque plein' in pg.inner_text('#dl .dl-note').lower()
+    assert [x.split()[-1] for x in pg.locator('#dl-filters .chip').all_inner_texts()] == ['200', '40', '40', '40', '40', '40']
+    pg.click('#dl-filters [data-f=seeding]'); assert pg.locator('#dl .dl-row').count() == 40
+    pg.click('#dl [data-act=dl-sort][data-k=size]'); down = names()
+    pg.click('#dl [data-act=dl-sort][data-k=size]'); assert names() == down[::-1] and names() != sorted(names()), names()
+    order = names()
+    row = pg.locator('#dl .dl-row').nth(30); row.scroll_into_view_if_needed(); row.locator('[data-act=dl-open]').click(); pg.wait_for_selector('#dl .dl-details')
+    top = pg.evaluate("document.getElementById('view').scrollTop")
+    assert top > 0
+    time.sleep(3.5)
+    assert pg.evaluate("document.getElementById('view').scrollTop") == top and names() == order and pg.locator('#dl .dl-details').count() == 1, 'state lost by a refresh'
+    pg.goto(BASE + '#/activity'); pg.reload(); pg.goto(BASE + '#/downloads'); pg.wait_for_selector('#dl .dl-row >> nth=199')
+    assert pg.get_attribute('#dl th.c-size', 'aria-sort') == 'ascending'
+    pg.click('#dl [data-act=dl-sort][data-k=size]'); assert names()[0] == 'Release.195', names()[:3]
+    pg.unroute('**/api/torrents')
 
     # ---- update notice: a small window at the start, never blocking
     pg.route('**/api/update/notice', lambda r: r.fulfill(status=200, content_type='application/json',
@@ -544,7 +578,7 @@ with sync_playwright() as p:
     pg.screenshot(path=shots + '29h-cross-seed-page.png')
     pg.click('.cs-answer a'); pg.wait_for_selector('[data-t="cross-seed"].active'); pg.wait_for_selector('#act .cs-res')
     assert 'Inception' in pg.inner_text('#act') and 'À la demande' in pg.inner_text('#act'), pg.inner_text('#act')
-    pg.wait_for_function("document.querySelector('.cs-top').innerText.includes('concernés')")
+    wait_text(pg, '.cs-top', 'concernés')
     pg.screenshot(path=shots + '29i-cross-seed-activity.png')
     print('cross-seed:', pg.inner_text('#act').replace(chr(10), ' | ')[:400])
     cross_seed(False)

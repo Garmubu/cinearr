@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,6 +59,16 @@ type Stats struct {
 	HavePieces             int
 	StalledFor             time.Duration
 	TrackerError           string
+	Trackers               []TrackerStatus
+}
+
+// TrackerStatus is a tracker of a torrent. Its URL often holds the passkey
+// of the user: it is never shown whole.
+type TrackerStatus struct {
+	URL          string
+	Answered     bool // at least once since the torrent runs
+	Seeds, Peers int  // announced
+	Error        string
 }
 
 // Torrent is a torrent of the session (its fields are guarded by the
@@ -691,6 +702,29 @@ func (s *Session) Files(hash string) ([]FileEntry, error) {
 		if !f.Pad {
 			out = append(out, f)
 		}
+	}
+	return out, nil
+}
+
+// Trackers lists the trackers of a torrent, with what they answered while
+// it runs.
+func (s *Session) Trackers(hash string) ([]TrackerStatus, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, err := s.find(hash)
+	if err != nil {
+		return nil, err
+	}
+	if t.run != nil && len(t.stats.Trackers) > 0 {
+		return slices.Clone(t.stats.Trackers), nil
+	}
+	urls := t.trackers
+	if t.meta != nil {
+		urls = mergeTrackers(t.meta.Trackers, urls)
+	}
+	out := make([]TrackerStatus, len(urls))
+	for i, u := range urls {
+		out[i].URL = u
 	}
 	return out, nil
 }

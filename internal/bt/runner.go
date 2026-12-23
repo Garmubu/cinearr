@@ -5,14 +5,17 @@ import (
 	"crypto/sha1"
 	"encoding/binary"
 	"errors"
+	"maps"
 	"math/rand/v2"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync/atomic"
 	"time"
 
+	"cinearr/internal/diag"
 	"cinearr/internal/proxy"
 	"cinearr/internal/torrent"
 )
@@ -63,6 +66,7 @@ type candidate struct {
 }
 
 type trackerInfo struct {
+	answered          bool
 	seeders, leechers int
 	err               string
 }
@@ -1174,7 +1178,9 @@ func (r *runner) publish() {
 			st.Seeds++
 		}
 	}
-	for _, t := range r.trackers {
+	for _, u := range slices.Sorted(maps.Keys(r.trackers)) {
+		t := r.trackers[u]
+		st.Trackers = append(st.Trackers, TrackerStatus{URL: u, Answered: t.answered, Seeds: t.seeders, Peers: t.leechers, Error: t.err})
 		st.SwarmSeeds = max(st.SwarmSeeds, t.seeders)
 		st.SwarmPeers = max(st.SwarmPeers, t.leechers)
 		if t.err != "" && st.TrackerError == "" {
@@ -1280,10 +1286,11 @@ func (r *runner) trackerDone(tr trackerResult) {
 		return
 	}
 	if tr.err != nil {
-		info.err = tr.err.Error()
+		// an HTTP error holds the address of the tracker, with its passkey
+		info.err = diag.RedactLinks(tr.err.Error())
 		return
 	}
-	info.err, info.seeders, info.leechers = "", tr.res.seeders, tr.res.leechers
+	info.answered, info.err, info.seeders, info.leechers = true, "", tr.res.seeders, tr.res.leechers
 	for _, a := range tr.res.peers {
 		if _, ok := r.known[a]; !ok && len(r.known) < maxKnown {
 			r.known[a] = &candidate{}

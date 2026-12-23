@@ -10,6 +10,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - **Results of the cross-seed** (only when it is on): *Activity › Cross-seed* shows what each search gave, tracker by tracker, and how many films and episodes are concerned; the button **Find where to share** shows its result on the page.
 - Cross-seed: a tracker that did not answer was recorded as searched and left alone for 30 days. The search is now made again later, after a pause that grows with the failures. The search of the existing downloads no longer counts the torrents that have left the torrent client.
 - Torznab indexers (Prowlarr, Jackett): an error answered by the site, such as a refused key, is shown instead of a search without result.
+- ***Downloads* page** in one table, as in a torrent client: size, progress, status, seeds, peers, down and up speeds, time left and ratio each have their column, with filters, a sort by column and the details of each torrent (general, files, trackers). A torrent of the integrated client no longer appears twice, and the peers, the up speed and the ratio are also shown with qBittorrent, Transmission, Deluge and µTorrent.
 
 ## [0.8.0]
 

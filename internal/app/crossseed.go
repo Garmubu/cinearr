@@ -641,7 +641,7 @@ func (a *App) CrossSeedsOf(ctx context.Context, r Ref) []CrossSeed {
 	for i := range out {
 		for _, t := range list {
 			if strings.EqualFold(t.Hash, out[i].Hash) {
-				out[i].State, out[i].Ratio = "seeding", t.Ratio
+				out[i].State, out[i].Ratio = "seeding", max(t.Ratio, 0)
 				switch {
 				case t.Status == "queued":
 					out[i].State = "checking"
@@ -715,23 +715,11 @@ func (a *App) SearchCrossSeeds(r Ref, season int) (int, error) {
 // for 0) still seeding: a season pack is searched as a season, a single
 // episode as an episode.
 func seasonJobs(s model.Series, season int, kind string) []csJob {
-	type src struct{ keys []model.EpisodeKey }
-	by := map[string]*src{}
-	for e := range s.AllEpisodes() {
-		if e.File == nil || e.File.TorrentHash == "" || (season != 0 && e.Season != season) {
-			continue
-		}
-		h := strings.ToUpper(e.File.TorrentHash)
-		if by[h] == nil {
-			by[h] = &src{}
-		}
-		by[h].keys = append(by[h].keys, model.EpisodeKey{Season: e.Season, Episode: e.Number})
-	}
 	var jobs []csJob
-	for h, x := range by {
-		j := csJob{ref: SeriesRef(s.TmdbID), source: h, season: x.keys[0].Season, kind: kind}
-		if len(x.keys) == 1 {
-			j.episode = x.keys[0].Episode
+	for _, t := range seasonTorrents(s, season) {
+		j := csJob{ref: SeriesRef(s.TmdbID), source: t.hash, season: t.keys[0].Season, kind: kind}
+		if len(t.keys) == 1 {
+			j.episode = t.keys[0].Episode
 		}
 		jobs = append(jobs, j)
 	}
@@ -739,4 +727,32 @@ func seasonJobs(s model.Series, season int, kind string) []csJob {
 		return jobs[i].season < jobs[k].season || jobs[i].season == jobs[k].season && jobs[i].episode < jobs[k].episode
 	})
 	return jobs
+}
+
+// episodesTorrent is a torrent with the episodes of the library that come
+// from it.
+type episodesTorrent struct {
+	hash string
+	keys []model.EpisodeKey
+}
+
+// seasonTorrents lists the torrents the episodes of a season (every season
+// for 0) come from.
+func seasonTorrents(s model.Series, season int) []episodesTorrent {
+	var out []episodesTorrent
+	at := map[string]int{}
+	for e := range s.AllEpisodes() {
+		if e.File == nil || e.File.TorrentHash == "" || (season != 0 && e.Season != season) {
+			continue
+		}
+		h := strings.ToUpper(e.File.TorrentHash)
+		i, ok := at[h]
+		if !ok {
+			i = len(out)
+			at[h] = i
+			out = append(out, episodesTorrent{hash: h})
+		}
+		out[i].keys = append(out[i].keys, model.EpisodeKey{Season: e.Season, Episode: e.Number})
+	}
+	return out
 }

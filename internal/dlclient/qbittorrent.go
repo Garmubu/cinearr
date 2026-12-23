@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
 	"cinearr/internal/qbit"
 )
@@ -82,10 +83,36 @@ func (q *qbitClient) Torrents(ctx context.Context, hashes []string) ([]Torrent, 
 		}
 		out = append(out, Torrent{
 			Hash: strings.ToUpper(t.Hash), Name: t.Name, Size: t.Size, Progress: t.Progress, DlSpeed: t.DlSpeed, ETA: eta,
-			Seeds: t.NumSeeds, Status: status, Completed: completed,
+			Seeds: t.NumSeeds, Peers: known(t.NumLeechs), SwarmSeeds: known(t.NumComplete), SwarmPeers: known(t.NumIncomplete),
+			UpSpeed: t.UpSpeed, Status: status, Completed: completed,
 			SeedingDone: t.State == "pausedUP" || t.State == "stoppedUP",
-			ContentPath: content, State: t.State, Ratio: t.Ratio,
+			ContentPath: content, State: t.State, Ratio: known(t.Ratio),
 		})
+	}
+	return out, nil
+}
+
+func (q *qbitClient) Trackers(ctx context.Context, hash string) ([]Tracker, error) {
+	list, err := q.c.Trackers(ctx, hash)
+	if err != nil {
+		return nil, err
+	}
+	var out []Tracker
+	for _, t := range list {
+		if strings.HasPrefix(t.URL, "**") {
+			continue // DHT, PeX, LSD
+		}
+		x := newTracker(t.URL, "")
+		switch {
+		case t.Status == 1:
+			x.Status = TrackerWaiting
+		case t.Status == 2 || t.Status == 3:
+			x.Status = TrackerWorking
+		case t.Status >= 4:
+			x.Status, x.Message = TrackerError, diag.RedactLinks(t.Msg)
+		}
+		x.Seeds, x.Peers = known(t.NumSeeds), known(t.NumLeechs)
+		out = append(out, x)
 	}
 	return out, nil
 }

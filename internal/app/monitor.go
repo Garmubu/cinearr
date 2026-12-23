@@ -165,13 +165,19 @@ func clientError(dc dlclient.Client, t dlclient.Torrent) string {
 
 func progress(d *model.Download, t dlclient.Torrent) {
 	d.Progress, d.State, d.ETA, d.DlSpeed, d.Seeds = t.Progress, t.Status, t.ETA, t.DlSpeed, t.Seeds
-	d.Peers = nil
-	if t.PeersKnown {
-		d.Peers = &t.Peers
-	}
+	d.Peers, d.SwarmSeeds, d.SwarmPeers = told(t.Peers), told(t.SwarmSeeds), told(t.SwarmPeers)
+	d.UpSpeed, d.Ratio = told(t.UpSpeed), told(t.Ratio)
 	if t.Size > 0 {
 		d.Size = t.Size
 	}
+}
+
+// told is a value the torrent client gives, nil when it does not.
+func told[T int | int64 | float64](v T) *T {
+	if v < 0 {
+		return nil
+	}
+	return &v
 }
 
 // syncDownload follows one download: progress, content check, error,

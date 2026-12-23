@@ -91,7 +91,8 @@ func (c *builtin) Torrents(ctx context.Context, hashes []string) ([]Torrent, err
 			continue
 		}
 		t := Torrent{Hash: st.Hash, Name: st.Name, Size: st.Size, Progress: st.Progress, DlSpeed: st.DownRate, ETA: st.ETA,
-			Seeds: st.Seeds, Peers: st.Peers - st.Seeds, PeersKnown: true, Completed: st.Done, SeedingDone: st.SeedingDone, ContentPath: st.ContentPath, Message: st.Error, State: st.State, Ratio: st.Ratio}
+			Seeds: st.Seeds, Peers: st.Peers - st.Seeds, SwarmSeeds: st.SwarmSeeds, SwarmPeers: st.SwarmPeers, UpSpeed: st.UpRate, Ratio: st.Ratio,
+			Completed: st.Done, SeedingDone: st.SeedingDone, ContentPath: st.ContentPath, Message: st.Error, State: st.State}
 		switch st.State {
 		case bt.StateDownloading, bt.StateStalled, bt.StateMetadata, bt.StateQueued, bt.StatePaused:
 			t.Status = st.State
@@ -118,6 +119,31 @@ func (c *builtin) Files(ctx context.Context, hash string) ([]File, error) {
 	out := make([]File, 0, len(files))
 	for _, f := range files {
 		out = append(out, File{Path: f.Path, Size: f.Length})
+	}
+	return out, nil
+}
+
+func (c *builtin) Trackers(ctx context.Context, hash string) ([]Tracker, error) {
+	if c.e == nil {
+		return nil, errNotStarted
+	}
+	list, err := c.e.Trackers(hash)
+	if err != nil {
+		return nil, err
+	}
+	var out []Tracker
+	for _, t := range list {
+		x := newTracker(t.URL, TrackerWaiting)
+		switch {
+		case t.Error != "":
+			x.Status, x.Message = TrackerError, t.Error
+		case t.Answered:
+			x.Status = TrackerWorking
+		}
+		if t.Answered {
+			x.Seeds, x.Peers = t.Seeds, t.Peers
+		}
+		out = append(out, x)
 	}
 	return out, nil
 }

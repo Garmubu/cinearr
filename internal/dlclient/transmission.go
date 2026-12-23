@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
 )
 
@@ -251,7 +252,18 @@ type trTorrent struct {
 	PercentDone      float64 `json:"percentDone"`
 	RateDownload     int64   `json:"rateDownload"`
 	PeersSendingToUs int     `json:"peersSendingToUs"`
-	Files            []struct {
+	PeersGetting     int     `json:"peersGettingFromUs"`
+	RateUpload       int64   `json:"rateUpload"`
+	UploadRatio      float64 `json:"uploadRatio"` // -1 not available, -2 infinite
+	TrackerStats     []struct {
+		Announce      string `json:"announce"`
+		HasAnnounced  bool   `json:"hasAnnounced"`
+		LastSucceeded bool   `json:"lastAnnounceSucceeded"`
+		LastResult    string `json:"lastAnnounceResult"`
+		SeederCount   int    `json:"seederCount"` // -1 unknown
+		LeecherCount  int    `json:"leecherCount"`
+	} `json:"trackerStats"`
+	Files []struct {
 		Name   string `json:"name"`
 		Length int64  `json:"length"`
 	} `json:"files"`
@@ -275,7 +287,8 @@ func (c *transmission) Torrents(ctx context.Context, hashes []string) ([]Torrent
 	args := map[string]any{
 		"ids": lower(hashes),
 		"fields": []string{"hashString", "name", "downloadDir", "totalSize", "leftUntilDone", "isFinished", "eta", "status",
-			"error", "errorString", "percentDone", "rateDownload", "peersSendingToUs"},
+			"error", "errorString", "percentDone", "rateDownload", "peersSendingToUs", "peersGettingFromUs", "rateUpload", "uploadRatio",
+			"trackerStats"},
 	}
 	var out struct {
 		Torrents []trTorrent `json:"torrents"`
@@ -294,10 +307,14 @@ func (c *transmission) Torrents(ctx context.Context, hashes []string) ([]Torrent
 func (t trTorrent) normalise() Torrent {
 	r := Torrent{
 		Hash: strings.ToUpper(t.HashString), Name: t.Name, Size: t.TotalSize, Progress: t.PercentDone,
-		DlSpeed: t.RateDownload, ETA: t.ETA, Seeds: t.PeersSendingToUs, Message: t.ErrorString,
+		DlSpeed: t.RateDownload, UpSpeed: t.RateUpload, ETA: t.ETA, Seeds: t.PeersSendingToUs, Peers: t.PeersGetting,
+		SwarmSeeds: Unknown, SwarmPeers: Unknown, Ratio: known(t.UploadRatio), Message: t.ErrorString,
 		// Transmission replaces ':' in names on disk
 		ContentPath: joinRemote(t.DownloadDir, strings.ReplaceAll(t.Name, ":", "_")),
 		State:       strconv.Itoa(t.Status),
+	}
+	for _, x := range t.TrackerStats {
+		r.SwarmSeeds, r.SwarmPeers = max(r.SwarmSeeds, x.SeederCount), max(r.SwarmPeers, x.LeecherCount)
 	}
 	if r.ETA < 0 {
 		r.ETA = -1
@@ -326,21 +343,47 @@ func (t trTorrent) normalise() Torrent {
 }
 
 func (c *transmission) Files(ctx context.Context, hash string) ([]File, error) {
-	args := map[string]any{"ids": []string{strings.ToLower(hash)}, "fields": []string{"hashString", "files"}}
-	var out struct {
-		Torrents []trTorrent `json:"torrents"`
-	}
-	if err := c.call(ctx, "torrent-get", args, &out); err != nil {
+	t, err := c.one(ctx, hash, "files")
+	if err != nil {
 		return nil, err
 	}
-	if len(out.Torrents) == 0 {
-		return nil, nil
-	}
-	files := make([]File, 0, len(out.Torrents[0].Files))
-	for _, f := range out.Torrents[0].Files {
+	var files []File
+	for _, f := range t.Files {
 		files = append(files, File{Path: f.Name, Size: f.Length})
 	}
 	return files, nil
+}
+
+func (c *transmission) Trackers(ctx context.Context, hash string) ([]Tracker, error) {
+	t, err := c.one(ctx, hash, "trackerStats")
+	if err != nil {
+		return nil, err
+	}
+	var out []Tracker
+	for _, s := range t.TrackerStats {
+		x := newTracker(s.Announce, TrackerWorking)
+		switch {
+		case !s.HasAnnounced:
+			x.Status = TrackerWaiting
+		case !s.LastSucceeded:
+			x.Status, x.Message = TrackerError, diag.RedactLinks(s.LastResult)
+		}
+		x.Seeds, x.Peers = known(s.SeederCount), known(s.LeecherCount)
+		out = append(out, x)
+	}
+	return out, nil
+}
+
+// one asks a field of a torrent (empty when it is not there).
+func (c *transmission) one(ctx context.Context, hash, field string) (trTorrent, error) {
+	args := map[string]any{"ids": []string{strings.ToLower(hash)}, "fields": []string{"hashString", field}}
+	var out struct {
+		Torrents []trTorrent `json:"torrents"`
+	}
+	if err := c.call(ctx, "torrent-get", args, &out); err != nil || len(out.Torrents) == 0 {
+		return trTorrent{}, err
+	}
+	return out.Torrents[0], nil
 }
 
 func (c *transmission) Remove(ctx context.Context, hash string, deleteData bool) error {

@@ -5,34 +5,20 @@ import (
 	"net/http"
 
 	"cinearr/internal/bt"
-	"cinearr/internal/dlclient"
 	"cinearr/internal/i18n"
 )
 
-// torrentRoutes adds the routes of the integrated client: its torrents,
-// with their peers, sources and speeds, and the actions on them.
+// torrentRoutes adds the routes of the Downloads page: its torrents, their
+// files and trackers, and the actions on those of the integrated client.
 func (s *Server) torrentRoutes(h handle) {
 	h("GET /api/torrents", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		st := s.App.Store.Settings()
-		out := map[string]any{"active": st.Client.Kind == dlclient.Builtin, "torrents": []bt.Status{},
-			"proxy": st.Proxy.Torrents && st.Proxy.URL() != nil}
-		if e := s.App.Engine(); e != nil && e.Started() {
-			list := []bt.Status{}
-			for _, t := range e.List() {
-				if !t.SeedOnly { // the cross-seeds are shown on the page of their film
-					list = append(list, t)
-				}
-			}
-			out["torrents"] = list
-			out["port"] = e.Port()
-			shares := s.App.Shares()
-			var freeable int64
-			for _, sh := range shares {
-				freeable += sh.Freeable
-			}
-			out["shares"], out["freeable"] = shares, freeable
-		}
-		return out, nil
+		return s.App.Downloads(), nil
+	})
+	h("GET /api/torrents/{hash}/files", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.App.TorrentFiles(r.Context(), r.PathValue("hash"))
+	})
+	h("GET /api/torrents/{hash}/trackers", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.App.TorrentTrackers(r.Context(), r.PathValue("hash"))
 	})
 	h("POST /api/torrents/{hash}/{action}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		e := s.App.Engine()
