@@ -1,0 +1,124 @@
+{
+  "setupDone": true,
+  "uiLanguage": "fr",
+  "language": "fr-FR",
+  "tmdbKey": "",
+  "downloadClient": {
+    "kind": "qbittorrent",
+    "url": "http://127.0.0.1:35593",
+    "username": "a",
+    "password": "b",
+    "category": "cinearr",
+    "savePath": "/tmp/cinearr-old/bt-downloads",
+    "sequential": true,
+    "ratioLimit": 3,
+    "seedingTimeLimit": 600,
+    "port": 7995,
+    "downLimit": 0,
+    "upLimit": 0
+  },
+  "libraryPath": "/tmp/cinearr-old/library",
+  "seriesPath": "/tmp/cinearr-old/series",
+  "importMode": "hardlink",
+  "removeAfterImport": false,
+  "minFreeSpaceMB": 50,
+  "recycleDays": 12,
+  "rejectedExtensions": [
+    ".iso"
+  ],
+  "pathMappings": null,
+  "searchOnAdd": false,
+  "autoGrab": true,
+  "profile": {
+    "allowed": [
+      4,
+      14,
+      5,
+      6,
+      9,
+      15,
+      3,
+      7
+    ],
+    "cutoff": 7,
+    "upgradesAllowed": true,
+    "preferredLanguages": [
+      "English"
+    ],
+    "requiredLanguages": [],
+    "multiCountsAs": [
+      "English",
+      "Original"
+    ],
+    "minSeeders": 1,
+    "maxSizeGB": 0,
+    "mustContain": null,
+    "mustNotContain": [],
+    "preferred": [
+      {
+        "term": "/\\bHDR10?\\b/",
+        "score": 2
+      }
+    ],
+    "rejectHardcodedSubs": true,
+    "antiFakeMinSize": true
+  },
+  "indexers": [
+    {
+      "id": "demotracker-307547459",
+      "kind": "cardigann",
+      "definitionId": "demotracker",
+      "name": "Demo",
+      "enabled": true,
+      "priority": 25
+    }
+  ],
+  "subtitles": {
+    "auto": true,
+    "languages": [
+      "fr",
+      "en"
+    ],
+    "hearingImpaired": false,
+    "minPercent": 50,
+    "providers": []
+  },
+  "player": {
+    "kind": "",
+    "path": "",
+    "fullscreen": false,
+    "audioLang": "eng,en",
+    "extraArgs": "",
+    "resume": true
+  },
+  "importLists": [
+    {
+      "id": "l1",
+      "kind": "letterboxd",
+      "name": "Ma liste",
+      "enabled": false,
+      "search": false,
+      "settings": {
+        "url": "http://127.0.0.1:32787/user/list/x/"
+      }
+    }
+  ],
+  "listIntervalHours": 6,
+  "proxy": {
+    "type": "",
+    "host": "127.0.0.1",
+    "port": 1,
+    "indexers": true,
+    "metadata": false,
+    "torrents": false
+  },
+  "port": 7979,
+  "debug": false,
+  "updateNotice": true,
+  "crossSeed": {
+    "enabled": true,
+    "indexers": [
+      "demotracker-307547459"
+    ]
+  }
+}

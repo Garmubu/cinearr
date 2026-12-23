@@ -1,3 +1,4 @@
 *.iss text eol=crlf
 *.sh text eol=lf
 packaging/player/** text eol=lf
+internal/app/testdata/** -text

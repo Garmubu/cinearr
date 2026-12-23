@@ -1,0 +1,23 @@
+[
+ {
+  "hash": "A7518166A49033D822E231AFF55F43F512E17771",
+  "name": "Inception.2010.1080p.BluRay.x264-REAL",
+  "savePath": "/tmp/cinearr-old/bt-downloads",
+  "trackers": [
+   "http://127.0.0.1:33725/announce"
+  ],
+  "have": "//////////////////////////////////////////+A",
+  "checkedAt": "2026-12-23T18:59:18.542104575+01:00",
+  "added": "2026-12-23T18:59:18.329262704+01:00",
+  "completed": "2026-12-23T18:59:18.542104454+01:00",
+  "done": true,
+  "sequential": true,
+  "order": 1,
+  "uploaded": 0,
+  "downloaded": 67108894,
+  "seedSeconds": 17,
+  "labels": [
+   "indexeur:Demo"
+  ]
+ }
+]
