@@ -1,12 +1,15 @@
 package app
 
 import (
+	"context"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"cinearr/internal/decision"
+	"cinearr/internal/diag"
 	"cinearr/internal/dlclient"
 	"cinearr/internal/i18n"
 	"cinearr/internal/model"
@@ -103,6 +106,23 @@ func (a *App) replaceFile(old *model.MovieFile, dest string, subs []model.Subtit
 	}
 	a.recycle(old.Path)
 	return kept
+}
+
+// subtitlesAfterImport looks for the subtitles of the film or the episodes
+// just imported, one after the other, when they are automatic.
+func (a *App) subtitlesAfterImport(refs ...Ref) {
+	if !a.Store.Settings().Subtitles.Auto {
+		return
+	}
+	diag.Go("automatic subtitles", func() {
+		for _, r := range refs {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			if err := a.AutoSubtitles(ctx, r); err != nil {
+				a.Log.Printf("automatic subtitles (%s): %v", r, err)
+			}
+			cancel()
+		}
+	})
 }
 
 func removeIfEmpty(dir string) {

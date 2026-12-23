@@ -42,6 +42,19 @@ type origin struct {
 	quiet      bool
 }
 
+// recordAdded adds to the history a film or a series added to the library.
+func (a *App) recordAdded(r Ref, title string, year int, o origin) {
+	switch {
+	case o.quiet:
+	case o.list != "":
+		a.recordFor(r, "added", "%s (%d) added to the library from the list %s", title, year, o.list)
+	case o.file != "":
+		a.recordFor(r, "added", "%s (%d) added to the library from the file %s", title, year, o.file)
+	default:
+		a.recordFor(r, "added", "%s (%d) added to the library", title, year)
+	}
+}
+
 // addMovie adds a film from TMDB, unless it is in the library already
 // (added is then false).
 func (a *App) addMovie(ctx context.Context, tmdbID int, o origin) (m model.Movie, added bool, err error) {
@@ -58,15 +71,7 @@ func (a *App) addMovie(ctx context.Context, tmdbID int, o origin) (m model.Movie
 	if err := a.Store.PutMovie(m); err != nil {
 		return model.Movie{}, false, err
 	}
-	switch {
-	case o.quiet:
-	case o.list != "":
-		a.history(m.TmdbID, "added", "%s (%d) added to the library from the list %s", m.Title, m.Year, o.list)
-	case o.file != "":
-		a.history(m.TmdbID, "added", "%s (%d) added to the library from the file %s", m.Title, m.Year, o.file)
-	default:
-		a.history(m.TmdbID, "added", "%s (%d) added to the library", m.Title, m.Year)
-	}
+	a.recordAdded(MovieRef(m.TmdbID), m.Title, m.Year, o)
 	return m, true, nil
 }
 

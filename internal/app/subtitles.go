@@ -218,19 +218,38 @@ func (a *App) SyncMovieSubtitles(id int) bool {
 	if !ok || m.File == nil {
 		return false
 	}
-	subs, _ := sideSubtitles(m.File.Path, m.Subtitles)
-	if sameSubtitles(subs, m.Subtitles) && m.File.TracksRead {
-		return false
+	found, changed := rereadSubtitles(*m.File, m.Subtitles)
+	if changed {
+		a.Store.UpdateMovie(id, func(x *model.Movie) { x.Subtitles = found.apply(x.File) })
 	}
-	file := *m.File
-	readTracks(&file)
-	a.Store.UpdateMovie(id, func(x *model.Movie) {
-		x.Subtitles = subs
-		if x.File != nil && x.File.Path == file.Path {
-			x.File.Embedded, x.File.TracksRead = file.Embedded, file.TracksRead
-		}
-	})
-	return true
+	return changed
+}
+
+// foundSubtitles are the subtitles read again of a video: the files next to
+// it, and the tracks inside it.
+type foundSubtitles struct {
+	files []model.SubtitleFile
+	video model.MovieFile
+}
+
+// rereadSubtitles reads again the subtitles of a video, and tells whether
+// they changed since old.
+func rereadSubtitles(video model.MovieFile, old []model.SubtitleFile) (foundSubtitles, bool) {
+	files, _ := sideSubtitles(video.Path, old)
+	if sameSubtitles(files, old) && video.TracksRead {
+		return foundSubtitles{}, false
+	}
+	readTracks(&video)
+	return foundSubtitles{files, video}, true
+}
+
+// apply gives the tracks to the file f, when it is still the same video, and
+// returns the subtitle files.
+func (s foundSubtitles) apply(f *model.MovieFile) []model.SubtitleFile {
+	if f != nil && f.Path == s.video.Path {
+		f.Embedded, f.TracksRead = s.video.Embedded, s.video.TracksRead
+	}
+	return s.files
 }
 
 // SyncSeriesSubtitles does the same for every downloaded episode of a series.
@@ -239,22 +258,14 @@ func (a *App) SyncSeriesSubtitles(id int) bool {
 	if !ok {
 		return false
 	}
-	type found struct {
-		subs []model.SubtitleFile
-		file model.MovieFile
-	}
-	updates := map[model.EpisodeKey]found{}
+	updates := map[model.EpisodeKey]foundSubtitles{}
 	for e := range s.AllEpisodes() {
 		if e.File == nil {
 			continue
 		}
-		subs, _ := sideSubtitles(e.File.Path, e.Subtitles)
-		if sameSubtitles(subs, e.Subtitles) && e.File.TracksRead {
-			continue
+		if found, changed := rereadSubtitles(*e.File, e.Subtitles); changed {
+			updates[model.EpisodeKey{Season: e.Season, Episode: e.Number}] = found
 		}
-		file := *e.File
-		readTracks(&file)
-		updates[model.EpisodeKey{Season: e.Season, Episode: e.Number}] = found{subs, file}
 	}
 	if len(updates) == 0 {
 		return false
@@ -262,13 +273,8 @@ func (a *App) SyncSeriesSubtitles(id int) bool {
 	// one write for the whole series
 	a.Store.UpdateSeries(id, func(x *model.Series) {
 		for e := range x.AllEpisodes() {
-			u, ok := updates[model.EpisodeKey{Season: e.Season, Episode: e.Number}]
-			if !ok {
-				continue
-			}
-			e.Subtitles = u.subs
-			if e.File != nil && e.File.Path == u.file.Path {
-				e.File.Embedded, e.File.TracksRead = u.file.Embedded, u.file.TracksRead
+			if u, ok := updates[model.EpisodeKey{Season: e.Season, Episode: e.Number}]; ok {
+				e.Subtitles = u.apply(e.File)
 			}
 		}
 	})

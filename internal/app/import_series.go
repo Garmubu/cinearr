@@ -3,17 +3,16 @@ package app
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"cinearr/internal/decision"
-	"cinearr/internal/diag"
 	"cinearr/internal/dlclient"
 	"cinearr/internal/i18n"
 	"cinearr/internal/model"
@@ -132,20 +131,15 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 	for k, v := range mapped {
 		byFile[v] = append(byFile[v], k)
 	}
-	paths := make([]string, 0, len(byFile))
-	for v := range byFile {
-		paths = append(paths, v)
-	}
-	sort.Strings(paths)
 	type done struct {
 		file model.MovieFile
 		subs []model.SubtitleFile
 	}
 	results := map[model.EpisodeKey]done{}
 	var errs []string
-	for _, src := range paths {
+	for _, src := range slices.Sorted(maps.Keys(byFile)) {
 		keys := byFile[src]
-		sort.Slice(keys, func(i, j int) bool { return keys[i].Episode < keys[j].Episode })
+		slices.SortFunc(keys, model.CompareEpisodes)
 		first := s.Episode(keys[0].Season, keys[0].Episode)
 		if first == nil {
 			continue
@@ -225,31 +219,15 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 	} else {
 		a.seriesHistory(id, "imported", "%s %s: %d episodes imported (%s)", s.Title, dl.Label, len(results), relQ.Name)
 	}
+	imported := slices.SortedFunc(maps.Keys(results), model.CompareEpisodes)
 	if st.ImportMode != "move" {
-		keys := make([]model.EpisodeKey, 0, len(results))
-		for k := range results {
-			keys = append(keys, k)
-		}
-		sort.Slice(keys, func(i, j int) bool {
-			return keys[i].Season < keys[j].Season || keys[i].Season == keys[j].Season && keys[i].Episode < keys[j].Episode
-		})
-		a.crossSeedAfterImport(SeriesRef(id), t.Hash, dl.Indexer, keys)
+		a.crossSeedAfterImport(SeriesRef(id), t.Hash, dl.Indexer, imported)
 	}
-	if st.Subtitles.Auto {
-		keys := make([]model.EpisodeKey, 0, len(results))
-		for k := range results {
-			keys = append(keys, k)
-		}
-		diag.Go("automatic episode subtitles", func() {
-			for _, k := range keys {
-				c, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-				if err := a.AutoSubtitles(c, EpisodeRef(id, k.Season, k.Episode)); err != nil {
-					a.Log.Printf("automatic subtitles (series %d %v): %v", id, k, err)
-				}
-				cancel()
-			}
-		})
+	refs := make([]Ref, len(imported))
+	for i, k := range imported {
+		refs[i] = EpisodeRef(id, k.Season, k.Episode)
 	}
+	a.subtitlesAfterImport(refs...)
 }
 
 func seasonFolder(n int) string {

@@ -3,7 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -142,17 +143,11 @@ func (a *App) AutoSearchEpisodes(ctx context.Context, id int, keys []model.Episo
 
 	// group by season
 	bySeason := map[int][]model.EpisodeKey{}
-	for k := range want {
+	for _, k := range slices.SortedFunc(maps.Keys(want), model.CompareEpisodes) {
 		bySeason[k.Season] = append(bySeason[k.Season], k)
 	}
-	var seasonNums []int
-	for n := range bySeason {
-		seasonNums = append(seasonNums, n)
-	}
-	sort.Ints(seasonNums)
-	for _, n := range seasonNums {
+	for _, n := range slices.Sorted(maps.Keys(bySeason)) {
 		ks := bySeason[n]
-		sort.Slice(ks, func(i, j int) bool { return ks[i].Episode < ks[j].Episode })
 		se := s.SeasonByNumber(n)
 		missing := 0
 		for _, e := range se.Episodes {
@@ -273,13 +268,7 @@ func episodeLabel(keys []model.EpisodeKey) string {
 	if len(keys) == 0 {
 		return ""
 	}
-	ks := append([]model.EpisodeKey(nil), keys...)
-	sort.Slice(ks, func(i, j int) bool {
-		if ks[i].Season != ks[j].Season {
-			return ks[i].Season < ks[j].Season
-		}
-		return ks[i].Episode < ks[j].Episode
-	})
+	ks := slices.SortedFunc(slices.Values(keys), model.CompareEpisodes)
 	first, last := ks[0], ks[len(ks)-1]
 	if len(ks) == 1 {
 		return fmt.Sprintf("S%02dE%02d", first.Season, first.Episode)

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"cinearr/internal/decision"
-	"cinearr/internal/diag"
 	"cinearr/internal/dlclient"
 	"cinearr/internal/i18n"
 	"cinearr/internal/model"
@@ -107,13 +106,5 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 	})
 	a.history(id, "imported", "%s imported into the library (%s)", m.Title, q.Name)
 	a.crossSeedAfterImport(MovieRef(id), hash, m.Download.Indexer, nil)
-	if s.Subtitles.Auto {
-		diag.Go("automatic subtitles", func() {
-			c, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			defer cancel()
-			if err := a.AutoSubtitles(c, MovieRef(id)); err != nil {
-				a.Log.Printf("automatic subtitles (%d): %v", id, err)
-			}
-		})
-	}
+	a.subtitlesAfterImport(MovieRef(id))
 }
