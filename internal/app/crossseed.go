@@ -618,7 +618,8 @@ type CrossSeed struct {
 	Indexer string    `json:"indexer"`
 	Name    string    `json:"name"`
 	Source  string    `json:"source"`
-	State   string    `json:"state"`           // seeding, stopped, checking, missing
+	State   string    `json:"state"`           // seeding, stopped, checking, missing, tracker (it answers an error)
+	Error   string    `json:"error,omitempty"` // what the tracker answers
 	Ratio   float64   `json:"ratio,omitempty"` // when the client tells it
 	Added   time.Time `json:"added"`
 }
@@ -637,7 +638,8 @@ func (a *App) CrossSeedsOf(ctx context.Context, r Ref) []CrossSeed {
 	if len(out) == 0 {
 		return out
 	}
-	list, _ := a.Downloader().Torrents(ctx, hashes)
+	dc := a.Downloader()
+	list, _ := dc.Torrents(ctx, hashes)
 	for i := range out {
 		for _, t := range list {
 			if strings.EqualFold(t.Hash, out[i].Hash) {
@@ -651,7 +653,54 @@ func (a *App) CrossSeedsOf(ctx context.Context, r Ref) []CrossSeed {
 			}
 		}
 	}
+	askTrackers(ctx, dc, out)
 	return out
+}
+
+// askTrackers looks at the trackers of the cross-seeds that are seeding: a
+// client goes on seeding a torrent its tracker refuses (client not allowed,
+// account…), though nobody hears of it there. A client that does not answer
+// changes nothing.
+func askTrackers(ctx context.Context, dc dlclient.Client, seeds []CrossSeed) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 4) // a series may have many
+	for i := range seeds {
+		x := &seeds[i]
+		if x.State != "seeding" {
+			continue
+		}
+		wg.Add(1)
+		diag.Go("trackers of the cross-seeds", func() {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			list, err := dc.Trackers(ctx, x.Hash)
+			if err != nil {
+				return
+			}
+			if refused, message := trackersRefuse(list); refused {
+				x.State, x.Error = "tracker", message
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// trackersRefuse reports that every tracker of a torrent answers an error
+// (or nothing), and the first message.
+func trackersRefuse(list []dlclient.Tracker) (refused bool, message string) {
+	for _, t := range list {
+		switch t.Status {
+		case dlclient.TrackerUnused: // the DHT
+		case dlclient.TrackerError:
+			refused, message = true, cmp.Or(message, t.Message)
+		default: // working, or not known yet
+			return false, ""
+		}
+	}
+	return refused, message
 }
 
 // RemoveCrossSeed removes one cross-seed, without its data.

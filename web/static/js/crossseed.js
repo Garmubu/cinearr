@@ -40,11 +40,23 @@ async function drawCrossSeed() {
   const sel = new Set(cs.indexers || []);
   box.innerHTML = `<div class="field"><label>${esc(t('Trackers searched'))}</label>
     ${list.length ? `<div class="row" style="margin-bottom:8px"><button class="small" data-act="cs-private">${esc(t('Tick the private trackers'))}</button></div>
-    ${list.map((c) => `<label class="check"><input type="checkbox" data-cs-indexer="${esc(c.id)}" data-private="${c.private ? 1 : 0}" ${sel.has(c.id) ? 'checked' : ''}>${esc(c.name)}
+    ${list.map((c) => `<label class="check"><input type="checkbox" data-act="cs-tick" data-cs-indexer="${esc(c.id)}" data-private="${c.private ? 1 : 0}" ${sel.has(c.id) ? 'checked' : ''}>${esc(c.name)}
       ${c.private ? `<span class="tag">${esc(cap(t('private')))}</span>` : `<span class="muted">${esc(t('of little use on a public tracker'))}</span>`}${c.enabled ? '' : ` <span class="muted">${esc(t('(disabled)'))}</span>`}</label>`).join('')}`
-    : `<p class="muted">${esc(t('No indexer'))}</p>`}</div>
+    : `<p class="muted">${esc(t('No indexer'))}</p>`}<div id="cs-warning"></div></div>
     <label class="check"><input type="checkbox" id="cs-backfill" ${cs.backfill ? 'checked' : ''}>${esc(t('Also look for the downloads imported before'))}</label>
     <div class="hint check-hint muted">${esc(t('At most 50 downloads a day, the most recent first.'))}</div>`;
+  drawCSWarning();
+}
+
+// drawCSWarning warns that a private tracker may refuse the integrated
+// client, while it is the one chosen and a private tracker is ticked.
+function drawCSWarning() {
+  const box = $('#cs-warning');
+  if (!box) return;
+  const kind = dcEdit?.kind || state.settings?.client?.kind;
+  const ticked = $$('#cs-more [data-cs-indexer]').some((e) => e.checked && e.dataset.private === '1');
+  box.innerHTML = kind === 'builtin' && ticked
+    ? `<p class="warn-text">${esc(t('Some private trackers only accept the torrent clients they have approved: they may refuse the integrated client, or even sanction your account. Check their rules before ticking them.'))}</p>` : '';
 }
 
 // readCrossSeed copies the section into the edited settings.
@@ -79,7 +91,7 @@ async function crossSeedTurnedOff() {
 
 /* -------------------------------------------- pages of films and series */
 
-const CS_STATE = () => ({ seeding: t('Seeding'), stopped: t('Stopped'), checking: t('Checking the files'), missing: t('Not in the client') });
+const CS_STATE = () => ({ seeding: t('Seeding'), stopped: t('Stopped'), checking: t('Checking the files'), missing: t('Not in the client'), tracker: t('Tracker error') });
 const csCache = {}; // key → { at, data }
 const csAsked = {}; // key → time (of the server) of the last search started here
 
@@ -101,8 +113,9 @@ async function loadCrossSeeds(key, query, force) {
   const box = document.getElementById('cs-' + key);
   if (!box || !data) return;
   const list = data.seeds.length ? `<div class="cs-list"><span class="muted">${esc(t('Also seeded on:'))}</span>
-    ${data.seeds.map((x) => `<span class="tag" title="${esc(x.name)}">${esc(x.indexer)} · ${esc(CS_STATE()[x.state] || x.state)}${x.ratio ? ' · ' + esc(t('ratio {n}', { n: x.ratio.toFixed(2) })) : ''}
-      <button class="ghost small" data-act="cs-remove" data-hash="${esc(x.hash)}" data-key="${esc(key)}" data-query="${esc(query)}" title="${esc(t('Remove this cross-seed'))}" aria-label="${esc(t('Remove this cross-seed'))}">${ICON.x}</button></span>`).join('')}</div>` : '';
+    ${data.seeds.map((x) => `<span class="tag${x.state === 'tracker' ? ' warn' : ''}" title="${esc(x.name)}">${esc(x.indexer)} · ${esc(CS_STATE()[x.state] || x.state)}${x.ratio ? ' · ' + esc(t('ratio {n}', { n: x.ratio.toFixed(2) })) : ''}
+      <button class="ghost small" data-act="cs-remove" data-hash="${esc(x.hash)}" data-key="${esc(key)}" data-query="${esc(query)}" title="${esc(t('Remove this cross-seed'))}" aria-label="${esc(t('Remove this cross-seed'))}">${ICON.x}</button></span>`).join('')}</div>
+    ${data.seeds.filter((x) => x.error).map((x) => `<div class="cs-res"><b>${esc(x.indexer)}</b> <span class="warn-text">${esc(x.error)}</span></div>`).join('')}` : '';
   const html = list + (csAsked[key] ? csAnswer(data, csAsked[key], key.startsWith('series-')) : '');
   // on the page of a series, in a card of its own
   box.innerHTML = html && key.startsWith('series-') ? `<div class="card"><h2>${esc(t('Cross-seed'))}</h2>${html}</div>` : html;
@@ -209,7 +222,11 @@ Object.assign(actions, {
     readCrossSeed();
     await drawCrossSeed();
   },
-  'cs-private': () => { $$('#cs-more [data-cs-indexer]').forEach((e) => { if (e.dataset.private === '1') e.checked = true; }); },
+  'cs-private': () => {
+    $$('#cs-more [data-cs-indexer]').forEach((e) => { if (e.dataset.private === '1') e.checked = true; });
+    drawCSWarning();
+  },
+  'cs-tick': () => drawCSWarning(),
   'cs-search': async (el) => {
     const q = el.dataset.series ? `series=${el.dataset.series}&season=${el.dataset.season || 0}` : `movie=${el.dataset.movie}`;
     el.disabled = true;

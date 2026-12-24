@@ -135,8 +135,12 @@ func TestSubtitleSearchInPlayer(t *testing.T) {
 	site.hold = make(chan struct{})
 	p.say("search")
 	p.state("searching")
-	p.say("search")
+	p.forget()
 	p.say("pick", "1")
+	p.say("search")
+	// each is answered by the state of the search: both read before the site answers
+	until(t, "two answers", func() bool { return len(p.sent("script-message-to")) == 2 })
+	p.state("searching")
 	close(site.hold)
 	m := p.state("results")
 	if site.searches.Load() != 1 {
@@ -243,8 +247,9 @@ func TestSubtitleSearchInPlayer(t *testing.T) {
 
 	// the player closes during a search
 	site.hold = make(chan struct{})
+	asked := site.searches.Load()
 	p.say("search")
-	p.state("searching")
+	until(t, "the request", func() bool { return site.searches.Load() > asked })
 	p.conn.Close()
 	select {
 	case <-site.left:
