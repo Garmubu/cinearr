@@ -649,7 +649,7 @@ with sync_playwright() as p:
     pg.route('**/api/crossseeds?*', refused)
     pg.evaluate("loadCrossSeeds('movie-27205', 'movie=27205', true)"); pg.wait_for_selector('.cs-list .tag.warn')
     assert 'Privé <1> · Erreur du tracker' in pg.inner_text('.cs-list .tag.warn'), pg.inner_text('.cs-list')
-    assert 'Autre · En partage · ratio 1.50' in pg.inner_text('.cs-list'), pg.inner_text('.cs-list')
+    assert 'Autre · Partage · ratio 1.50' in pg.inner_text('.cs-list'), pg.inner_text('.cs-list')
     assert 'tracker : <b>Client not allowed</b>' in pg.inner_text('.cs-list + .cs-res'), 'answer of the tracker'
     pg.screenshot(path=shots + '29h2-cross-seed-refused.png')
     pg.unroute('**/api/crossseeds?*')
