@@ -624,7 +624,8 @@ with sync_playwright() as p:
     cs_client('qbittorrent'); cs_tick('1'); assert not cs_warned(), 'warning with another client'
     cs_client('builtin'); cs_tick('0'); assert not cs_warned(), 'warning for a public tracker'
     cs_tick('1'); assert cs_warned(), 'no warning for a private tracker'
-    pg.screenshot(path=shots + '29g2-cross-seed-warning.png')
+    pg.evaluate("document.getElementById('toasts').replaceChildren()")
+    pg.locator('#cs-card').screenshot(path=shots + '29g2-cross-seed-warning.png')
     pg.click('#cs-more [data-cs-indexer]'); assert not cs_warned(), 'warning without a tracker'
     pg.click('[data-act=cs-private]'); assert cs_warned(), 'no warning with the button'
     cs_client('qbittorrent'); assert not cs_warned(), 'warning after another client was chosen'
@@ -651,7 +652,8 @@ with sync_playwright() as p:
     assert 'Privé <1> · Erreur du tracker' in pg.inner_text('.cs-list .tag.warn'), pg.inner_text('.cs-list')
     assert 'Autre · Partage · ratio 1.50' in pg.inner_text('.cs-list'), pg.inner_text('.cs-list')
     assert 'tracker : <b>Client not allowed</b>' in pg.inner_text('.cs-list + .cs-res'), 'answer of the tracker'
-    pg.screenshot(path=shots + '29h2-cross-seed-refused.png')
+    pg.evaluate("document.getElementById('toasts').replaceChildren()")
+    pg.locator('#cs-movie-27205').screenshot(path=shots + '29h2-cross-seed-refused.png')
     pg.unroute('**/api/crossseeds?*')
     pg.click('.cs-answer a'); pg.wait_for_selector('[data-t="cross-seed"].active'); pg.wait_for_selector('#act .cs-res')
     assert 'Inception' in pg.inner_text('#act') and 'À la demande' in pg.inner_text('#act'), pg.inner_text('#act')
