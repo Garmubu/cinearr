@@ -14,6 +14,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - Integrated client: **magnet links without a tracker** are accepted, and the public torrents find more peers, with the **DHT** (*Settings › Torrent client*, on by default). It is never used for a private torrent nor for a release of a private indexer, and stops while the downloads go through the proxy (VPN). The listening port is now used in UDP too: open it in your router for both.
 - Integrated client: the peers of a public torrent tell each other whom they are connected to (peer exchange), so that a download no longer depends on one tracker.
 - Integrated client: **encrypted connections** with the peers, *Preferred* by default (*Required* and *Turned off* in *Settings › Torrent client*). They reach the clients that ask for them and get around some filtering by internet providers; they do not hide the IP address.
+- Integrated client: connections over **µTP**, beside TCP (*Settings › Torrent client*, on by default). They reach the peers whose TCP port is closed and give way to the other uses of the internet connection. Like the DHT, they stop while the downloads go through the proxy (VPN).
 
 ## [0.8.0]
 

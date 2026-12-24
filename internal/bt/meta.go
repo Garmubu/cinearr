@@ -4,8 +4,9 @@
 // VPN. It implements the core of BitTorrent (BEP 3), the compact tracker
 // answers (BEP 23), UDP trackers (BEP 15), the extension protocol (BEP 10),
 // the transfer of the metadata of magnet links (BEP 9), the exchange of peers
-// (BEP 11), the DHT (BEP 5, package dht) and the encryption of the
-// connections (package mse).
+// (BEP 11), the DHT (BEP 5, package dht), the encryption of the
+// connections (package mse) and the transport over UDP (µTP, BEP 29, package
+// utp).
 //
 // Privacy comes before speed: a private torrent is only told to its
 // trackers (Torrent.open), and nothing goes beside the proxy (openUDP).

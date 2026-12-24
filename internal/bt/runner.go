@@ -26,6 +26,7 @@ type event struct {
 	hello
 	incoming bool
 	dialed   bool
+	utp      bool
 }
 
 // Limits of the loop.
@@ -305,6 +306,7 @@ func (r *runner) handle(ev event) {
 		if c := r.known[ev.addr]; c != nil {
 			c.dialing = false
 			c.fails++
+			c.utp = !ev.utp // the other transport first next time
 			r.unreachable(ev.addr, c)
 		}
 	case ev.conn != nil:
@@ -355,9 +357,10 @@ func (r *runner) connected(ev event) {
 			return
 		}
 		c.connected, c.fails = true, 0
-		c.clear = !mse.Encrypted(ev.conn)
+		c.clear, c.utp = !mse.Encrypted(ev.conn), ev.utp
 	}
 	p := newPeer(r, ev.conn, ev.addr, ev.hello, ev.incoming)
+	p.utp = ev.utp
 	r.peers[p] = true
 	p.start(r.ctx, r.events)
 	if p.ext {
@@ -377,7 +380,7 @@ func (r *runner) connected(ev event) {
 	if r.meta != nil && r.haveN > 0 {
 		p.write(frame(msgBitfield, r.have))
 	}
-	if port := r.s.udpNumber(); ev.dht && port > 0 && r.open() {
+	if port := r.s.dhtNumber(); ev.dht && port > 0 && r.open() {
 		p.write(frame(msgPort, binary.BigEndian.AppendUint16(nil, uint16(port))))
 	}
 }

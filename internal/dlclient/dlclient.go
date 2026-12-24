@@ -51,6 +51,8 @@ type Settings struct {
 	UpLimit   int `json:"upLimit"`
 	// NoDHT turns off the DHT of the integrated client (on by default).
 	NoDHT bool `json:"noDht,omitempty"`
+	// NoUTP turns off µTP in the integrated client (on by default).
+	NoUTP bool `json:"noUtp,omitempty"`
 	// Encryption of the connections of the integrated client with the
 	// peers: "" (preferred), EncryptionRequired or EncryptionOff.
 	Encryption string `json:"encryption,omitempty"`

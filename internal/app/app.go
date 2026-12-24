@@ -142,7 +142,7 @@ func (a *App) Downloader() dlclient.Client {
 func engineConfig(st store.Settings) bt.Config {
 	c := st.Client
 	cfg := bt.Config{Port: c.Port, DownLimit: int64(max(c.DownLimit, 0)) << 10, UpLimit: int64(max(c.UpLimit, 0)) << 10,
-		MaxPeers: 50, RatioLimit: c.RatioLimit, DHT: !c.NoDHT}
+		MaxPeers: 50, RatioLimit: c.RatioLimit, DHT: !c.NoDHT, UTP: !c.NoUTP}
 	if cfg.Port <= 0 {
 		cfg.Port = dlclient.DefaultPort
 	}

@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -49,7 +51,7 @@ func TestLibtorrent(t *testing.T) {
 		src, hash := shared(t, a, nil, AddOptions{}, nil)
 		dest := t.TempDir()
 		lt := libtorrent(t, python, map[string]any{"port": freePort(t), "dir": dest, "magnet": "magnet:?xt=urn:btih:" + hash, "dht": true,
-			"bootstrap": "127.0.0.1:" + strconv.Itoa(a.udpNumber())})
+			"bootstrap": "127.0.0.1:" + strconv.Itoa(a.dhtNumber())})
 		waitFor(t, "download by libtorrent", func() bool { return lt.last().Seeding })
 		sameFiles(t, src, filepath.Join(dest, "Film (2001)"))
 	})
@@ -79,6 +81,55 @@ func TestLibtorrent(t *testing.T) {
 		waitFor(t, "download from the seeder", func() bool { st, _ := c.Get(hash); return st.Done })
 		if lt.last().Seeding {
 			t.Fatal("libtorrent finished first: the test proves nothing")
+		}
+	})
+	// µTP, alone on both sides or beside TCP on ours
+	for _, weCall := range []bool{true, false} {
+		for _, enc := range []mse.Policy{mse.Disabled, mse.Required} {
+			t.Run(fmt.Sprintf("µTP, encryption %v, we call %v", enc, weCall), func(t *testing.T) {
+				tr := newTracker(t)
+				dir, port := t.TempDir(), freePort(t)
+				src := content(t, dir, 30_000_000)
+				hash := hashOf(t, src)
+				o := map[string]any{"port": port, "dir": dir, "torrent": torrentFile(t, src, nil), "enable_outgoing_tcp": false, "enable_incoming_tcp": false, "allowed_enc_level": 2}
+				s := newSession(t, Config{Encryption: enc, UTP: true, DownLimit: 6_000_000})
+				if weCall {
+					h, _ := parseHash(hash)
+					tr.mu.Lock()
+					tr.peers[string(h[:])] = map[string]bool{"127.0.0.1:" + strconv.Itoa(udpOnly(t, port)): true}
+					tr.mu.Unlock()
+				} else {
+					o["peers"] = []any{[]any{"127.0.0.1", s.Port()}}
+				}
+				lt := libtorrent(t, python, o)
+				waitFor(t, "libtorrent ready", func() bool { return lt.last().Seeding })
+				dest := t.TempDir()
+				if _, err := s.AddMagnet("magnet:?xt=urn:btih:"+hash+"&tr="+url.QueryEscape(tr.url()), AddOptions{SavePath: dest}); err != nil {
+					t.Fatal(err)
+				}
+				waitFor(t, "download", func() bool { st, _ := s.Get(hash); return st.Done })
+				sameFiles(t, src, filepath.Join(dest, "Film (2001)"))
+				want := map[mse.Policy]string{mse.Disabled: "utp", mse.Required: "utp+rc4"}[enc]
+				waitFor(t, want, func() bool { return lt.used(want) })
+			})
+		}
+	}
+	t.Run("µTP, libtorrent downloads", func(t *testing.T) {
+		a := newSession(t, Config{UTP: true})
+		dir := t.TempDir()
+		src := content(t, dir, 30_000_000)
+		hash := hashOf(t, src)
+		data, _ := os.ReadFile(torrentFile(t, src, []string{newTracker(t).url()}))
+		if _, err := a.AddTorrent(data, AddOptions{SavePath: dir}); err != nil {
+			t.Fatal(err)
+		}
+		dest := t.TempDir()
+		lt := libtorrent(t, python, map[string]any{"port": freePort(t), "dir": dest, "magnet": "magnet:?xt=urn:btih:" + hash,
+			"peers": []any{[]any{"127.0.0.1", a.Port()}}, "enable_outgoing_tcp": false, "limit": 10_000_000})
+		waitFor(t, "download by libtorrent", func() bool { return lt.last().Seeding })
+		sameFiles(t, src, filepath.Join(dest, "Film (2001)"))
+		if !lt.used("utp") && !lt.used("utp+rc4") {
+			t.Error("not over µTP")
 		}
 	})
 	// encryption: 0 forced, 1 enabled, 2 disabled for libtorrent; RC4 only
@@ -121,6 +172,36 @@ func TestLibtorrent(t *testing.T) {
 			})
 		}
 	}
+}
+
+// udpOnly gives a port that leads to the one of libtorrent in UDP only:
+// libtorrent always answers in TCP, if only to close the connection.
+func udpOnly(t *testing.T, port int) int {
+	t.Helper()
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	go func() {
+		to := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), uint16(port))
+		var us netip.AddrPort
+		b := make([]byte, 4096)
+		for {
+			n, from, err := conn.ReadFromUDPAddrPort(b)
+			if isClosed(err) {
+				return
+			}
+			dest := to
+			if from == to {
+				dest = us
+			} else if err == nil {
+				us = from
+			}
+			_, _ = conn.WriteToUDPAddrPort(b[:n], dest)
+		}
+	}()
+	return conn.LocalAddr().(*net.UDPAddr).Port
 }
 
 // torrentFile writes the .torrent of a folder.
