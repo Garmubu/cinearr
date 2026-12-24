@@ -167,6 +167,9 @@ func (a *App) launch(md media, file string, live bool, choice SubtitleChoice, wi
 	var named map[string]playedSub
 	if player.Family(exe) == player.Cinearr {
 		named, o.Tracks = playedSubs(md)
+		if o.Search = "yes"; live {
+			o.Search = "live"
+		}
 	}
 	started, err := player.Play(exe, file, o)
 	if errors.Is(err, player.ErrNotStarted) {
@@ -179,7 +182,7 @@ func (a *App) launch(md media, file string, live bool, choice SubtitleChoice, wi
 	// started by a click of the user: its window comes to the front
 	desktop.BringToFront(started.Pid)
 	if started.Link != nil {
-		a.follow(&playing{a: a, ref: md.ref, video: file, subs: named, delays: map[string]float64{}}, started.Link)
+		a.follow(&playing{a: a, ref: md.ref, video: file, live: live, subs: named, delays: map[string]float64{}}, started.Link)
 	}
 	return nil
 }

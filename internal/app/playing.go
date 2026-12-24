@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"math"
@@ -12,6 +13,7 @@ import (
 	"cinearr/internal/model"
 	"cinearr/internal/player"
 	"cinearr/internal/player/mpvipc"
+	"cinearr/internal/subtitles"
 )
 
 // While the Cinearr player is open, Cinearr stays connected to it
@@ -25,11 +27,18 @@ type playing struct {
 	a     *App
 	ref   Ref
 	video string
+	live  bool // being downloaded: not in the library yet
 	conn  *mpvipc.Conn
 	subs  map[string]playedSub // by id
 	// delays set and not saved yet: a key held down changes one many times
 	// a second
 	delays map[string]float64
+	// search of subtitles (playing_search.go): its work is done aside, and
+	// its result comes back to the loop of follow
+	search searchState
+	found  []subtitles.Candidate
+	busy   bool
+	back   chan func()
 }
 
 // playedSub is a subtitle of the player: a file, or a track inside the
@@ -102,6 +111,9 @@ func (a *App) follow(p *playing, link <-chan *mpvipc.Conn) {
 			delete(a.playings, p)
 			a.mu.Unlock()
 		}()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel() // the search under way ends with the player
+		p.back = make(chan func())
 		save := time.NewTimer(time.Hour)
 		defer save.Stop()
 		for {
@@ -111,11 +123,13 @@ func (a *App) follow(p *playing, link <-chan *mpvipc.Conn) {
 					return
 				}
 				if e.Event == "client-message" && len(e.Args) > 1 && e.Args[0] == "cinearr" {
-					p.message(e.Args[1], e.Args[2:])
+					p.message(ctx, e.Args[1], e.Args[2:])
 					if len(p.delays) > 0 {
 						save.Reset(saveDelaysAfter)
 					}
 				}
+			case fn := <-p.back:
+				fn()
 			case <-save.C:
 				p.saveDelays()
 			}
@@ -140,11 +154,18 @@ func (a *App) stopFollowing() {
 
 // message is what the script of the player says. Anything else than the
 // messages below is ignored.
-func (p *playing) message(kind string, args []string) {
-	if kind == "delay" && len(args) == 2 { // id, seconds
+func (p *playing) message(ctx context.Context, kind string, args []string) {
+	switch {
+	case kind == "delay" && len(args) == 2: // id, seconds
 		v, err := strconv.ParseFloat(args[1], 64)
 		if _, known := p.subs[args[0]]; known && err == nil && math.Abs(v) <= maxDelay {
 			p.delays[args[0]] = math.Round(v*1000) / 1000
+		}
+	case kind == "search" && len(args) == 0:
+		p.searchSubtitles(ctx)
+	case kind == "pick" && len(args) == 1: // number of a result, from 1
+		if n, err := strconv.Atoi(args[0]); err == nil {
+			p.pickSubtitle(ctx, n)
 		}
 	}
 }

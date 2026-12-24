@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"cinearr/internal/i18n"
 	"cinearr/internal/model"
 	"cinearr/internal/player"
 )
@@ -421,6 +422,85 @@ func TestInstalledPlayer(t *testing.T) {
 			})
 		})
 	}
+	t.Run("search", func(t *testing.T) {
+		i18n.SetLanguage("fr")
+		defer i18n.SetLanguage("en")
+		a := testApp(t)
+		site := newSubtitleSite(t, a)
+		setPlayer(t, a, exe)
+		_, srt := playedFilm(t, a)
+		p := open(t, a, SubtitleChoice{Set: true, Index: 0})
+		menu := func(want string) {
+			t.Helper()
+			until(t, want, func() bool { return p.text("user-data/uosc/menu/type") == want })
+			time.Sleep(200 * time.Millisecond)
+		}
+		choose := func(value string) {
+			t.Helper()
+			p.do("script-message-to", "cinearr_ui", "menu-event", `{"type":"activate","value":"`+value+`"}`)
+		}
+		p.do("script-message-to", "cinearr_ui", "menu-event", `{"type":"activate","value":"delay 1"}`)
+		p.delay(1)
+		p.do("script-binding", "cinearr_ui/subtitles")
+		menu("cinearr-subtitles")
+		p.shot("4-search-line")
+		site.hold = make(chan struct{})
+		choose("search open")
+		menu("cinearr-search")
+		p.shot("5-searching")
+		close(site.hold)
+		until(t, "results", func() bool { return p.p.results() == 3 })
+		p.shot("6-results")
+		// the first result is a complete subtitle in the first language
+		choose("pick 1")
+		until(t, "added", func() bool { return p.text("current-tracks/sub/external-filename") == srt })
+		p.delay(0) // replaced: its delay is forgotten
+		p.shot("7-added")
+		choose("pick 3")
+		until(t, "another one", func() bool { return p.text("current-tracks/sub/external-filename") != srt })
+		choose("search back")
+		menu("cinearr-subtitles")
+		p.shot("8-back")
+		var tracks []map[string]any
+		_ = p.p.conn.Get(context.Background(), "track-list", &tracks)
+		if len(tracks) != 5 { // the video, its two subtitles, two files
+			t.Errorf("%d tracks: %v", len(tracks), tracks)
+		}
+		var paused bool
+		if p.p.conn.Get(context.Background(), "pause", &paused) != nil || paused || p.number("time-pos") <= 0 {
+			t.Error("the film stopped")
+		}
+		// Cinearr closes: the menu says so
+		p.do("script-message-to", "cinearr_ui", "menu-event", `{"type":"activate","value":"search open"}`)
+		menu("cinearr-search")
+		p.quit()
+	})
+}
+
+// results counts the subtitles found.
+func (p *playing) results() (n int) {
+	done := make(chan struct{})
+	select {
+	case p.back <- func() { n = len(p.found); close(done) }:
+		<-done
+	case <-time.After(time.Second):
+	}
+	return n
+}
+
+func (r realPlayer) text(name string) (v string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = r.p.conn.Get(ctx, name, &v)
+	return v
+}
+
+// shot keeps a picture of the window, to look at it.
+func (r realPlayer) shot(name string) {
+	if d := os.Getenv("CINEARR_TEST_SHOTS"); d != "" {
+		time.Sleep(700 * time.Millisecond)
+		r.do("screenshot-to-file", filepath.Join(d, name+".png"), "window")
+	}
 }
 
 // realPlayer is a film open in the real player.
@@ -445,6 +525,7 @@ func open(t *testing.T, a *App, c SubtitleChoice) realPlayer {
 	})
 	t.Cleanup(func() { r.kill() })
 	until(t, "film loaded", func() bool { return r.number("time-pos") >= 0 })
+	r.do("set_property", "window-scale", 18) // the picture is tiny
 	time.Sleep(500 * time.Millisecond)
 	return r
 }

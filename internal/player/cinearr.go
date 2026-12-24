@@ -58,6 +58,10 @@ func bundled() string {
 //go:embed languages.json
 var languagesJSON []byte
 
+// LanguageName is the name of a language in the language of the interface, or
+// "".
+func LanguageName(code string) string { return languageNames(i18n.Current())[strings.ToLower(code)] }
+
 // languageNames gives the names of the languages of the tracks, by their
 // codes, in the language of the interface.
 func languageNames(ui string) map[string]string {
@@ -116,6 +120,8 @@ func labels(ui string) map[string]any {
 		"decimal": decimal, "languages": languageNames(ui),
 		"audio": i18n.T("Audio"), "noaudio": i18n.T("No audio track"), "track": i18n.T("Track %d"),
 		"subtitles": i18n.T("Subtitles"), "none": i18n.T("None"),
+		"search": i18n.T("Search for other subtitles"), "searching": i18n.T("Searching subtitles…"), "nothing": i18n.T("No subtitles found"),
+		"again": i18n.T("Search again"), "live": i18n.T("once the download is imported"), "gone": i18n.T("Cinearr does not answer."),
 		"forced": i18n.T("forced"), "hi": i18n.T("HI"), "external": i18n.T("file"),
 		"sync": i18n.T("Subtitle synchronization"), "s": i18n.T("s"),
 		"earlier": i18n.T("earlier"), "later": i18n.T("later"), "zero": i18n.T("Reset to zero"), "default": i18n.T("Default"),
@@ -168,6 +174,7 @@ func cinearrArgs(exe string, o Options) []string {
 		// the delay belongs to a subtitle, not to the position in the film
 		"--watch-later-options-remove=sub-delay",
 		"--script-opts-append=cinearr_ui-tracks="+string(tracks),
+		"--script-opts-append=cinearr_ui-search="+o.Search,
 		"--script-opts-append=uosc-languages="+uosc,
 		"--script-opts-append=uosc-controls="+controls(),
 		"--script-opts-append=cinearr_ui-labels="+string(texts))

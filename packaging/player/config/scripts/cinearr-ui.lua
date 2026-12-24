@@ -6,7 +6,7 @@
 -- is told what the user sets by messages (internal/app/playing.go).
 local utils = require("mp.utils")
 
-local opts = { labels = "", tracks = "" }
+local opts = { labels = "", tracks = "", search = "" }
 require("mp.options").read_options(opts, "cinearr_ui")
 local L = utils.parse_json(opts.labels) or {}
 L.languages = L.languages or {}
@@ -65,6 +65,7 @@ local function names()
   return out
 end
 
+local refresh -- draws the open menu again
 local shown = nil -- subtitle whose delay is set
 local function keep_delay()
   if not shown then return end
@@ -122,7 +123,7 @@ end
 local function menu(data)
   data.keep_open = true
   data.search_style = "disabled"
-  data.callback = { mp.get_script_name(), "menu-event" }
+  data.callback = { mp.get_script_name(), "menu-event", data.type }
   return data
 end
 
@@ -146,6 +147,11 @@ local function subtitle_menu()
   local sid = mp.get_property_native("sid")
   local items = { { title = t("none", "None"), active = not sid, value = "track no" } }
   for _, item in ipairs(tracks("sub", sid)) do items[#items + 1] = item end
+  if opts.search ~= "" then
+    local live = opts.search == "live"
+    items[#items + 1] = { title = t("search", "Search for other subtitles"), icon = not live and "search" or nil,
+      hint = live and t("live", "once the download is imported") or nil, muted = live, selectable = not live, value = "search open" }
+  end
   items[#items].separator = true
   local earlier, later = t("earlier", "earlier"), t("later", "later")
   local delay = mp.get_property_number("sub-delay", 0)
@@ -168,7 +174,43 @@ local function subtitle_menu()
   return menu({ type = "cinearr-subtitles", title = t("subtitles", "Subtitles"), items = items })
 end
 
-local menus = { ["cinearr-audio"] = audio_menu, ["cinearr-subtitles"] = subtitle_menu }
+-- The search of subtitles is made by Cinearr, with the providers of its
+-- settings: the script asks for a search or for the result number n, and
+-- shows the state Cinearr answers with (internal/app/playing_search.go).
+local found = {} -- last state: state, items, notes, error, index
+local waiting = nil -- timer: no answer, Cinearr was closed
+
+local function ask(state, ...)
+  found.state, found.error = state, nil
+  if waiting then waiting:kill() end
+  waiting = mp.add_timeout(5, function()
+    found.state, found.error = "", t("gone", "Cinearr does not answer.")
+    refresh()
+  end)
+  mp.commandv("script-message", "cinearr", ...)
+end
+
+local function search_menu()
+  local items = { { title = t("subtitles", "Subtitles"), icon = "arrow_back", value = "search back", separator = true } }
+  local function line(text, icon) items[#items + 1] = { title = text, icon = icon, selectable = false, muted = true } end
+  if found.error then line(found.error, "error") end
+  if found.state == "searching" then
+    line(t("searching", "Searching subtitles…"), "spinner")
+  else
+    for _, note in ipairs(found.notes or {}) do line(note, "warning") end
+    if #(found.items or {}) == 0 and not found.error then line(t("nothing", "No subtitles found")) end
+    items[#items].separator = true
+    for i, x in ipairs(found.items or {}) do
+      items[#items + 1] = { title = x.title, hint = x.hint, value = "pick " .. i, active = found.state == "added" and found.index == i,
+        icon = found.state == "downloading" and found.index == i and "spinner" or nil }
+    end
+    items[#items].separator = true
+    items[#items + 1] = { title = t("again", "Search again"), icon = "refresh", value = "search again" }
+  end
+  return menu({ type = "cinearr-search", title = t("search", "Search for other subtitles"), items = items })
+end
+
+local menus = { ["cinearr-audio"] = audio_menu, ["cinearr-subtitles"] = subtitle_menu, ["cinearr-search"] = search_menu }
 local open = nil -- type of the menu shown
 
 local function show(kind)
@@ -181,7 +223,7 @@ local function show(kind)
 end
 
 -- the values also change with the keyboard: the open menu follows
-local function refresh()
+function refresh()
   if open then mp.commandv("script-message-to", "uosc", "update-menu", (utils.format_json(menus[open]()))) end
 end
 for _, p in ipairs({ "track-list", "aid", "sid", "sub-delay", "sub-scale", "sub-pos" }) do
@@ -200,10 +242,25 @@ local function step(name, n, default, min, max)
   mp.set_property_number(name, value)
 end
 
-mp.register_script_message("menu-event", function(json)
+-- a subtitle added by Cinearr during the film, which starts without a delay
+mp.register_script_message("subtitle", function(json)
+  local x = utils.parse_json(json) or {}
+  if not x.path or not x.id then return end
+  if shown == x.id then shown = nil end
+  ids[x.path], delays[x.id] = x.id, x.delay
+end)
+
+mp.register_script_message("search", function(json)
+  if waiting then waiting:kill() end
+  found = utils.parse_json(json) or {}
+  refresh()
+end)
+
+mp.register_script_message("menu-event", function(kind, json)
+  if not json then kind, json = open, kind end
   local e = utils.parse_json(json) or {}
   if e.type == "close" then
-    open = nil
+    if open == kind then open = nil end -- not when another menu took its place
   elseif e.type == "key" and (e.id == "enter" or e.id == "esc") then
     if open then mp.commandv("script-message-to", "uosc", "close-menu", open) end
   elseif e.type == "activate" and type(e.value) == "string" then
@@ -211,6 +268,15 @@ mp.register_script_message("menu-event", function(json)
     if what == "track" then
       mp.set_property(open == "cinearr-audio" and "aid" or "sid", arg)
       if arg ~= "no" and open == "cinearr-subtitles" then mp.set_property("sub-visibility", "yes") end
+    elseif what == "search" and arg == "back" then
+      show("cinearr-subtitles")
+    elseif what == "search" then
+      if arg == "again" or not found.items then ask("searching", "search") end
+      if arg == "open" then show("cinearr-search") else refresh() end
+    elseif what == "pick" and found.state ~= "downloading" then
+      found.index = tonumber(arg)
+      ask("downloading", "pick", arg)
+      refresh()
     elseif what == "delay" then
       step("sub-delay", arg, 0)
     elseif what == "size" then

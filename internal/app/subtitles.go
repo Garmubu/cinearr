@@ -295,22 +295,27 @@ func sameSubtitles(a, b []model.SubtitleFile) bool {
 
 // DownloadSubtitle saves a candidate next to a film or an episode.
 func (a *App) DownloadSubtitle(ctx context.Context, r Ref, c subtitles.Candidate) error {
+	_, err := a.downloadSubtitle(ctx, r, c)
+	return err
+}
+
+func (a *App) downloadSubtitle(ctx context.Context, r Ref, c subtitles.Candidate) (model.SubtitleFile, error) {
 	md, err := a.media(r)
 	if err != nil {
-		return err
+		return model.SubtitleFile{}, err
 	}
 	v, err := md.videoFile()
 	if err != nil {
-		return err
+		return model.SubtitleFile{}, err
 	}
 	sf, err := a.saveSubtitle(ctx, c, v)
 	if err != nil {
-		return err
+		return sf, err
 	}
 	a.setSubtitles(r, func(list []model.SubtitleFile) []model.SubtitleFile { return withSubtitle(list, sf) })
 	a.mediaHistory(md, "subtitle", "%s subtitles downloaded (%s, %d %%)", "%s %s: %s subtitles downloaded (%s, %d %%)",
 		strings.ToUpper(sf.Language), c.Provider, c.Percent)
-	return nil
+	return sf, nil
 }
 
 // AutoSubtitles fetches the missing subtitles of a film or an episode.
