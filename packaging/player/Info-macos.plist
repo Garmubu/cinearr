@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- the Cinearr player (mpv), inside Cinearr.app: started by Cinearr
+	     only, it declares no document type -->
+	<key>CFBundleName</key>
+	<string>Cinearr Player</string>
+	<key>CFBundleDisplayName</key>
+	<string>Cinearr Player</string>
+	<key>CFBundleIdentifier</key>
+	<string>org.cinearr.Player</string>
+	<key>CFBundleVersion</key>
+	<string>0.42.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.42.0</string>
+	<key>CFBundleExecutable</key>
+	<string>cinearr-player</string>
+	<key>CFBundleIconFile</key>
+	<string>cinearr</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>15.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.video</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>GPL-3.0</string>
+</dict>
+</plist>

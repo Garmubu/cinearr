@@ -6,6 +6,20 @@ dir=$(cd "$(dirname "$0")" && pwd)
 data="${XDG_CONFIG_HOME:-$HOME/.config}/cinearr"
 if [ -d "$dir/data" ]; then data="$dir/data"; fi
 
+# remove_player takes away the files of the Cinearr player, listed in
+# player/files.txt, and the folders left empty: nothing else
+remove_player() {
+	[ -f "$dir/player/files.txt" ] || return 0
+	while IFS= read -r f; do
+		case "$f" in
+		"" | /* | *..*) ;;
+		*) rm -f "$dir/player/$f" ;;
+		esac
+	done < "$dir/player/files.txt"
+	rm -f "$dir/player/files.txt"
+	find "$dir/player" -depth -type d -exec rmdir {} \; 2>/dev/null || true
+}
+
 echo "Uninstall Cinearr from $dir"
 echo
 echo "  1) Uninstall Cinearr and keep its data (for a later reinstallation)"
@@ -40,6 +54,7 @@ if [ "$wipe" = yes ]; then
 	*) echo "The data folder $data was not deleted: unexpected location." ;;
 	esac
 fi
+remove_player
 for f in cinearr update.sh uninstall.sh cinearr.png LICENSE README.md; do
 	rm -f "$dir/$f"
 done

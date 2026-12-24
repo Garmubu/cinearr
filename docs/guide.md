@@ -61,7 +61,7 @@ Open the `.dmg` and drag **Cinearr** into **Applications**. The disk images of a
 
 Extract the archive and run `./install.sh`: it asks for the folder (by default `~/.local/share/cinearr`), adds Cinearr to the applications menu, creates the `cinearr` command and, if you want, a desktop shortcut. In the installation folder:
 
-- `./update.sh` downloads the latest version, checks it against `checksums.txt` and replaces the program;
+- `./update.sh` downloads the latest version, checks it against `checksums.txt` and replaces the program and the files of the Cinearr player. After an update from a version without this player, run it once more: it then brings its files;
 - `./uninstall.sh` removes Cinearr, keeping or deleting its data as you choose.
 
 `update.sh` installs the stable versions only: a beta is installed by hand from its release page (see below).
@@ -94,7 +94,7 @@ The Docker image runs Cinearr on a server, used from a browser with a login: see
   | µTorrent | *Options › Preferences › Advanced › Web UI*, with an alternative listening port | `http://127.0.0.1:8080` |
 
 - **Your sites (indexers)**: accounts on the private trackers you use, or nothing for public ones.
-- **A video player**: with the Windows installer (x64), the [Cinearr player](#cinearr-player) comes with Cinearr. Otherwise VLC, MPC-HC or mpv. If none is installed, Cinearr can install VLC or MPC-HC for you.
+- **A video player**: the [Cinearr player](#cinearr-player) comes with Cinearr (Windows installer x64, macOS 15 or later, and Linux with mpv installed). Otherwise VLC, MPC-HC or mpv. If none is installed, Cinearr can install VLC or MPC-HC for you.
 
 ## First launch
 
@@ -369,7 +369,7 @@ A key you entered is always used before the built-in one. If you build Cinearr y
 
 | Player | Systems | Automatic installation |
 |---|---|---|
-| [Cinearr player](#cinearr-player) | Windows x64, installed version | Comes with the installer |
+| [Cinearr player](#cinearr-player) | Windows x64 (installed version), macOS 15 or later, Linux | Comes with Cinearr; on Linux, it needs the `mpv` package, 0.37 or later |
 | VLC | Windows, macOS, Linux | Windows and macOS: portable version from download.videolan.org, checksum verified |
 | MPC-HC | Windows | Portable version from GitHub (clsid2/mpc-hc), checksum verified |
 | mpv | Windows, macOS, Linux | No: `winget install shinchiro.mpv`, `brew install --cask mpv` or your package manager |
@@ -379,7 +379,12 @@ Players installed by Cinearr live in its data folder, in portable mode: they cha
 
 ### Cinearr player
 
-The Windows installer (x64) installs a player with Cinearr: the complete [mpv](https://mpv.io) engine (every format, hardware decoding, HDR), with an interface used with the mouse, based on [uosc](https://github.com/tomasklaen/uosc). The film opens in the window of the player. It does not exist in the portable version, on Windows ARM, macOS and Linux, nor in server mode.
+Cinearr comes with a player of its own: the complete [mpv](https://mpv.io) engine (every format, hardware decoding, HDR), with an interface used with the mouse, based on [uosc](https://github.com/tomasklaen/uosc). The film opens in the window of the player.
+
+- **Windows**: installed by the installer (x64). It does not exist in the portable version nor on Windows ARM.
+- **macOS**: inside the application, for Apple silicon and Intel. It needs macOS 15 or later; on an older one, another player is used.
+- **Linux**: the archive brings the interface and its configuration; the engine is the mpv of your distribution, 0.37 or later (Ubuntu 24.04, Debian 13…). When it is missing or too old, *Settings › Player* says so and gives the command that installs it. The mpv of Snap does not suit.
+- It does not exist in server mode nor in the Docker image.
 
 Moving the pointer shows the controls; they go away with it.
 
@@ -393,7 +398,7 @@ Moving the pointer shows the controls; they go away with it.
 
 The keyboard shortcuts of mpv work (space: pause, arrows: seek, `f`: full screen, `z` and `Z`: subtitle delay, `q`: quit).
 
-**Choice of the player**: the Cinearr player is used by default, unless you chose another player. *Settings › Player* changes it at any time. If it does not start, Cinearr offers another installed player. The *Extra player options* are not given to it. Its files are in the `player` folder of the installation folder, with their licences; a personal mpv keeps its configuration, which the Cinearr player neither reads nor changes. Back to a version of Cinearr without this player, playback uses another installed player.
+**Choice of the player**: the Cinearr player is used by default, unless you chose another player. On macOS and Linux, this goes for the new installations: an existing one keeps the player it had, and the Cinearr player is one click away. *Settings › Player* changes it at any time. If it does not start, Cinearr offers another installed player. The *Extra player options* are not given to it. Its files are in the `player` folder of the installation folder (inside the application on macOS), with their licences; a personal mpv keeps its configuration, which the Cinearr player neither reads nor changes. Back to a version of Cinearr without this player, playback uses another installed player.
 
 ### Data folder
 

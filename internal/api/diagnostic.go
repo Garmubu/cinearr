@@ -55,7 +55,7 @@ func (s *Server) diagnosticInfo() string {
 	fmt.Fprintf(&b, "Data folder: %s\n", s.App.Store.Dir())
 	fmt.Fprintf(&b, "Detailed log: %v\n", diag.Debug())
 	fmt.Fprintf(&b, "Setup done: %v\n", st.SetupDone)
-	if p, err := player.Find(st.Player.Kind, st.Player.Path, s.App.Store.Dir()); err == nil {
+	if p, err := s.App.Player(); err == nil {
 		fmt.Fprintf(&b, "Player: %s (choice: %q, type: %s)\n", p, st.Player.Kind, player.Family(p))
 	} else {
 		fmt.Fprintf(&b, "Player: %v\n", err)

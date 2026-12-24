@@ -46,7 +46,7 @@ Installing, updating and uninstalling are explained in the [user guide](docs/gui
 
 ## Getting started
 
-You need a torrent client with its web interface enabled, or the integrated one. The Windows installer comes with a video player; elsewhere, use yours or let Cinearr install one. At the first launch, a short wizard sets everything up: language, torrent client, folders, player, torrent sites and subtitles. The film information (TMDB) and OpenSubtitles.com work without any key to create; you can still use your own.
+You need a torrent client with its web interface enabled, or the integrated one. Cinearr comes with a video player (Windows installer, macOS 15 or later, Linux with mpv installed); elsewhere, use yours or let Cinearr install one. At the first launch, a short wizard sets everything up: language, torrent client, folders, player, torrent sites and subtitles. The film information (TMDB) and OpenSubtitles.com work without any key to create; you can still use your own.
 
 The **[user guide](docs/guide.md)** explains everything in detail: setup, everyday use, settings, safety and troubleshooting.
 

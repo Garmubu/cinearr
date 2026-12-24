@@ -18,7 +18,7 @@ async function drawPlayers() {
   if (!box) { clearTimeout(playersTimer); return; }
   readPlayerForm(plEdit);
   try {
-    playersInfo = await api('GET', '/players?kind=' + encodeURIComponent(plEdit.kind || '') + '&path=' + encodeURIComponent(plEdit.path || ''));
+    playersInfo = await api('GET', '/players?' + (plEdit.bundled ? 'bundled=1&' : '') + 'kind=' + encodeURIComponent(plEdit.kind || '') + '&path=' + encodeURIComponent(plEdit.path || ''));
   } catch (e) { box.innerHTML = `<p class="bad-text">${esc(e.message)}</p>`; return; }
   if (!$('#player-box')) return;
   const r = playersInfo;
@@ -51,6 +51,7 @@ async function drawPlayers() {
       <div class="row"><b>${esc(t('Other player'))}</b><span class="spacer"></span>${custom && r.customFound ? `<span class="tag g">${esc(t('Found'))}</span>` : ''}</div>
       <div class="muted pdesc">${esc(t('Choose any program; it receives the path of the film.'))}</div>
       ${custom ? `<div class="row" style="margin-top:8px"><input id="m-path" value="${esc(plEdit.path || '')}" placeholder="${esc(t('Path of the program'))}"><button data-act="pick-file" data-target="m-path" aria-label="${esc(t('Browse'))}">${ICON.folder}</button></div>` : ''}</div></div>
+    ${r.bundledProblem ? `<div class="callout">${esc(r.bundledProblem.why)}${r.bundledProblem.command ? ` <code>${esc(r.bundledProblem.command)}</code>` : ''}</div>` : ''}
     <div id="player-res" style="margin-top:10px">${installing ? `<span class="muted"><span class="spinner"></span> ${esc(t('Installing {name}…', { name: installing.name }))}</span>` :
       r.error ? `<span class="${kind ? 'bad-text' : 'warn-text'}">${esc(r.error)}</span>` : `<span class="ok-text">✓ ${esc(t('Films will open with {path}', { path: r.active.path }))}</span>`}</div>`;
   clearTimeout(playersTimer);
@@ -92,7 +93,10 @@ Object.assign(actions, {
     plEdit.kind = el.dataset.id;
     // the Cinearr player is the automatic choice where it is installed: kept
     // as such, an older version falls back on a player it knows
-    if (plEdit.kind === 'cinearr') { plEdit.kind = ''; plEdit.path = ''; }
+    if (plEdit.kind === 'cinearr') {
+      plEdit.kind = ''; plEdit.path = '';
+      if (!el.classList.contains('active')) plEdit.bundled = true; // macOS and Linux (store.PlayerSettings)
+    }
     drawPlayers();
   },
   'player-install': (el) => installPlayer(el.dataset.id),

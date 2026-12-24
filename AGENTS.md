@@ -4,7 +4,7 @@ This file describes Cinearr for AI assistants (Codex, Claude Code, Gemini CLI, C
 
 ## The project in one paragraph
 
-Cinearr is a single executable that does the job of Radarr (films), Sonarr (series), Prowlarr (indexers) and Bazarr (subtitles). It drives the user's own torrent client (qBittorrent, Transmission, Deluge, µTorrent) or downloads by itself with its integrated client (beta), and plays the videos in the Cinearr player (mpv and uosc, with the Windows installer) or in VLC, MPC-HC or mpv. It is a desktop application (Windows, macOS, Linux); in server mode, which the Docker image uses, it runs on a NAS or a server and is used from a browser, with a login. It is written in **Go with the standard library only**; the interface is a **vanilla JavaScript single-page app** embedded in the binary, shown on the desktop in a Chromium-based browser in application mode. Much of the logic is **ported** from the *arr projects and Bazarr (see `CREDITS.md`).
+Cinearr is a single executable that does the job of Radarr (films), Sonarr (series), Prowlarr (indexers) and Bazarr (subtitles). It drives the user's own torrent client (qBittorrent, Transmission, Deluge, µTorrent) or downloads by itself with its integrated client (beta), and plays the videos in the Cinearr player (mpv and uosc) or in VLC, MPC-HC or mpv. It is a desktop application (Windows, macOS, Linux); in server mode, which the Docker image uses, it runs on a NAS or a server and is used from a browser, with a login. It is written in **Go with the standard library only**; the interface is a **vanilla JavaScript single-page app** embedded in the binary, shown on the desktop in a Chromium-based browser in application mode. Much of the logic is **ported** from the *arr projects and Bazarr (see `CREDITS.md`).
 
 ## Commands
 
@@ -56,7 +56,7 @@ internal/
   tmdb/, lists/         TMDB client; import lists (Radarr's and Sonarr's)
   subtitles/            Bazarr scores, provider catalog, providers, language of a file name or of a text
   mediainfo/            subtitle tracks inside a video (Matroska and MP4), no external tool
-  player/               detection, launch and installation of the players; cinearr.go: the Cinearr player; mpvipc/: JSON interface of mpv
+  player/               detection, launch and installation of the players; cinearr.go: the Cinearr player, engine*.go: what it needs of the system; mpvipc/: JSON interface of mpv
   store/                persistence as JSON files in the data folder, settings and their migrations, backups
   auth/                 server mode: account, sessions, API key, failed logins
   update/               latest release of a channel (stable or beta), version comparison, checked downloads
@@ -66,7 +66,7 @@ internal/
   rx/, dom/, yaml/, torrent/  .NET regular expressions; HTML and CSS selectors; YAML; bencode, magnets, safety inspection
 packaging/              icons, Windows resources and installer (Inno Setup), Info.plist, Linux scripts, player/ (Cinearr player)
 deploy/docker/          compose.yaml and .env.example; the Dockerfile is at the root (distroless, nonroot, /config)
-tools/                  e2e/ (end-to-end harness), release/ (package.sh, test-setup.ps1), veille-prowlarr/ (weekly watch of Prowlarr)
+tools/                  e2e/ (end-to-end harness), release/ (package.sh, macos-dmg.sh, test-setup.ps1), veille-prowlarr/ (weekly watch of Prowlarr)
 ```
 
 `internal/app` is where most changes happen:
@@ -115,7 +115,7 @@ tools/                  e2e/ (end-to-end harness), release/ (package.sh, test-se
 - **Add a torrent client**: implement `dlclient.Client` in `internal/dlclient/<name>.go`, add it to `Clients` and to `New` in `dlclient.go`, with tests on an `httptest` server. The interface lists clients from `/api/download-clients`. The requests of every client are compared with `testdata/requests`: a difference there must be wanted.
 - **Add a subtitle provider**: implement `subtitles.Provider` (and `Tester`; `SupportsEpisodes()` if it has series), register it in `Catalog()` in `catalog.go` with its fields and its `Films` / `Series` flags, add a test with a fake server, credit the source in `CREDITS.md`. Users add sites themselves without code with `custom-api` (any OpenSubtitles-compatible API) and `custom-link` (a search page opened in the browser).
 - **Add a player**: detection and arguments in `internal/player/player.go` (family, arguments for title, subtitles, languages, resume), optional installer in `install.go`. The command lines of the players are compared with `testdata/commands.txt`.
-- **Change the Cinearr player**: uosc stays unmodified; use `packaging/player/config/script-opts/uosc.conf`, `config/scripts/cinearr-ui.lua` (audio and subtitle menus), and the controls and texts given by `internal/player/cinearr.go` (translated). To move to another version of mpv or uosc, change `versions.env` (shinchiro keeps the last 30 builds only: `fetch.sh` stops once the one chosen is gone) and `README.txt` (versions and sources), and check that `tools/release/test-setup.ps1` passes. `CINEARR_TEST_PLAYER=<engine> go test -run TestInstalledPlayer ./internal/player` works the menus of a real player; the same test in `./internal/app` looks at what Cinearr keeps of a playback.
+- **Change the Cinearr player**: uosc stays unmodified; use `packaging/player/config/script-opts/uosc.conf`, `config/scripts/cinearr-ui.lua` (audio and subtitle menus), and the controls and texts given by `internal/player/cinearr.go` (translated). To move to another version of mpv or uosc, change `versions.env` (shinchiro keeps the last 30 builds only: `fetch.sh` stops once the one chosen is gone) and `README.txt` (versions and sources), and check that `tools/release/test-setup.ps1` (Windows) and `macos-dmg.sh` pass. A new mpv for macOS may need a more recent system: `macMinimum` and `Info-macos.plist` follow it. On Linux, the engine is the mpv of the distribution: every option of the command line must exist in the oldest one accepted (`engine_linux.go`), as an unknown one stops it. `CINEARR_TEST_PLAYER=<engine> go test -run TestInstalledPlayer ./internal/player` works the menus of a real player; the same test in `./internal/app` looks at what Cinearr keeps of a playback.
 - **Add an interface language**: add it to `i18n.Languages`, create `locales/<code>.json` from `fr.json`, add it to `UI_LANGUAGES` and `LOCALES` in `js/core.js`, to `desktop.SystemLanguage` (updater and uninstaller on Windows) and to the `[Languages]` and `[CustomMessages]` of `packaging/windows/cinearr.iss`.
 - **Add a kind of import list**: a fetch function in `internal/lists` returning `[]Item` with whatever ids the source knows (`Resolve` finds the TMDB id), registered in `Catalog()` with its fields (a secret field is named `apiKey` so the diagnostic hides it), a test on an `httptest` server, the source credited in `CREDITS.md`.
 - **Add a setting**: field in `store.Settings` (with a default in `Defaults()` and a migration if needed), form field in the function of the right tab (`js/settings.js` and `js/settings-*.js`) using `field()` / `check()` / `select()` with a `data-bind` path, translations.

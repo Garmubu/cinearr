@@ -259,12 +259,15 @@ func (s *Server) players(w http.ResponseWriter, r *http.Request) (any, error) {
 	if custom == "" {
 		custom = st.Path
 	}
-	kind := st.Kind
+	kind, bundled := st.Kind, st.Bundled
 	if q := r.URL.Query(); q.Has("kind") { // empty: the automatic choice
-		kind, custom = q.Get("kind"), q.Get("path")
+		kind, custom, bundled = q.Get("kind"), q.Get("path"), q.Get("bundled") == "1"
 	}
 	res := map[string]any{"players": list, "kind": st.Kind, "customPath": custom}
-	if exe, err := player.Find(kind, custom, dir); err == nil {
+	if why, command := player.BundledProblem(); why != "" {
+		res["bundledProblem"] = map[string]string{"why": why, "command": command}
+	}
+	if exe, err := player.Find(player.Automatic(kind, custom, bundled), custom, dir); err == nil {
 		res["active"] = map[string]string{"path": exe, "family": player.Family(exe)}
 	} else {
 		res["error"] = err.Error()

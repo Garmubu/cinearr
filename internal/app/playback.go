@@ -123,6 +123,12 @@ func (e *PlayerError) Error() string {
 	return i18n.T("The Cinearr player could not start.")
 }
 
+// Player is the program of the player chosen in the settings.
+func (a *App) Player() (string, error) {
+	p := a.Store.Settings().Player
+	return player.Find(player.Automatic(p.Kind, p.Path, p.Bundled), p.Path, a.Store.Dir())
+}
+
 // launch starts the player with the settings (audio and subtitle
 // languages, full screen, resume) and the subtitle chosen by the user, if
 // any (it only applies to the subtitles of the library: not to a live file,
@@ -136,11 +142,10 @@ func (a *App) launch(md media, file string, live bool, choice SubtitleChoice, wi
 		return i18n.Errorf("file not found: %s", file)
 	}
 	st := a.Store.Settings()
-	kind, own := st.Player.Kind, st.Player.Path
+	exe, err := a.Player()
 	if with != "" {
-		kind, own = with, ""
+		exe, err = player.Find(with, "", a.Store.Dir())
 	}
-	exe, err := player.Find(kind, own, a.Store.Dir())
 	if err != nil {
 		return err
 	}

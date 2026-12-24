@@ -36,6 +36,11 @@ for f in cinearr update.sh uninstall.sh cinearr.png LICENSE README.md; do
 	if [ -e "$here/$f" ]; then cp "$here/$f" "$dir/"; fi
 done
 chmod +x "$dir/cinearr" "$dir/update.sh" "$dir/uninstall.sh"
+# the Cinearr player: its configuration, which starts the mpv of the system
+if [ -f "$here/player/files.txt" ] && [ "$here" != "$dir" ]; then
+	mkdir -p "$dir/player"
+	cp -R "$here/player/." "$dir/player/"
+fi
 
 mkdir -p "$apps"
 cat > "$entry" <<DESKTOP

@@ -16,6 +16,20 @@ fetch() { # url [output]
 	fi
 }
 
+# remove_player takes away the files of the Cinearr player, listed in
+# player/files.txt, and the folders left empty: nothing else
+remove_player() {
+	[ -f "$dir/player/files.txt" ] || return 0
+	while IFS= read -r f; do
+		case "$f" in
+		"" | /* | *..*) ;;
+		*) rm -f "$dir/player/$f" ;;
+		esac
+	done < "$dir/player/files.txt"
+	rm -f "$dir/player/files.txt"
+	find "$dir/player" -depth -type d -exec rmdir {} \; 2>/dev/null || true
+}
+
 if [ -z "$REPO" ] || [ "$REPO" = "@""REPO@" ]; then
 	echo "This copy does not know where its updates are published (local build)." >&2
 	exit 1
@@ -28,8 +42,13 @@ if [ -z "$latest" ]; then
 fi
 newest=$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -n 1)
 if [ "$latest" = "$current" ] || [ "$newest" = "$current" ]; then
-	echo "Cinearr $current is up to date."
-	exit 0
+	if [ "$latest" = "$current" ] && [ ! -f "$dir/player/files.txt" ]; then
+		# updated by the script of a version without the Cinearr player
+		echo "The files of the Cinearr player are missing: they are part of version $latest."
+	else
+		echo "Cinearr $current is up to date."
+		exit 0
+	fi
 fi
 
 case "$(uname -m)" in
@@ -70,6 +89,11 @@ if curl -fs -m 2 "http://127.0.0.1:$port/api/ping" >/dev/null 2>&1; then
 	sleep 2
 fi
 
+if [ -f "$src/player/files.txt" ]; then
+	remove_player
+	mkdir -p "$dir/player"
+	cp -R "$src/player/." "$dir/player/"
+fi
 for f in cinearr update.sh uninstall.sh cinearr.png LICENSE README.md; do
 	if [ -e "$src/$f" ]; then cp "$src/$f" "$dir/$f.new" && mv -f "$dir/$f.new" "$dir/$f"; fi
 done
