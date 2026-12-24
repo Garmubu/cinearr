@@ -16,6 +16,10 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if a := os.Getenv("CINEARR_FAKE_PLAYER"); a != "" {
+		fakePlayerProcess(a) // started again as the Cinearr player
+		return
+	}
 	dht.Bootstrap = nil // never the real network
 	os.Exit(m.Run())
 }

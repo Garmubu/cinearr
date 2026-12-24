@@ -59,11 +59,12 @@ func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice, with str
 	if err != nil {
 		return err
 	}
-	file, subs, tracks := "", []string(nil), 0
+	file, live := "", false
 	switch {
 	case md.file != nil && !whileDownloading:
-		file, subs, tracks = md.file.Path, subtitlePaths(md.subtitles), len(md.file.Embedded)
+		file = md.file.Path
 	case md.hash != "":
+		live = true
 		content, err := a.liveContent(md.hash)
 		if err != nil {
 			return err
@@ -74,7 +75,7 @@ func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice, with str
 			file = largestVideo(content)
 		}
 	}
-	if err := a.launch(file, subs, tracks, md.player, choice, with); err != nil {
+	if err := a.launch(md, file, live, choice, with); err != nil {
 		return err
 	}
 	a.recordFor(r, "played", "Playing %s", md.name)
@@ -124,9 +125,10 @@ func (e *PlayerError) Error() string {
 
 // launch starts the player with the settings (audio and subtitle
 // languages, full screen, resume) and the subtitle chosen by the user, if
-// any (it only applies to the subtitles of the library: not while
-// downloading). with is a player to use instead of the one of the settings.
-func (a *App) launch(file string, subs []string, tracks int, title string, choice SubtitleChoice, with string) error {
+// any (it only applies to the subtitles of the library: not to a live file,
+// one being downloaded). with is a player to use instead of the one of the
+// settings.
+func (a *App) launch(md media, file string, live bool, choice SubtitleChoice, with string) error {
 	if file == "" {
 		return i18n.New("no file to play")
 	}
@@ -142,8 +144,15 @@ func (a *App) launch(file string, subs []string, tracks int, title string, choic
 	if err != nil {
 		return err
 	}
+	if live {
+		md.file, md.subtitles = nil, nil
+	}
+	subs, tracks := subtitlePaths(md.subtitles), 0
+	if md.file != nil {
+		tracks = len(md.file.Embedded)
+	}
 	o := player.Options{
-		Title: title, Subtitles: subs, Fullscreen: st.Player.Fullscreen, AudioLang: st.Player.AudioLang,
+		Title: md.player, Subtitles: subs, Fullscreen: st.Player.Fullscreen, AudioLang: st.Player.AudioLang,
 		SubLang: strings.Join(st.Subtitles.Languages, ","), Resume: st.Player.Resume, DataDir: a.Store.Dir(), ExtraArgs: st.Player.ExtraArgs,
 	}
 	if choice.Set {
@@ -155,7 +164,11 @@ func (a *App) launch(file string, subs []string, tracks int, title string, choic
 			o.Subtitle = subs[choice.Index]
 		}
 	}
-	cmd, err := player.Play(exe, file, o)
+	var named map[string]playedSub
+	if player.Family(exe) == player.Cinearr {
+		named, o.Tracks = playedSubs(md)
+	}
+	started, err := player.Play(exe, file, o)
 	if errors.Is(err, player.ErrNotStarted) {
 		a.Log.Printf("[player] %v", err)
 		return &PlayerError{Other: player.Other(a.Store.Dir())}
@@ -164,7 +177,10 @@ func (a *App) launch(file string, subs []string, tracks int, title string, choic
 		return err
 	}
 	// started by a click of the user: its window comes to the front
-	desktop.BringToFront(cmd.Process.Pid)
+	desktop.BringToFront(started.Pid)
+	if started.Link != nil {
+		a.follow(&playing{a: a, ref: md.ref, video: file, subs: named, delays: map[string]float64{}}, started.Link)
+	}
 	return nil
 }
 

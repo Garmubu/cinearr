@@ -98,10 +98,17 @@ function subSource(x) {
   return x.provider || '';
 }
 
+// delayTag shows the delay set on a subtitle in the Cinearr player.
+function delayTag(seconds) {
+  if (!seconds) return '';
+  const n = Math.abs(seconds).toLocaleString(LOCALES[LANG], { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  return `<span class="tag" title="${esc(t('Delay set in the Cinearr player'))}">${esc(`${seconds < 0 ? '−' : '+'}${n} ${t('s')}`)}</span>`;
+}
+
 // subtitleRows lists the subtitle files of a film or an episode, then the
 // subtitle tracks inside its video.
 function subtitleRows(subs, embedded) {
-  const flags = (x) => `${x.hi ? `<span class="tag">${esc(t('HI'))}</span>` : ''}${x.forced ? `<span class="tag">${esc(cap(t('forced')))}</span>` : ''}`;
+  const flags = (x) => `${x.hi ? `<span class="tag">${esc(t('HI'))}</span>` : ''}${x.forced ? `<span class="tag">${esc(cap(t('forced')))}</span>` : ''}${delayTag(x.delay?.seconds)}`;
   return `<div class="list">${(subs || []).map((x) => `<div class="row">${langTag(x.language)}${flags(x)}
       <span class="muted grow">${esc(cap(subSource(x)))}${x.score ? ` · ${x.score} %` : ''}</span></div>`).join('')}
     ${(embedded || []).map((x) => `<div class="row">${langTag(x.language)}${flags(x)}

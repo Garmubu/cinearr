@@ -236,7 +236,7 @@ type foundSubtitles struct {
 // they changed since old.
 func rereadSubtitles(video model.MovieFile, old []model.SubtitleFile) (foundSubtitles, bool) {
 	files, _ := sideSubtitles(video.Path, old)
-	if sameSubtitles(files, old) && video.TracksRead {
+	if !forgetDelays(&video, files) && sameSubtitles(files, old) && video.TracksRead {
 		return foundSubtitles{}, false
 	}
 	readTracks(&video)

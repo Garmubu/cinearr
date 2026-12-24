@@ -58,7 +58,9 @@ type App struct {
 	scan            ScanReport // last library scan
 	startScan       bool       // the scan of the launch is done
 	probeKey        string
-	cs              crossSeeds // the cross-seed (crossseed.go), idle while it is off
+	cs              crossSeeds        // the cross-seed (crossseed.go), idle while it is off
+	playings        map[*playing]bool // open in the Cinearr player
+	following       sync.WaitGroup    // their goroutines
 }
 
 // New creates the service.
@@ -82,6 +84,7 @@ func New(st *store.Store, logger *log.Logger) *App {
 		busySeries: map[int]string{},
 		missing:    map[string]int{},
 		imported:   map[string]time.Time{},
+		playings:   map[*playing]bool{},
 	}
 }
 
@@ -195,6 +198,7 @@ func (a *App) TestClient(ctx context.Context, s dlclient.Settings) (dlclient.Cli
 // Close stops the integrated client, if it runs: the trackers are told and
 // the state of its torrents is saved.
 func (a *App) Close() {
+	a.stopFollowing()
 	if e := a.Engine(); e != nil {
 		e.Close()
 	}

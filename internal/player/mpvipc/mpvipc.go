@@ -20,12 +20,14 @@ import (
 var ErrClosed = errors.New("mpv connection closed")
 
 // Event is an event of mpv; Name and Data are those of a property observed
-// with Observe ("property-change").
+// with Observe ("property-change"), Args those of a message sent by a script
+// ("client-message").
 type Event struct {
 	Event string          `json:"event"`
 	ID    int64           `json:"id"`
 	Name  string          `json:"name"`
 	Data  json.RawMessage `json:"data"`
+	Args  []string        `json:"args"`
 }
 
 type reply struct {
