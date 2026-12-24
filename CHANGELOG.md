@@ -16,6 +16,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - Integrated client: **encrypted connections** with the peers, *Preferred* by default (*Required* and *Turned off* in *Settings › Torrent client*). They reach the clients that ask for them and get around some filtering by internet providers; they do not hide the IP address.
 - Integrated client: connections over **µTP**, beside TCP (*Settings › Torrent client*, on by default). They reach the peers whose TCP port is closed and give way to the other uses of the internet connection. Like the DHT, they stop while the downloads go through the proxy (VPN).
 - Cinearr player: the **subtitle synchronization** is remembered for each subtitle, file or track inside the video, instead of applying to all of them. It is shown in the *Subtitles* menu and on the page of the film or the episode, and forgotten when the subtitle or the video is replaced.
+- Cinearr player: **Search for other subtitles** in the *Subtitles* menu finds and adds a subtitle during the film, with the providers set in Cinearr. It is saved next to the video.
 
 ## [0.8.0]
 

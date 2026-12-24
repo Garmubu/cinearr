@@ -90,10 +90,12 @@ type Options struct {
 	Resume     bool
 	DataDir    string
 	ExtraArgs  string
-	// Cinearr player only: the address of its JSON interface, and what
-	// Cinearr knows of the subtitles.
+	// Cinearr player only: the address of its JSON interface, what Cinearr
+	// knows of the subtitles, and whether others can be searched ("yes",
+	// "live" for a file being downloaded, "" to leave the search out).
 	IPC    string
 	Tracks []Track
+	Search string
 }
 
 // Track is a subtitle as the Cinearr player and Cinearr name it to each
