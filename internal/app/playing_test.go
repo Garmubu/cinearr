@@ -123,6 +123,7 @@ func setPlayer(t *testing.T, a *App, exe string) {
 	if err := a.Store.SaveSettings(s); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(a.Close) // what was set in the player is saved before the folder goes
 }
 
 func (p *fakePlayer) run(r *bufio.Reader) {
