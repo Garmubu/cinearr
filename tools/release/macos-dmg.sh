@@ -55,6 +55,18 @@ for arch in "$@"; do
 	else
 		"$engine" --no-config --version | head -n 1
 		"$mounted/Cinearr.app/Contents/MacOS/cinearr" -version
+		# a virtual machine (GitHub) has no real graphics card: the default
+		# output of mpv, Vulkan over Metal, crashes there, that of the
+		# unmodified mpv.app included. The engine and the configuration of
+		# the image are then tried with its OpenGL output
+		if [ "$(sysctl -n kern.hv_vmm_present 2>/dev/null)" = 1 ]; then
+			try="$work/try-$arch/Cinearr Player.app/Contents"
+			mkdir -p "$try/MacOS" "$try/Resources"
+			ln -s "$(dirname "$engine")/../Resources/config" "$try/Resources/config"
+			printf '#!/bin/sh\nexec "%s" --vo=libmpv "$@"\n' "$engine" > "$try/MacOS/cinearr-player"
+			chmod +x "$try/MacOS/cinearr-player"
+			engine="$try/MacOS/cinearr-player"
+		fi
 		CINEARR_TEST_PLAYER="$engine" go test -count=1 -v -run TestInstalledPlayer ./internal/player ./internal/app
 	fi
 	hdiutil detach -quiet "$mounted"
