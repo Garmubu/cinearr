@@ -78,6 +78,7 @@ type runner struct {
 	nextSearch time.Time
 	dhtAsked   bool
 	dhtPeers   int
+	pexKnown   int // addresses that only came from other peers (pex.go)
 
 	metaParts [][]byte
 	metaGot   int
@@ -303,6 +304,7 @@ func (r *runner) handle(ev event) {
 		if c := r.known[ev.addr]; c != nil {
 			c.dialing = false
 			c.fails++
+			r.unreachable(ev.addr, c)
 		}
 	case ev.conn != nil:
 		if ev.dialed {
@@ -357,7 +359,14 @@ func (r *runner) connected(ev event) {
 	r.peers[p] = true
 	p.start(r.ctx, r.events)
 	if p.ext {
-		hs := map[string]any{"m": map[string]any{"ut_metadata": 1}, "v": "Cinearr", "reqq": 250}
+		m := map[string]any{"ut_metadata": extMetadata}
+		if r.open() {
+			m["ut_pex"] = extPex
+		}
+		hs := map[string]any{"m": m, "v": "Cinearr", "reqq": 250}
+		if port := r.s.Port(); port > 0 {
+			hs["p"] = port
+		}
 		if r.meta != nil {
 			hs["metadata_size"] = len(r.meta.Info)
 		}
@@ -566,6 +575,7 @@ func (r *runner) tick() {
 		r.rechoke()
 	}
 	r.askMetadata()
+	r.sendPex(now)
 	for p := range r.peers {
 		r.fill(p)
 	}

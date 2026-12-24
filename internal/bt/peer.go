@@ -48,6 +48,7 @@ type peer struct {
 	added                                     time.Time
 	snubbed                                   bool
 	optimistic                                bool
+	pex                                       pexState
 }
 
 type blockReq struct {
