@@ -21,6 +21,7 @@ const (
 	msgRequest       = 6
 	msgPiece         = 7
 	msgCancel        = 8
+	msgPort          = 9 // BEP 5
 	msgExtended      = 20
 )
 
@@ -33,10 +34,18 @@ const maxMessage = 1<<20 + 64
 
 const protocol = "BitTorrent protocol"
 
+// hello is what a peer tells of itself in its handshake.
+type hello struct {
+	id  [20]byte
+	ext bool // extension protocol (BEP 10)
+	dht bool // it has a node of the DHT
+}
+
 // handshake sends ours and reads the peer's. The hash is the torrent's
-// when we call the peer; for an incoming connection it is read first and
-// lookup tells whether the torrent is one of ours.
-func handshake(c net.Conn, hash *[20]byte, peerID [20]byte, lookup func([20]byte) bool) (theirID [20]byte, ext bool, err error) {
+// when we call the peer, and dht tells it that we have a node of the DHT;
+// for an incoming connection the hash is read first, and lookup tells
+// whether the torrent is one of ours (and what dht is for it).
+func handshake(c net.Conn, hash *[20]byte, peerID [20]byte, dht bool, lookup func([20]byte) (known, dht bool)) (hi hello, err error) {
 	_ = c.SetDeadline(time.Now().Add(20 * time.Second))
 	defer c.SetDeadline(time.Time{})
 	send := func(h [20]byte) error {
@@ -45,6 +54,9 @@ func handshake(c net.Conn, hash *[20]byte, peerID [20]byte, lookup func([20]byte
 		b.WriteString(protocol)
 		reserved := [8]byte{}
 		reserved[5] |= 0x10 // extension protocol
+		if dht {
+			reserved[7] |= 0x01
+		}
 		b.Write(reserved[:])
 		b.Write(h[:])
 		b.Write(peerID[:])
@@ -64,17 +76,18 @@ func handshake(c net.Conn, hash *[20]byte, peerID [20]byte, lookup func([20]byte
 		err = errors.New("not a BitTorrent peer")
 		return
 	}
-	ext = head[25]&0x10 != 0
+	hi.ext, hi.dht = head[25]&0x10 != 0, head[27]&0x01 != 0
 	var theirHash [20]byte
 	copy(theirHash[:], head[28:48])
-	copy(theirID[:], head[48:68])
+	copy(hi.id[:], head[48:68])
 	if hash != nil {
 		if theirHash != *hash {
 			err = errors.New("peer answered for another torrent")
 		}
 		return
 	}
-	if !lookup(theirHash) {
+	var known bool
+	if known, dht = lookup(theirHash); !known {
 		err = errors.New("unknown torrent")
 		return
 	}

@@ -2,7 +2,7 @@
 # Run it through tools/e2e/run.sh, or start the harness first:
 #   PATH=$PWD/tools/e2e/fakebin:$PATH go run ./tools/e2e > /tmp/e2e.log
 # (tools/e2e/fakebin/vlc is a fake player that records its arguments).
-import json, os, sys, time
+import json, os, re, sys, time
 from playwright.sync_api import sync_playwright
 
 info = json.loads(open('/tmp/e2e.log').readline().split(' ', 1)[1])
@@ -399,6 +399,7 @@ with sync_playwright() as p:
     pg.click('[data-act=dc-kind][data-kind=builtin]'); pg.wait_for_selector('#dc-port')
     assert not pg.query_selector('#dc-url')
     pg.fill('#dc-save', info['btDownloads']); pg.fill('#dc-port', '7991')
+    assert pg.is_checked('#dc-dht'), 'the DHT is off by default'
     pg.click('[data-act=test-client]'); pg.wait_for_selector('#dc-res .ok-text')
     assert 'Client intégré prêt' in pg.inner_text('#dc-res'), pg.inner_text('#dc-res')
     pg.screenshot(path=shots + '29f-builtin-settings.png')
@@ -433,6 +434,9 @@ with sync_playwright() as p:
     pg.click('#dl [data-act=dl-tab][data-t=files]'); wait_text(pg, '#dl .dl-details', '.mkv')
     pg.click('#dl [data-act=dl-tab][data-t=trackers]'); wait_text(pg, '#dl .dl-details', 'Fonctionne')
     assert '/announce' not in pg.inner_text('#dl .dl-details'), pg.inner_text('#dl .dl-details')
+    # the DHT: a row beside the trackers, its nodes in the banner
+    assert re.search(r'DHT\s+(Fonctionne|Pas encore contacté)', pg.inner_text('#dl .dl-details')), pg.inner_text('#dl .dl-details')
+    wait_text(pg, '#dl-top', 'DHT : 1 nœud')
     pg.screenshot(path=shots + '29g-builtin-downloads.png')
     pg.click('#dl [data-act=bt-stop]'); wait_text(pg, '#dl .dl-row .tag', 'Terminé')
     assert pg.query_selector('#dl .dl-details'), 'details closed by a refresh'

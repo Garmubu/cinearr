@@ -28,11 +28,12 @@ Before declaring a change done: `gofmt -l .` is empty, `make test` passes and, f
 4. **Secrets.** Settings hold passwords, API keys and cookies; the address of a tracker holds a passkey. Never log them nor send a tracker address to the interface: the log writer cleans every line with `diag.RedactText`, URLs go through `diag.RedactURL`, the links of a free text through `diag.RedactLinks`; add a rule in `internal/diag/redact.go` (with a test) for any new kind of secret. The application keys of OpenSubtitles.com and TMDB are injected at build time from the `OPENSUBTITLES_API_KEY` and `TMDB_API_KEY` environment variables (repository secrets for releases, BuildKit secrets and never build arguments in the `Dockerfile`) and must never be committed. A key the user enters always comes first; when a service refuses a built-in key, the error says so and leads to the settings (`app.KeyProblems`).
 5. **Every user-facing string is translated** (see Translations). English is the source language.
 6. **Ported code stays faithful** (`parser`, `decision`, `quality`, `indexer/cardigann`, `indexer/native`, the subtitle scores): its likeness to the original lets fixes be carried over. Regular expressions from Radarr, Sonarr and Prowlarr use .NET syntax and run on `internal/rx`: do not rewrite them for Go's `regexp`. Name the original class or file in a comment, and add new borrowings to `CREDITS.md`.
-7. **The user's files are precious.** Nothing deletes library files unless the user ticked “also delete the files”, and even then they go through the recycle bin (`app/recycle.go`). The reset (`Store.Reset`) empties the settings and the library lists but never touches files.
-8. **Old data stays readable.** Keep the migrations: a user may update from any version (`internal/app/olddata_test.go` opens the data of older ones).
-9. **Documentation.** The README is a short presentation for people discovering the project: keep it short, with no comparison to other software. Every user-visible change goes into the user guide `docs/guide.md` and into `## [Unreleased]` of `CHANGELOG.md`.
-10. **Screenshots are made by the maintainer.** Never regenerate, replace or delete a file of `docs/screenshots/`, and do not run `tools/e2e/screenshots.py`, which writes there. When a change makes one obsolete, say which.
-11. **Never commit** `dist/`, `bin/`, data folders, `.env` files or secrets.
+7. **A private torrent is only told to its trackers** (`Torrent.open` in `internal/bt`): no DHT, no exchange with the peers, for a torrent marked private, a release of a private indexer or a cross-seed. Through the proxy (VPN), the integrated client sends no UDP packet. `TestDHTPrivacy` counts the packets.
+8. **The user's files are precious.** Nothing deletes library files unless the user ticked “also delete the files”, and even then they go through the recycle bin (`app/recycle.go`). The reset (`Store.Reset`) empties the settings and the library lists but never touches files.
+9. **Old data stays readable.** Keep the migrations: a user may update from any version (`internal/app/olddata_test.go` opens the data of older ones).
+10. **Documentation.** The README is a short presentation for people discovering the project: keep it short, with no comparison to other software. Every user-visible change goes into the user guide `docs/guide.md` and into `## [Unreleased]` of `CHANGELOG.md`.
+11. **Screenshots are made by the maintainer.** Never regenerate, replace or delete a file of `docs/screenshots/`, and do not run `tools/e2e/screenshots.py`, which writes there. When a change makes one obsolete, say which.
+12. **Never commit** `dist/`, `bin/`, data folders, `.env` files or secrets.
 
 ## Architecture
 
@@ -50,7 +51,7 @@ internal/
   indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, requests, parsing
   indexer/native/       built-in indexers ported from the C# of Prowlarr, for the sites with no YAML definition
   dlclient/             torrent clients behind one interface; builtin.go is the integrated one; crossseed.go adds paused torrents over existing data (never used by Add)
-  bt/                   integrated BitTorrent client: session.go (queue, one download at a time), runner.go (loop of a torrent), storage.go (files, single writer)
+  bt/                   integrated BitTorrent client: session.go (queue, one download at a time), runner.go (loop of a torrent), storage.go (files, single writer), udp.go (UDP port, search in the DHT); dht/: our node of the DHT
   crossseed/            comparison of two torrents, records, reports and pace of the requests of the cross-seed
   tmdb/, lists/         TMDB client; import lists (Radarr's and Sonarr's)
   subtitles/            Bazarr scores, provider catalog, providers, language of a file name or of a text
@@ -134,6 +135,7 @@ tools/                  e2e/ (end-to-end harness), release/ (package.sh, test-se
 - `internal/parser/testdata/radarr_cases.json` holds 683 cases extracted from Radarr's NUnit fixtures: they must all pass.
 - `internal/app` and `internal/api` tests start from `testApp`, `useTMDB` and `fakeQBittorrent` (`helpers_test.go`), and `newServer` (`auth_test.go`).
 - `tools/e2e/main.go` starts the real application on `127.0.0.1:7980` with a fake TMDB, a fake Cardigann tracker (including a malicious release), fake qBittorrent and Transmission that “download” sparse files, and a real seed for the integrated client (`swarm.go`); `fakebin/vlc` is a fake player that records its arguments. `make e2e` runs `series_api.py` (series through the API), `drive_ui.py` (the whole interface, in French; any console error fails) and `server_ui.py` (server mode).
+- `CINEARR_TEST_LIBTORRENT=<Python with the module libtorrent> go test -run TestLibtorrent ./internal/bt` exchanges torrents with libtorrent, the engine of qBittorrent (`python3-libtorrent` on Debian). The tests set `dht.Bootstrap` to nil: they never use the real DHT.
 - The strict CSP forbids Playwright's `wait_for_function`: wait for a selector or a text.
 
 ## Style

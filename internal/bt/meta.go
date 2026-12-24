@@ -1,10 +1,13 @@
 // Package bt is Cinearr's integrated BitTorrent client (beta): it downloads
-// one torrent at a time from .torrent files and magnet links that name
-// trackers, seeds the finished ones, and can send all its traffic through
-// the SOCKS5 proxy of a VPN. It implements the core of BitTorrent (BEP 3),
-// the compact tracker answers (BEP 23), UDP trackers (BEP 15), the
-// extension protocol (BEP 10) and the transfer of the metadata of magnet
-// links (BEP 9). DHT, PEX, µTP and encryption are not part of this beta.
+// one torrent at a time from .torrent files and magnet links, seeds the
+// finished ones, and can send all its traffic through the SOCKS5 proxy of a
+// VPN. It implements the core of BitTorrent (BEP 3), the compact tracker
+// answers (BEP 23), UDP trackers (BEP 15), the extension protocol (BEP 10),
+// the transfer of the metadata of magnet links (BEP 9) and the DHT (BEP 5,
+// package dht).
+//
+// Privacy comes before speed: a private torrent is only told to its
+// trackers (Torrent.open), and nothing goes beside the proxy (openUDP).
 package bt
 
 import (

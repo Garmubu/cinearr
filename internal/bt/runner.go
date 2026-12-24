@@ -1,6 +1,7 @@
 package bt
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"maps"
@@ -19,10 +20,9 @@ type event struct {
 	m   message
 	err error
 	// a new connection (dialled or incoming), or a dial that failed
-	conn     net.Conn
-	addr     string
-	id       [20]byte
-	ext      bool
+	conn net.Conn
+	addr string
+	hello
 	incoming bool
 	dialed   bool
 }
@@ -57,6 +57,7 @@ type runner struct {
 	results chan pieceResult
 	writes  chan *partial
 	tracked chan trackerResult
+	found   chan foundPeers
 	kicks   []chan string
 
 	have      bitfield
@@ -68,6 +69,15 @@ type runner struct {
 	known     map[string]*candidate
 	dialing   int
 	trackers  map[string]*trackerInfo
+
+	// search in the DHT (udp.go)
+	dhtCtx     context.Context
+	stopDHT    context.CancelFunc
+	searching  bool
+	searches   int
+	nextSearch time.Time
+	dhtAsked   bool
+	dhtPeers   int
 
 	metaParts [][]byte
 	metaGot   int
@@ -91,7 +101,8 @@ type runner struct {
 // newRunner is called with the session lock held.
 func newRunner(s *Session, t *Torrent) *runner {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &runner{s: s, t: t, seedOnly: t.seedOnly, ctx: ctx, cancel: cancel, done: make(chan struct{}),
+	dhtCtx, stopDHT := context.WithCancel(ctx)
+	return &runner{s: s, t: t, seedOnly: t.seedOnly, dhtCtx: dhtCtx, stopDHT: stopDHT, found: make(chan foundPeers, 16), ctx: ctx, cancel: cancel, done: make(chan struct{}),
 		events: make(chan event, 256), results: make(chan pieceResult, 16), writes: make(chan *partial, 8),
 		tracked: make(chan trackerResult, 16), pieces: map[int]*partial{}, verifying: map[int]bool{},
 		peers: map[*peer]bool{}, known: map[string]*candidate{}, trackers: map[string]*trackerInfo{},
@@ -119,10 +130,6 @@ func (r *runner) run() {
 		}
 		trackers = mergeTrackers(meta.Trackers, trackers)
 	}
-	if len(trackers) == 0 {
-		r.fail(errNoTracker)
-		return
-	}
 	go r.writer()
 	for _, u := range trackers {
 		k := make(chan string, 1)
@@ -143,6 +150,8 @@ func (r *runner) run() {
 			r.pieceDone(res)
 		case tr := <-r.tracked:
 			r.trackerDone(tr)
+		case f := <-r.found:
+			r.dhtFound(f)
 		case <-tick.C:
 			r.tick()
 		}
@@ -292,6 +301,7 @@ func (r *runner) handle(ev event) {
 	case ev.dialed && ev.conn == nil:
 		r.dialing--
 		if c := r.known[ev.addr]; c != nil {
+			c.dialing = false
 			c.fails++
 		}
 	case ev.conn != nil:
@@ -307,25 +317,43 @@ func (r *runner) handle(ev event) {
 }
 
 func (r *runner) connected(ev event) {
-	if ev.id == r.s.peerID || len(r.peers) >= r.maxPeers()+5 {
+	c := r.known[ev.addr]
+	forgotten := ev.dialed && c == nil // by closeToOthers, since the call
+	if c != nil && ev.dialed {
+		c.dialing = false
+	}
+	if ev.id == r.s.peerID || len(r.peers) >= r.maxPeers()+5 || forgotten {
 		ev.conn.Close()
 		return
 	}
 	for p := range r.peers {
-		if p.id == ev.id {
-			// the same client again: its old connection is the one that is
-			// likely dead (it stopped, then came back)
-			r.drop(p)
+		if p.id != ev.id {
+			continue
 		}
+		// the same client again. Both called each other at the same time:
+		// both keep the call of the smaller id, or each would close the one
+		// the other keeps
+		if ev.incoming != p.incoming && time.Since(p.added) < 30*time.Second {
+			if first := bytes.Compare(r.s.peerID[:], ev.id[:]) < 0; first == ev.incoming {
+				ev.conn.Close()
+				if c != nil {
+					c.fails = max(c.fails, 3) // already connected: not called again soon
+				}
+				return
+			}
+		}
+		// otherwise its old connection is the one that is likely dead (it
+		// stopped, then came back)
+		r.drop(p)
 	}
-	if c := r.known[ev.addr]; c != nil {
+	if c != nil {
 		if c.banned {
 			ev.conn.Close()
 			return
 		}
 		c.connected, c.fails = true, 0
 	}
-	p := newPeer(r, ev.conn, ev.addr, ev.id, ev.ext, ev.incoming)
+	p := newPeer(r, ev.conn, ev.addr, ev.hello, ev.incoming)
 	r.peers[p] = true
 	p.start(r.ctx, r.events)
 	if p.ext {
@@ -337,6 +365,9 @@ func (r *runner) connected(ev event) {
 	}
 	if r.meta != nil && r.haveN > 0 {
 		p.write(frame(msgBitfield, r.have))
+	}
+	if port := r.s.udpNumber(); ev.dht && port > 0 && r.open() {
+		p.write(frame(msgPort, binary.BigEndian.AppendUint16(nil, uint16(port))))
 	}
 }
 
@@ -437,6 +468,10 @@ func (r *runner) message(p *peer, m message) {
 		r.block(p, m.payload)
 	case msgExtended:
 		r.extended(p, m.payload)
+	case msgPort:
+		if len(m.payload) == 2 {
+			r.peerPort(p, binary.BigEndian.Uint16(m.payload))
+		}
 	}
 }
 
@@ -525,6 +560,7 @@ func (r *runner) tick() {
 	r.down.tick()
 	r.up.total = r.sentTotal.Load()
 	r.up.tick()
+	r.searchDHT(now)
 	r.connect()
 	if now.Sub(r.lastChoke) >= 10*time.Second {
 		r.rechoke()
@@ -577,7 +613,7 @@ func (r *runner) flush() {
 
 // publish writes the state the session shows.
 func (r *runner) publish() {
-	st := Stats{Peers: len(r.peers), DownRate: int64(r.down.perSec), UpRate: int64(r.up.perSec)}
+	st := Stats{Peers: len(r.peers), DownRate: int64(r.down.perSec), UpRate: int64(r.up.perSec), DHTAsked: r.dhtAsked, DHTPeers: r.dhtPeers}
 	for p := range r.peers {
 		if r.meta != nil && p.haveN == r.meta.NumPieces() {
 			st.Seeds++
@@ -591,6 +627,9 @@ func (r *runner) publish() {
 		if t.err != "" && st.TrackerError == "" {
 			st.TrackerError = t.err
 		}
+	}
+	if len(r.trackers) == 0 && len(r.peers) == 0 {
+		st.TrackerError = r.noSource()
 	}
 	switch {
 	case r.check:

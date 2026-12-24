@@ -49,6 +49,8 @@ type Settings struct {
 	Port      int `json:"port"`
 	DownLimit int `json:"downLimit"`
 	UpLimit   int `json:"upLimit"`
+	// NoDHT turns off the DHT of the integrated client (on by default).
+	NoDHT bool `json:"noDht,omitempty"`
 }
 
 // Info describes a client for the interface.
@@ -78,7 +80,7 @@ var Clients = []Info{
 	{ID: UTorrent, Name: "µTorrent", DefaultURL: "http://127.0.0.1:8080", Username: true, TimeLimit: true,
 		Help: "In µTorrent: Options › Preferences › Advanced › Web UI, tick “Enable Web UI”, set a username and a password, and tick “Alternative listening port” (8080). The download folder is set in µTorrent."},
 	{ID: Builtin, Name: "Integrated (beta)", SavePath: true, Sequential: true, TimeLimit: true, Builtin: true,
-		Help: "Cinearr downloads torrents itself, one at a time in a queue; finished torrents keep seeding. Beta: supports .torrent files and magnet links with trackers (no DHT). Only runs while Cinearr is open."},
+		Help: "Cinearr downloads torrents itself, one at a time in a queue; finished torrents keep seeding. Only runs while Cinearr is open."},
 }
 
 // Lookup returns the description of a client (qBittorrent by default).
@@ -157,6 +159,7 @@ const (
 	TrackerWorking = "working"
 	TrackerWaiting = "waiting"
 	TrackerError   = "error"
+	TrackerUnused  = "unused" // on purpose, Message says why
 )
 
 // newTracker is a tracker whose counts are not known yet.
@@ -174,6 +177,9 @@ type AddRequest struct {
 	// Labels are labels added beside the tag (the indexer of the release),
 	// by the clients that take several: qBittorrent, Transmission 4+.
 	Labels []string
+	// Private tells that the release comes from a private site: the
+	// integrated client then only tells it to its trackers.
+	Private bool
 }
 
 // tags lists the tag and the labels of r that are set.
