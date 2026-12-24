@@ -8,11 +8,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: |
+          set +e
           sw_vers; uname -m; system_profiler SPDisplaysDataType | head -30; arch -x86_64 /usr/bin/true && echo rosetta || echo no rosetta
           packaging/player/fetch.sh "$RUNNER_TEMP/P.app" macos-arm64
           P="$RUNNER_TEMP/P.app/Contents"
           find "$P" -name '*.dylib' -type f -exec codesign --force --sign - {} \; 2>/dev/null
           codesign --force --sign - "$RUNNER_TEMP/P.app"
+          mkdir /tmp/orig; (cd /tmp/orig; curl -fsSLO https://github.com/mpv-player/mpv/releases/download/v0.42.0/mpv-v0.42.0-macos-15-arm.zip; unzip -q *.zip; tar xzf mpv.tar.gz)
+          codesign -d --entitlements - --verbose=2 /tmp/orig/mpv.app 2>&1 | head -20
+          try() { "$@" > /tmp/out.txt 2>&1 & pid=$!; ( sleep 20; kill -9 $pid 2>/dev/null ) & wait $pid; echo "exit $? : ${*:1:6}"; tail -3 /tmp/out.txt; }
+          O=/tmp/orig/mpv.app/Contents/MacOS/mpv; SRC=av://lavfi:gradients=size=1280x720:rate=25
+          try $O --no-config --length=4 $SRC
+          try $O --no-config --load-scripts=no --length=4 $SRC
+          try $O --no-config --load-scripts=no --osc=no --vo=null --length=4 $SRC
+          try "$P/MacOS/cinearr-player" --no-config --load-scripts=no --osc=no --length=4 $SRC
           for extra in "" "--vo=gpu-next --gpu-context=macvk" "--vo=gpu --gpu-context=macvk" "--vo=libmpv" "--vo=gpu --gpu-api=opengl" "--vo=gpu-next --gpu-sw=yes" "--hwdec=no" "--vo=null"; do
             echo "=================== [$extra]"
             rm -f /tmp/m.log
