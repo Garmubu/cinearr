@@ -7,6 +7,12 @@ from playwright.sync_api import sync_playwright
 BASE = 'http://127.0.0.1:7981/'
 DATA = '/tmp/cinearr-server-e2e'
 shutil.rmtree(DATA, ignore_errors=True)
+os.makedirs(DATA + '/films')
+with open(DATA + '/films/Le Film (2001).mkv', 'wb') as f:
+    f.write(b'video')
+with open(DATA + '/library.json', 'w') as f:
+    json.dump([{'tmdbId': 7, 'title': 'Le Film', 'year': 2001, 'status': 'available', 'added': '2026-01-01T00:00:00Z',
+                'file': {'path': DATA + '/films/Le Film (2001).mkv', 'size': 5, 'qualityName': 'Bluray-1080p'}}], f)
 env = dict(os.environ, CINEARR_SERVER='1')
 proc = subprocess.Popen(['bin/cinearr-e2e', '-listen', '127.0.0.1:7981', '-data', DATA],
                         env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -97,6 +103,16 @@ try:
         pg.click('[data-act=set-tab][data-tab=library]')
         pg.wait_for_selector('[data-act=pick]', state='attached')
         assert not pg.is_visible('[data-act=pick]')
+        # a film marked as watched by hand, then shown so in the library
+        pg.goto(BASE + '#/movie/7')
+        pg.wait_for_selector('[data-act=watched]')
+        assert 'Marquer comme vu' in pg.inner_text('[data-act=watched]')
+        pg.click('[data-act=watched]')
+        pg.wait_for_selector('.meta .ok-text')
+        assert 'Marquer comme non vu' in pg.inner_text('[data-act=watched]')
+        pg.goto(BASE + '#/library/films')
+        pg.wait_for_selector('.poster .seen')
+        assert os.path.exists(DATA + '/films/Le Film (2001).mkv')
         # sign out, then in again with the new password
         pg.click('#side-status a[data-act=logout]')
         pg.wait_for_selector('#login-form')

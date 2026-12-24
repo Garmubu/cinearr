@@ -38,6 +38,13 @@ func (s *Server) mediaRoutes(h handle, base string, ref func(id int, r *http.Req
 		}
 		return nil, err
 	})
+	route("POST", "/watched", func(_ context.Context, m app.Ref, r *http.Request) (any, error) {
+		on, err := readWatched(r)
+		if err != nil {
+			return nil, err
+		}
+		return nil, s.App.SetWatched(m, on)
+	})
 	route("GET", "/subtitles", func(ctx context.Context, m app.Ref, r *http.Request) (any, error) {
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
@@ -60,6 +67,15 @@ func (s *Server) mediaRoutes(h handle, base string, ref func(id int, r *http.Req
 		}
 		return nil, s.App.ImportSubtitle(m, data, r.URL.Query().Get("name"), r.URL.Query().Get("lang"))
 	})
+}
+
+// readWatched reads the body {"watched": true} of the marks.
+func readWatched(r *http.Request) (bool, error) {
+	var v struct {
+		Watched bool `json:"watched"`
+	}
+	err := readJSON(r, &v)
+	return v.Watched, err
 }
 
 // subtitleResult is the answer of a subtitle search: candidates, provider

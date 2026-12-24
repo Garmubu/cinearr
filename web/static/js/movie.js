@@ -41,7 +41,7 @@ function viewMovie(v, id) {
           <div style="flex:1;min-width:0">
             ${statusBadge(m)}
             <h1 style="margin-top:10px">${esc(m.title)} <span class="muted" style="font-weight:400">(${m.year || '?'})</span></h1>
-            <div class="meta">${m.runtime ? `<span>${m.runtime} min</span>` : ''}${(m.genres || []).length ? `<span>${esc(m.genres.join(', '))}</span>` : ''}
+            <div class="meta">${m.watched ? `<span class="ok-text" title="${esc(date(m.watched))}">✓ ${esc(t('Watched'))}</span>` : ''}${m.runtime ? `<span>${m.runtime} min</span>` : ''}${(m.genres || []).length ? `<span>${esc(m.genres.join(', '))}</span>` : ''}
               ${m.rating ? `<span>★ <b>${m.rating.toFixed(1)}</b></span>` : ''}${m.imdbId ? `<span class="mono">${esc(m.imdbId)}</span>` : ''}
               ${m.originalTitle && m.originalTitle !== m.title ? `<span>${esc(t('Original title:'))} <b>${esc(m.originalTitle)}</b></span>` : ''}</div>
             <div class="overview">${esc(m.overview || '')}</div>
@@ -51,6 +51,7 @@ function viewMovie(v, id) {
               ${m.file && !canPlay() ? fileLink(`/api/movies/${m.tmdbId}/file`, true) : ''}
               <button class="${m.file || d ? '' : 'primary'}" data-act="autosearch" ${busy ? 'disabled' : ''}>${busy ? `<span class="spinner"></span>${esc(t('Searching…'))}` : ICON.bolt + esc(m.file ? t('Search for a better release') : t('Automatic search'))}</button>
               <button data-act="manual">${ICON.list}${esc(t('Manual search'))}</button>
+              <button data-act="watched">${ICON.check}${esc(m.watched ? t('Mark as not watched') : t('Mark as watched'))}</button>
               ${trailer ? `<a class="btn" href="https://www.youtube.com/watch?v=${esc(trailer.key)}" target="_blank" rel="noopener">${ICON.play}${esc(t('Trailer'))}</a>` : ''}
               <button class="ghost" data-act="refresh-movie" title="${esc(t('Refresh the information'))}">${ICON.refresh}</button>
               <button class="ghost danger" data-act="delete-movie" title="${esc(t('Delete'))}">${ICON.trash}</button>
@@ -233,6 +234,7 @@ Object.assign(actions, {
     try { await api('POST', `/movies/${el.dataset.movie}/grab`, d.release); toast(t('Sent to {client}', { client: clientName() }), 'ok'); closeManualSearch(); refreshStatus(); }
     catch (e) { fail(e); el.disabled = false; el.textContent = t('Retry'); }
   },
+  watched: () => setWatched(`/movies/${movieId()}/watched`, !state.movies.find((x) => x.tmdbId === movieId())?.watched),
   cancel: (el) => cancelDownload(el.dataset.movie || movieId()),
   'delete-movie': () => {
     const id = movieId();

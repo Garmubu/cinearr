@@ -88,19 +88,22 @@ function libraryGrid(list, card) {
     <div class="posters">${items.map(card).join('')}</div>`).join('');
 }
 
+// watchedMark is the mark of a film or a series watched, on its poster.
+const watchedMark = (title) => `<span class="seen" title="${esc(title)}">${ICON.check}</span>`;
+
 function movieCard(m) {
   const p = m.download ? Math.floor((m.download.progress || 0) * 100) : 0;
   return `<a class="poster" href="#/movie/${m.tmdbId}" style="color:inherit;text-decoration:none">
     <div class="img">${posterImg(m.posterPath, m.title)}${statusBadge(m)}
-    ${m.download ? `<div class="bar"><i style="width:${p}%"></i></div>` : ''}</div>
+    ${m.watched ? watchedMark(t('Watched')) : ''}${m.download ? `<div class="bar"><i style="width:${p}%"></i></div>` : ''}</div>
     <div class="t" title="${esc(m.title)}">${esc(m.title)}</div>
     <div class="y">${m.year || ''}${m.file ? ` · ${esc(m.file.qualityName)}` : ''}</div></a>`;
 }
 
 function viewLibrary(v, arg) {
   if (arg === 'series' || arg === 'films') libKind = arg;
-  const filters = libKind === 'series' ? [['all', t('All')], ['active', t('In progress')], ['missing', t('Missing episodes')], ['complete', t('Complete')]] :
-    [['all', t('All')], ['available', t('Available')], ['active', t('In progress')], ['wanted', t('Wanted')], ['failed', t('Failed')]];
+  const filters = libKind === 'series' ? [['all', t('All')], ['unwatched', t('Episodes not watched')], ['active', t('In progress')], ['missing', t('Missing episodes')], ['complete', t('Complete')]] :
+    [['all', t('All')], ['available', t('Available')], ['unwatched', t('Not watched')], ['active', t('In progress')], ['wanted', t('Wanted')], ['failed', t('Failed')]];
   if (!filters.some(([k]) => k === libFilter)) libFilter = 'all';
   v.innerHTML = `<div class="page">
     <div class="page-head"><h1>${esc(t('Library'))}</h1><div class="spacer"></div>
@@ -131,6 +134,7 @@ function drawLibrary() {
   if (libKind === 'series') { drawSeriesLibrary(box); return; }
   let list = state.movies;
   if (libFilter === 'available') list = list.filter((m) => m.status === 'available');
+  if (libFilter === 'unwatched') list = list.filter((m) => m.file && !m.watched);
   if (libFilter === 'active') list = list.filter((m) => m.status === 'downloading' || m.status === 'importing');
   if (libFilter === 'wanted') list = list.filter((m) => m.status === 'wanted');
   if (libFilter === 'failed') list = list.filter((m) => m.status === 'failed');
@@ -143,6 +147,7 @@ function drawLibrary() {
 function drawSeriesLibrary(box) {
   let list = state.series;
   if (libFilter === 'active') list = list.filter((s) => (s.downloads || []).length || s.downloading);
+  if (libFilter === 'unwatched') list = list.filter((s) => s.unwatched);
   if (libFilter === 'missing') list = list.filter((s) => s.available < s.episodes);
   if (libFilter === 'complete') list = list.filter((s) => s.episodes && s.available >= s.episodes);
   if (libText) { const x = libText.toLowerCase(); list = list.filter((s) => (s.title + ' ' + (s.originalTitle || '')).toLowerCase().includes(x)); }

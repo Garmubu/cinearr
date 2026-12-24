@@ -554,6 +554,46 @@ with sync_playwright() as p:
     assert len(plays) == 2 and 'player=vlc' in plays[1], plays
     pg.unroute('**/api/movies/27205/play*')
 
+    # ---- watched: by hand, on the pages, in the library and its filters
+    pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('[data-act=watched]')
+    assert 'Marquer comme vu' in pg.inner_text('[data-act=watched]') and not pg.query_selector('.meta .ok-text')
+    def films(selector, want):
+        for _ in range(50):
+            n = len(pg.query_selector_all(selector))
+            if n == want:
+                return
+            time.sleep(.1)
+        raise AssertionError(f'{selector}: {n}, not {want}')
+    pg.goto(BASE + '#/library/films'); pg.wait_for_selector('#lib .poster')
+    pg.click('[data-f=unwatched]'); pg.wait_for_selector('#lib a[href="#/movie/27205"]')
+    pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('[data-act=watched]')
+    pg.click('[data-act=watched]'); pg.wait_for_selector('.meta .ok-text')
+    assert 'Marquer comme non vu' in pg.inner_text('[data-act=watched]')
+    pg.goto(BASE + '#/library/films'); films('#lib a[href="#/movie/27205"]', 0)  # the filter is kept
+    pg.click('[data-f=all]'); pg.wait_for_selector('#lib a[href="#/movie/27205"] .seen')
+    pg.screenshot(path=shots + '29j-watched.png')
+    pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('.meta .ok-text')
+    pg.click('[data-act=watched]'); pg.wait_for_selector('.meta .ok-text', state='detached')
+    sid = pg.evaluate('state.series.find((s) => s.available).tmdbId')
+    left = lambda: pg.evaluate('(id) => state.series.find((s) => s.tmdbId === id).unwatched', sid)
+    card = f'#lib a[href="#/series/{sid}"] .seen'
+    pg.goto(BASE + '#/library/series'); pg.wait_for_selector(card)
+    n = left(); assert n > 0 and pg.inner_text(card) == str(n), (n, pg.inner_text(card))
+    pg.goto(BASE + f'#/series/{sid}'); pg.wait_for_selector('[data-act=ep-watched]')
+    pg.click('[data-act=ep-watched] >> nth=0'); pg.wait_for_selector('[data-act=ep-watched][aria-pressed=true]')
+    pg.click('[data-act=season-watched]'); wait_text(pg, '[data-act=season-watched]', 'comme non vue')
+    films('[data-act=ep-watched][aria-pressed=false]', 0)
+    pg.screenshot(path=shots + '29k-season-watched.png')
+    pg.click('[data-act=season-watched]'); films('[data-act=ep-watched][aria-pressed=true]', 0)
+    pg.goto(BASE + '#/settings/player'); pg.wait_for_selector('#pl-watched')
+    assert pg.is_checked('#pl-watched')
+    pg.click('#pl-watched'); pg.click('[data-act=save-settings]'); time.sleep(.6)
+    assert pg.evaluate("api('GET', '/settings').then((s) => s.player.noAutoWatched)") is True, 'option not saved'
+    pg.goto(BASE + '#/settings/general'); pg.wait_for_selector('#set-body'); pg.goto(BASE + '#/settings/player'); pg.wait_for_selector('#pl-watched')
+    assert not pg.is_checked('#pl-watched')
+    pg.click('#pl-watched'); pg.click('[data-act=save-settings]'); time.sleep(.6)
+    assert pg.evaluate("api('GET', '/settings').then((s) => s.player.noAutoWatched)") is None, 'option not back to its default'
+
     # ---- cross-seed, off by default: only its section of the settings
     pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('[data-act=open-folder]')
     assert not pg.query_selector('[data-act=cs-search]') and not pg.query_selector('.cs-list'), 'cross-seed on the film page'

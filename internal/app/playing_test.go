@@ -422,6 +422,25 @@ func TestInstalledPlayer(t *testing.T) {
 			})
 		})
 	}
+	t.Run("watched", func(t *testing.T) {
+		a := testApp(t)
+		setPlayer(t, a, exe)
+		playedFilm(t, a)
+		watched := func() bool { m, _ := a.Store.Movie(7); return !m.Watched.IsZero() }
+		s := a.Store.Settings()
+		s.Player.Resume = false
+		_ = a.Store.SaveSettings(s)
+		p := open(t, a, SubtitleChoice{})
+		p.do("seek", 235, "absolute", "exact")
+		time.Sleep(2500 * time.Millisecond)
+		if watched() {
+			t.Error("watched without being played")
+		}
+		p.quit()
+		p = open(t, a, SubtitleChoice{})
+		p.do("set_property", "speed", 30)
+		until(t, "watched", watched) // the film lasts 240 s
+	})
 	t.Run("search", func(t *testing.T) {
 		i18n.SetLanguage("fr")
 		defer i18n.SetLanguage("en")
@@ -556,7 +575,7 @@ func (r realPlayer) delay(want float64) {
 // quit closes the player as its button does, and kill without a word.
 func (r realPlayer) quit() {
 	r.t.Helper()
-	r.do("quit-watch-later")
+	r.do("quit")
 	select {
 	case <-r.p.conn.Done():
 	case <-time.After(10 * time.Second):

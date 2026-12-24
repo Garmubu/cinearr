@@ -141,6 +141,7 @@ func keepStates(seasons []model.Season, from *model.Series) {
 			e := &seasons[si].Episodes[ei]
 			if o := from.Episode(e.Season, e.Number); o != nil {
 				e.Status, e.StatusMessage, e.DownloadHash, e.File, e.Subtitles = o.Status, o.StatusMessage, o.DownloadHash, o.File, o.Subtitles
+				e.Viewing = o.Viewing
 			}
 		}
 	}

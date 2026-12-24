@@ -39,6 +39,8 @@ type playing struct {
 	found  []subtitles.Candidate
 	busy   bool
 	back   chan func()
+
+	viewing viewing // watched.go
 }
 
 // playedSub is a subtitle of the player: a file, or a track inside the
@@ -114,6 +116,10 @@ func (a *App) follow(p *playing, link <-chan *mpvipc.Conn) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel() // the search under way ends with the player
 		p.back = make(chan func())
+		p.startViewing()
+		defer p.keepPlayed()
+		look := time.NewTicker(lookEvery)
+		defer look.Stop()
 		save := time.NewTimer(time.Hour)
 		defer save.Stop()
 		for {
@@ -128,6 +134,8 @@ func (a *App) follow(p *playing, link <-chan *mpvipc.Conn) {
 						save.Reset(saveDelaysAfter)
 					}
 				}
+			case now := <-look.C:
+				p.look(ctx, now)
 			case fn := <-p.back:
 				fn()
 			case <-save.C:

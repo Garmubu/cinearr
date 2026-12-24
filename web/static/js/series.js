@@ -23,9 +23,10 @@ function seriesCard(s) {
   else if (s.available) badge = `<span class="badge wanted">${esc(t('{n} / {total} episodes', { n: s.available, total: s.episodes }))}</span>`;
   else if (s.failed) badge = `<span class="badge failed">${esc(t('Failed'))}</span>`;
   else badge = ''; // nothing downloaded yet: the series page shows the episodes
+  const seen = !s.available ? '' : s.unwatched ? `<span class="seen count" title="${esc(plural(s.unwatched, '{n} episode not watched', '{n} episodes not watched'))}">${s.unwatched}</span>` : watchedMark(t('All episodes watched'));
   const p = dls.length ? Math.floor((dls.reduce((a, d) => a + (d.progress || 0), 0) / dls.length) * 100) : 0;
   return `<a class="poster" href="#/series/${s.tmdbId}" style="color:inherit;text-decoration:none">
-    <div class="img">${posterImg(s.posterPath, s.title)}${badge}${dls.length ? `<div class="bar"><i style="width:${p}%"></i></div>` : ''}</div>
+    <div class="img">${posterImg(s.posterPath, s.title)}${badge}${seen}${dls.length ? `<div class="bar"><i style="width:${p}%"></i></div>` : ''}</div>
     <div class="t" title="${esc(s.title)}">${esc(s.title)}</div>
     <div class="y">${s.year || ''}${s.seasons ? ` · ${esc(plural(s.seasons, '{n} season', '{n} seasons'))}` : ''}</div></a>`;
 }
@@ -119,6 +120,7 @@ function viewSeries(v, id) {
     const eps = se ? se.episodes : [];
     const selectable = eps.filter((e) => aired(e) || e.file);
     const allOn = selectable.length > 0 && selectable.every((e) => seriesSel.has(epKey(e.season, e.number)));
+    const seasonWatched = selectable.length > 0 && selectable.every((e) => e.watched);
     const nSel = seriesSel.size;
     const anyFile = seasons.some((x) => x.episodes.some((e) => e.file));
     const rows = eps.map((e) => {
@@ -135,6 +137,10 @@ function viewSeries(v, id) {
         acts.push(`<button class="play-btn" data-act="ep-play-live" ${attrs} title="${esc(t('Play while downloading'))}">${ICON.play}${esc(t('Play'))}</button>`);
       }
       if (can) acts.push(`<button class="ghost" data-act="ep-manual" ${attrs} title="${esc(t('Manual search'))}" aria-label="${esc(t('Manual search'))}">${ICON.list}</button>`);
+      if (can) {
+        const label = e.watched ? t('Mark as not watched') : t('Mark as watched');
+        acts.push(`<button class="ghost seen-btn ${e.watched ? 'on' : ''}" data-act="ep-watched" ${attrs} aria-pressed="${!!e.watched}" title="${esc(label)}" aria-label="${esc(label)}">${ICON.check}</button>`);
+      }
       const open = episodeOpen.has(k);
       acts.push(`<button class="ghost unfold ${open ? 'open' : ''}" data-act="ep-open" data-k="${k}" aria-expanded="${open}" title="${esc(open ? t('Hide the details') : t('Details, cast and subtitles'))}" aria-label="${esc(t('Details, cast and subtitles'))}">${ICON.chevron}</button>`);
       const msg = !e.file && !d && e.statusMessage ? `<div class="why">${esc(cap(e.statusMessage))}</div>` : '';
@@ -184,6 +190,7 @@ function viewSeries(v, id) {
           <button class="primary" data-act="ep-auto" ${nSel && !busy ? '' : 'disabled'}>${ICON.bolt}${esc(t('Automatic search'))}</button>
           <button data-act="ep-manual-sel" ${nSel === 1 ? '' : 'disabled'} title="${esc(t('Select a single episode'))}">${ICON.list}${esc(t('Manual search'))}</button>
           ${cur > 0 ? `<button class="ghost" data-act="season-manual" title="${esc(t('Manual search of the whole season, season packs included'))}">${ICON.list}${esc(t('Season packs'))}</button>` : ''}
+          ${selectable.length ? `<button class="ghost" data-act="season-watched" data-n="${cur}" data-on="${seasonWatched ? '' : '1'}">${ICON.check}${esc(seasonWatched ? t('Mark the season as not watched') : t('Mark the season as watched'))}</button>` : ''}
           ${csOn() && eps.some((e) => e.file?.torrentHash) ? `<button class="ghost" data-act="cs-search" data-series="${id}" data-season="${cur}">${ICON.refresh}${esc(t('Find where to share'))}</button>` : ''}
         </div>
         ${eps.length ? `<div class="card" style="padding:4px 0"><div class="scroll"><table class="eps"><thead><tr><th></th><th>#</th><th>${esc(t('Title'))}</th><th>${esc(t('Aired'))}</th><th>${esc(t('Status'))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>` :
@@ -213,6 +220,15 @@ async function reloadMovie(id) {
     if (i >= 0) state.movies[i] = m; else state.movies.push(m);
     if (state.refresh) state.refresh();
   } catch (e) { /* the next refresh brings it */ }
+}
+
+// setWatched marks a film, an episode or a season.
+async function setWatched(path, watched) {
+  try {
+    await api('POST', path, { watched });
+    if (state.view === 'movie') await reloadMovie(movieId()); else await seriesView?.load();
+    refreshStatus();
+  } catch (e) { fail(e); }
 }
 
 // subtitlesChanged updates the page after a subtitle was saved or imported.
@@ -283,6 +299,8 @@ Object.assign(actions, {
   },
   'ep-manual-sel': () => { const [k] = selectedEpisodes(); if (k) seriesManualSearch(movieId(), k.season, k.episode); },
   'ep-manual': (el) => seriesManualSearch(movieId(), +el.dataset.season, +el.dataset.episode),
+  'ep-watched': (el) => setWatched(`/series/${movieId()}/watched?season=${el.dataset.season}&episode=${el.dataset.episode}`, el.getAttribute('aria-pressed') !== 'true'),
+  'season-watched': (el) => setWatched(`/series/${movieId()}/seasons/${el.dataset.n}/watched`, el.dataset.on === '1'),
   'season-manual': () => seriesManualSearch(movieId(), seriesSeason[movieId()], 0),
   'ep-grab': async (el) => {
     const d = lastDecisions[+el.dataset.i];

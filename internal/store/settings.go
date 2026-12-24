@@ -44,6 +44,9 @@ type PlayerSettings struct {
 	AudioLang  string `json:"audioLang"` // e.g. "fre,fra,fr,eng,en"
 	ExtraArgs  string `json:"extraArgs"`
 	Resume     bool   `json:"resume"`
+	// NoAutoWatched leaves out the marking of what was played in the
+	// Cinearr player as watched (on by default).
+	NoAutoWatched bool `json:"noAutoWatched,omitempty"`
 }
 
 // PathMapping translates a path reported by a torrent client running on

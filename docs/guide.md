@@ -146,7 +146,8 @@ When the wizard ends, the films and series folders are read and their videos are
 
 ### Library and downloads
 
-- **Library** has two tabs, *Films* and *Series*, with filters (available, in progress, wanted, failed, missing episodes, complete) and a text filter.
+- **Library** has two tabs, *Films* and *Series*, with filters (available, not watched, in progress, wanted, failed, missing episodes, complete) and a text filter.
+- **Watched films and episodes**: **Mark as watched** on the page of a film, the check mark on the row of an episode, or **Mark the season as watched**; the same button takes the mark away. The poster of a watched film carries a check mark, and that of a series the number of episodes not watched yet. With the [Cinearr player](#cinearr-player), a film or an episode is marked by itself once 90 % of its duration is reached, provided that it was really played for at least 3 minutes (a quarter of the duration for a short film), in one or several times; *Settings › Player* turns this off. The mark is only shown: nothing is deleted, downloaded or stopped because of it. It stays when a better release takes the place of the file.
 - The **sort** button, left of the text filter, orders the films or series. It combines with the filters.
   - The sorts: *Alphabetical order*, *By date added*, *By genre*, *By decade of release*, *By country of origin*.
   - The genre, the decade (the 1990s, the 2000s…) and the country group the titles under headings, with the number of titles of each. A title counts under its first genre and its first country of origin; titles without one come last.
