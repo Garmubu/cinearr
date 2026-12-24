@@ -126,7 +126,7 @@ func shared(t *testing.T, s *Session, trackers []string, o AddOptions, change fu
 // the DHT, which leads it to the seeder.
 func TestMagnetDHT(t *testing.T) {
 	gate := newSession(t, Config{DHT: true})
-	dht.Bootstrap = []string{"127.0.0.1:" + strconv.Itoa(gate.udpNumber())}
+	dht.Bootstrap = []string{"127.0.0.1:" + strconv.Itoa(gate.dhtNumber())}
 	t.Cleanup(func() { dht.Bootstrap = nil })
 	var others []*Session
 	for i := 0; i < 5; i++ {
@@ -135,8 +135,8 @@ func TestMagnetDHT(t *testing.T) {
 		others = append(others, s)
 	}
 	seeder := others[1]
-	if seeder.udpNumber() != seeder.Port() {
-		t.Errorf("UDP port %d, TCP port %d", seeder.udpNumber(), seeder.Port())
+	if seeder.dhtNumber() != seeder.Port() {
+		t.Errorf("UDP port %d, TCP port %d", seeder.dhtNumber(), seeder.Port())
 	}
 	src, hash := shared(t, seeder, nil, AddOptions{}, nil)
 	waitFor(t, "announced", func() bool { st, _, _ := seeder.TorrentDHT(hash); return st == DHTWorking })
@@ -245,8 +245,8 @@ func TestDHTPrivacy(t *testing.T) {
 			t.Errorf("magnet without tracker: %v", err)
 		}
 		settle()
-		if n := sp.count(""); n != 0 || s.udpNumber() != 0 {
-			t.Errorf("%d packets, port %d", n, s.udpNumber())
+		if n := sp.count(""); n != 0 || s.dhtNumber() != 0 {
+			t.Errorf("%d packets, port %d", n, s.dhtNumber())
 		}
 	})
 	t.Run("proxy", func(t *testing.T) {

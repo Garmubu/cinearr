@@ -399,7 +399,7 @@ with sync_playwright() as p:
     pg.click('[data-act=dc-kind][data-kind=builtin]'); pg.wait_for_selector('#dc-port')
     assert not pg.query_selector('#dc-url')
     pg.fill('#dc-save', info['btDownloads']); pg.fill('#dc-port', '7991')
-    assert pg.is_checked('#dc-dht'), 'the DHT is off by default'
+    assert pg.is_checked('#dc-dht') and pg.is_checked('#dc-utp'), 'the DHT or µTP is off by default'
     assert pg.input_value('#dc-enc') == '' and 'Préféré' in pg.inner_text('#dc-enc'), 'encryption'
     pg.click('[data-act=test-client]'); pg.wait_for_selector('#dc-res .ok-text')
     assert 'Client intégré prêt' in pg.inner_text('#dc-res'), pg.inner_text('#dc-res')

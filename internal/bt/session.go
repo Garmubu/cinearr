@@ -46,6 +46,9 @@ type Config struct {
 	// DHT finds the peers of the public torrents without a tracker; it uses
 	// the UDP port of the same number, and stops with a proxy.
 	DHT bool
+	// UTP also calls and accepts the peers over this UDP port (µTP); it
+	// stops with a proxy.
+	UTP bool
 	// Encryption of the connections with the peers.
 	Encryption mse.Policy
 	DownLimit  int64 // bytes per second, 0: no limit
@@ -210,7 +213,7 @@ func (s *Session) Configure(c Config) {
 	s.up.set(c.UpLimit)
 	s.mu.Lock()
 	proxied := c.Proxy != s.cfg.Proxy
-	restart := s.started && !s.closed && (c.Port != s.cfg.Port || proxied || c.DHT != s.cfg.DHT)
+	restart := s.started && !s.closed && (c.Port != s.cfg.Port || proxied || c.DHT != s.cfg.DHT || c.UTP != s.cfg.UTP)
 	s.cfg = c
 	s.mu.Unlock()
 	if restart {
@@ -437,24 +440,28 @@ func (s *Session) listen() {
 	}
 	s.ln = ln
 	s.mu.Unlock()
-	go func() {
-		pending := make(chan struct{}, 64) // handshakes in progress
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			select {
-			case pending <- struct{}{}:
-				go func() {
-					defer func() { <-pending }()
-					s.incoming(c)
-				}()
-			default:
-				c.Close()
-			}
+	go s.take(ln.Accept)
+}
+
+// take receives the connections of the other clients, until the end of
+// accept.
+func (s *Session) take(accept func() (net.Conn, error)) {
+	pending := make(chan struct{}, 64) // handshakes in progress
+	for {
+		c, err := accept()
+		if err != nil {
+			return
 		}
-	}()
+		select {
+		case pending <- struct{}{}:
+			go func() {
+				defer func() { <-pending }()
+				s.incoming(c)
+			}()
+		default:
+			c.Close()
+		}
+	}
 }
 
 func (s *Session) incoming(c net.Conn) {
@@ -470,7 +477,7 @@ func (s *Session) incoming(c net.Conn) {
 		defer s.mu.Unlock()
 		if t := s.torrents[h]; t != nil && t.run != nil {
 			target = t.run
-			return true, s.udp != nil && t.open()
+			return true, s.udp != nil && s.udp.dht != nil && t.open()
 		}
 		return false, false
 	})
@@ -479,7 +486,7 @@ func (s *Session) incoming(c net.Conn) {
 		return
 	}
 	select {
-	case target.events <- event{conn: c, addr: c.RemoteAddr().String(), hello: hi, incoming: true}:
+	case target.events <- event{conn: c, addr: c.RemoteAddr().String(), hello: hi, incoming: true, utp: isUTP(raw)}:
 	case <-target.ctx.Done():
 		c.Close()
 	case <-time.After(5 * time.Second):

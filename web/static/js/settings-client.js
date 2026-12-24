@@ -52,7 +52,7 @@ function builtinForm(c, info, full) {
       <div class="field"><label for="dc-enc">${esc(t('Encryption'))}</label><select id="dc-enc">${[['', t('Preferred')], ['required', t('Required')], ['off', t('Turned off')]].map(([k, l]) => `<option value="${k}" ${(c.encryption || '') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <div class="hint">${esc(t('Applies to the connections with the peers. It gets around some filtering by internet providers, but does not hide your IP address.'))}</div></div>` : ''}</div>
     ${px ? checkRow('dc-proxy', t('Downloads through the proxy (VPN) of Settings › General'), !!px.torrents, px.type ? t('Other peers can then no longer connect to Cinearr, and UDP trackers are skipped.') : t('No proxy is set yet in Settings › General.')) : ''}
-    ${full ? checkRow('dc-dht', t('Find peers without a tracker (DHT)'), !c.noDht, t('Uses the UDP port of the same number. Never used for private torrents, and stopped when going through the proxy.')) : ''}
+    ${full ? checkRow('dc-dht', t('Find peers without a tracker (DHT)'), !c.noDht, t('Uses the UDP port of the same number. Never used for private torrents, and stopped when going through the proxy.')) + checkRow('dc-utp', t('Also connect to the peers over µTP'), !c.noUtp, t('Reaches the peers whose TCP port is closed and gives way to the other uses of your connection. Uses the same UDP port, and is stopped when going through the proxy.')) : ''}
     ${checkRow('dc-seq', t('Sequential download (lets you start watching before the end)'), c.sequential)}
     <div class="row" style="margin-top:6px"><button data-act="test-client">${esc(t('Test'))}</button><span id="dc-res" class="muted"></span></div>`;
 }
@@ -71,6 +71,7 @@ function readClientForm(c) {
   if (el('dc-down')) c.downLimit = Math.max(0, +el('dc-down').value || 0);
   if (el('dc-up')) c.upLimit = Math.max(0, +el('dc-up').value || 0);
   if (el('dc-dht')) { if (el('dc-dht').checked) delete c.noDht; else c.noDht = true; } // absent by default, as the server gives it
+  if (el('dc-utp')) { if (el('dc-utp').checked) delete c.noUtp; else c.noUtp = true; }
   if (el('dc-enc')) { if (el('dc-enc').value) c.encryption = el('dc-enc').value; else delete c.encryption; }
   if (el('dc-proxy') && edit?.proxy) edit.proxy.torrents = el('dc-proxy').checked;
   return c;

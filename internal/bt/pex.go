@@ -23,6 +23,7 @@ const (
 	pexFromPeer  = 200 // addresses taken from one peer
 	pexInAll     = maxKnown / 2
 	flagSeed     = 0x02
+	flagUTP      = 0x04 // it takes µTP
 	flagOutgoing = 0x10 // we called it: it can be reached
 )
 
@@ -69,6 +70,9 @@ func (r *runner) sendPex(now time.Time) {
 					var f byte
 					if r.meta != nil && x.haveN == r.meta.NumPieces() {
 						f |= flagSeed
+					}
+					if x.utp {
+						f |= flagUTP
 					}
 					if !x.incoming {
 						f |= flagOutgoing

@@ -25,6 +25,7 @@ type peer struct {
 	id       [20]byte
 	incoming bool
 	ext      bool // extension protocol (BEP 10)
+	utp      bool // connected in µTP
 
 	send      chan []byte   // messages to write
 	serve     chan blockReq // blocks asked by the peer, read then sent

@@ -9,26 +9,28 @@ import (
 	"time"
 
 	"cinearr/internal/bt/dht"
+	"cinearr/internal/bt/utp"
 )
 
-// The UDP port of the client: the DHT. It has the number of the TCP port,
-// and is closed while the downloads go through the proxy: a packet sent
-// beside the proxy would show the real address.
+// The UDP port of the client: the DHT and the connections in µTP. It has the
+// number of the TCP port, and is closed while the downloads go through the
+// proxy: a packet sent beside the proxy would show the real address.
 
 // udpPort is the open port.
 type udpPort struct {
 	conn *net.UDPConn
 	dht  *dht.Server // nil when it is turned off
+	utp  *utp.Socket // same
 }
 
 // openUDP opens the port when the settings need it.
 func (s *Session) openUDP(cfg Config) *udpPort {
-	if cfg.Proxy.URL() != nil || !cfg.DHT {
+	if cfg.Proxy.URL() != nil || !cfg.DHT && !cfg.UTP {
 		return nil
 	}
 	conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: max(cfg.Port, 0)})
 	if err != nil {
-		// taken by another program: the DHT works from any port
+		// taken by another program: the DHT and our calls work from any port
 		s.logf("[bt] UDP port %d not available: %v", cfg.Port, err)
 		if conn, err = net.ListenUDP("udp", nil); err != nil {
 			s.logf("[bt] no UDP port: %v", err)
@@ -36,10 +38,24 @@ func (s *Session) openUDP(cfg Config) *udpPort {
 		}
 	}
 	u := &udpPort{conn: conn}
-	state, _ := os.ReadFile(s.dhtFile())
-	u.dht = dht.New(dht.Options{State: state, Bootstrap: dht.Bootstrap, IPv6: hasIPv6(), Send: u.send, Logf: s.logf})
+	if cfg.DHT {
+		state, _ := os.ReadFile(s.dhtFile())
+		u.dht = dht.New(dht.Options{State: state, Bootstrap: dht.Bootstrap, IPv6: hasIPv6(), Send: u.send, Logf: s.logf})
+	}
+	if cfg.UTP {
+		u.tune()
+		u.utp = utp.New(u.send)
+		go s.take(u.utp.Accept)
+	}
 	go u.read()
 	return u
+}
+
+// tune asks for room for the packets that arrive while those before are
+// read; the system may give less.
+func (u *udpPort) tune() {
+	_ = u.conn.SetReadBuffer(4 << 20)
+	_ = u.conn.SetWriteBuffer(1 << 20)
 }
 
 func (s *Session) dhtFile() string { return filepath.Join(s.dir, "dht.json") }
@@ -63,7 +79,15 @@ func (u *udpPort) read() {
 			continue
 		}
 		fails = 0
-		u.dht.Handle(buf[:n], from)
+		switch {
+		case n == 0:
+		case buf[0] == 'd': // a dictionary; µTP starts with its version and type
+			if u.dht != nil {
+				u.dht.Handle(buf[:n], from)
+			}
+		case u.utp != nil:
+			u.utp.Handle(buf[:n], from)
+		}
 	}
 }
 
@@ -74,11 +98,19 @@ func (s *Session) closeUDP(u *udpPort) {
 		return
 	}
 	u.conn.Close()
-	u.dht.Close()
-	s.saveDHT(u)
+	if u.utp != nil {
+		u.utp.Close()
+	}
+	if u.dht != nil {
+		u.dht.Close()
+		s.saveDHT(u)
+	}
 }
 
 func (s *Session) saveDHT(u *udpPort) {
+	if u.dht == nil {
+		return
+	}
 	tmp := s.dhtFile() + ".tmp"
 	if os.WriteFile(tmp, u.dht.State(), 0o644) == nil {
 		_ = os.Rename(tmp, s.dhtFile())
@@ -98,6 +130,16 @@ func hasIPv6() bool {
 		}
 	}
 	return false
+}
+
+// utpSocket gives the connections in µTP, nil when it is turned off.
+func (s *Session) utpSocket() *utp.Socket {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.udp == nil {
+		return nil
+	}
+	return s.udp.utp
 }
 
 // dhtNode is our node of the DHT, nil when there is none.
@@ -126,7 +168,7 @@ func (s *Session) DHT() (state string, nodes int) {
 	state = s.dhtStateLocked()
 	u := s.udp
 	s.mu.Unlock()
-	if state == DHTOn && u != nil {
+	if state == DHTOn && u != nil && u.dht != nil {
 		nodes = u.dht.Nodes()
 	}
 	return state, nodes
@@ -298,11 +340,11 @@ func (r *runner) peerPort(p *peer, port uint16) {
 	}
 }
 
-// udpNumber is the number of the UDP port, 0 when it is closed.
-func (s *Session) udpNumber() int {
+// dhtNumber is the UDP port of our node of the DHT, 0 when there is none.
+func (s *Session) dhtNumber() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.udp == nil {
+	if s.udp == nil || s.udp.dht == nil {
 		return 0
 	}
 	return s.udp.port()
