@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"cinearr/internal/bt/mse"
 	"cinearr/internal/i18n"
 	"cinearr/internal/proxy"
 	"cinearr/internal/torrent"
@@ -44,7 +45,9 @@ type Config struct {
 	Proxy proxy.Settings
 	// DHT finds the peers of the public torrents without a tracker; it uses
 	// the UDP port of the same number, and stops with a proxy.
-	DHT        bool
+	DHT bool
+	// Encryption of the connections with the peers.
+	Encryption mse.Policy
 	DownLimit  int64 // bytes per second, 0: no limit
 	UpLimit    int64
 	MaxPeers   int     // per torrent
@@ -456,6 +459,12 @@ func (s *Session) listen() {
 
 func (s *Session) incoming(c net.Conn) {
 	var target *runner
+	raw := c
+	c, err := s.recognise(raw)
+	if err != nil {
+		raw.Close()
+		return
+	}
 	hi, err := handshake(c, nil, s.peerID, false, func(h [20]byte) (known, dht bool) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -476,6 +485,25 @@ func (s *Session) incoming(c net.Conn) {
 	case <-time.After(5 * time.Second):
 		c.Close()
 	}
+}
+
+// recognise ends the encryption exchange of a connection received, when
+// there is one.
+func (s *Session) recognise(c net.Conn) (net.Conn, error) {
+	s.mu.Lock()
+	policy := s.cfg.Encryption
+	s.mu.Unlock()
+	return mse.Server(c, policy, func() [][20]byte {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		var keys [][20]byte
+		for h, t := range s.torrents {
+			if t.run != nil {
+				keys = append(keys, h)
+			}
+		}
+		return keys
+	})
 }
 
 // Port is the port the client listens on (0: none).

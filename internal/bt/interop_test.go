@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"cinearr/internal/bt/dht"
+	"cinearr/internal/bt/mse"
 )
 
 // TestLibtorrent exchanges torrents with libtorrent, the engine of
@@ -79,6 +81,46 @@ func TestLibtorrent(t *testing.T) {
 			t.Fatal("libtorrent finished first: the test proves nothing")
 		}
 	})
+	// encryption: 0 forced, 1 enabled, 2 disabled for libtorrent; RC4 only
+	for name, tc := range map[string]struct {
+		ours   mse.Policy
+		theirs int
+		want   string
+	}{
+		"both encrypted":            {mse.Preferred, 0, "tcp+rc4"},
+		"libtorrent refuses it":     {mse.Preferred, 2, "tcp"},
+		"we require it":             {mse.Required, 1, "tcp+rc4"},
+		"we refuse, it can do both": {mse.Disabled, 1, "tcp"},
+	} {
+		for _, weCall := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, we call %v", name, weCall), func(t *testing.T) {
+				tr := newTracker(t)
+				dir, port := t.TempDir(), freePort(t)
+				src := content(t, dir, 3_000_000)
+				hash := hashOf(t, src)
+				o := map[string]any{"port": port, "dir": dir, "torrent": torrentFile(t, src, nil), "enable_outgoing_utp": false,
+					"in_enc_policy": tc.theirs, "out_enc_policy": tc.theirs, "allowed_enc_level": 2}
+				s := newSession(t, Config{Encryption: tc.ours, DownLimit: 1_000_000}) // slow enough to see the connection
+				if weCall {
+					h, _ := parseHash(hash)
+					tr.mu.Lock()
+					tr.peers[string(h[:])] = map[string]bool{"127.0.0.1:" + strconv.Itoa(port): true}
+					tr.mu.Unlock()
+				} else {
+					o["peers"] = []any{[]any{"127.0.0.1", s.Port()}}
+				}
+				lt := libtorrent(t, python, o)
+				waitFor(t, "libtorrent ready", func() bool { return lt.last().Seeding })
+				dest := t.TempDir()
+				if _, err := s.AddMagnet("magnet:?xt=urn:btih:"+hash+"&tr="+url.QueryEscape(tr.url()), AddOptions{SavePath: dest}); err != nil {
+					t.Fatal(err)
+				}
+				waitFor(t, "download", func() bool { st, _ := s.Get(hash); return st.Done })
+				sameFiles(t, src, filepath.Join(dest, "Film (2001)"))
+				waitFor(t, tc.want, func() bool { return lt.used(tc.want) })
+			})
+		}
+	}
 }
 
 // torrentFile writes the .torrent of a folder.
@@ -110,14 +152,18 @@ type ltState struct {
 	Peers    int
 	Nodes    int
 	Seeding  bool
+	Kinds    []string // of its connections: "tcp", "utp", with "+rc4"
 }
 
 type ltPeer struct {
 	mu    sync.Mutex
 	state ltState
+	seen  map[string]bool // kinds of connections since the start
 }
 
 func (p *ltPeer) last() ltState { p.mu.Lock(); defer p.mu.Unlock(); return p.state }
+
+func (p *ltPeer) used(kind string) bool { p.mu.Lock(); defer p.mu.Unlock(); return p.seen[kind] }
 
 func libtorrent(t *testing.T, python string, o map[string]any) *ltPeer {
 	t.Helper()
@@ -132,7 +178,7 @@ func libtorrent(t *testing.T, python string, o map[string]any) *ltPeer {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	p := &ltPeer{}
+	p := &ltPeer{seen: map[string]bool{}}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -141,6 +187,9 @@ func libtorrent(t *testing.T, python string, o map[string]any) *ltPeer {
 			if json.Unmarshal(sc.Bytes(), &s) == nil {
 				p.mu.Lock()
 				p.state = s
+				for _, k := range s.Kinds {
+					p.seen[k] = true
+				}
 				p.mu.Unlock()
 			}
 		}

@@ -51,7 +51,7 @@ internal/
   indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, requests, parsing
   indexer/native/       built-in indexers ported from the C# of Prowlarr, for the sites with no YAML definition
   dlclient/             torrent clients behind one interface; builtin.go is the integrated one; crossseed.go adds paused torrents over existing data (never used by Add)
-  bt/                   integrated BitTorrent client: session.go (queue, one download at a time), runner.go (loop of a torrent), storage.go (files, single writer), udp.go (UDP port, search in the DHT), pex.go (exchange of peers); dht/: our node of the DHT
+  bt/                   integrated BitTorrent client: session.go (queue, one download at a time), runner.go (loop of a torrent), storage.go (files, single writer), udp.go (UDP port, search in the DHT), pex.go (exchange of peers); dht/: our node of the DHT; mse/: encryption of the connections
   crossseed/            comparison of two torrents, records, reports and pace of the requests of the cross-seed
   tmdb/, lists/         TMDB client; import lists (Radarr's and Sonarr's)
   subtitles/            Bazarr scores, provider catalog, providers, language of a file name or of a text

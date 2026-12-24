@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"cinearr/internal/bt/mse"
 	"cinearr/internal/torrent"
 )
 
@@ -354,6 +355,7 @@ func (r *runner) connected(ev event) {
 			return
 		}
 		c.connected, c.fails = true, 0
+		c.clear = !mse.Encrypted(ev.conn)
 	}
 	p := newPeer(r, ev.conn, ev.addr, ev.hello, ev.incoming)
 	r.peers[p] = true

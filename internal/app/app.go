@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"cinearr/internal/bt"
+	"cinearr/internal/bt/mse"
 	"cinearr/internal/decision"
 	"cinearr/internal/diag"
 	"cinearr/internal/dlclient"
@@ -144,6 +145,12 @@ func engineConfig(st store.Settings) bt.Config {
 		MaxPeers: 50, RatioLimit: c.RatioLimit, DHT: !c.NoDHT}
 	if cfg.Port <= 0 {
 		cfg.Port = dlclient.DefaultPort
+	}
+	switch c.Encryption {
+	case dlclient.EncryptionRequired:
+		cfg.Encryption = mse.Required
+	case dlclient.EncryptionOff:
+		cfg.Encryption = mse.Disabled
 	}
 	if c.RatioLimit == -2 { // "setting of the client": a ratio of 1
 		cfg.RatioLimit = 1

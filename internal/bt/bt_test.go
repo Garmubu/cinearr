@@ -307,6 +307,7 @@ type socks5 struct {
 	names map[string]string
 	mu    sync.Mutex
 	seen  []string
+	wire  bytes.Buffer // start of what was sent through it
 }
 
 func newSOCKS5(t *testing.T, names map[string]string) *socks5 {
@@ -354,8 +355,18 @@ func (p *socks5) serve(c net.Conn) {
 	}
 	defer out.Close()
 	c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0})
-	go io.Copy(out, c)
-	io.Copy(c, out)
+	go io.Copy(io.MultiWriter(out, p), c)
+	io.Copy(io.MultiWriter(c, p), out)
+}
+
+// Write notes what goes through the proxy.
+func (p *socks5) Write(b []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.wire.Len() < 1<<20 {
+		p.wire.Write(b)
+	}
+	return len(b), nil
 }
 
 // Through a SOCKS5 proxy, the trackers and the peers are reached through
