@@ -400,6 +400,7 @@ with sync_playwright() as p:
     assert not pg.query_selector('#dc-url')
     pg.fill('#dc-save', info['btDownloads']); pg.fill('#dc-port', '7991')
     assert pg.is_checked('#dc-dht'), 'the DHT is off by default'
+    assert pg.input_value('#dc-enc') == '' and 'Préféré' in pg.inner_text('#dc-enc'), 'encryption'
     pg.click('[data-act=test-client]'); pg.wait_for_selector('#dc-res .ok-text')
     assert 'Client intégré prêt' in pg.inner_text('#dc-res'), pg.inner_text('#dc-res')
     pg.screenshot(path=shots + '29f-builtin-settings.png')
