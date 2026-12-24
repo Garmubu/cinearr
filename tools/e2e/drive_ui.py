@@ -612,6 +612,24 @@ with sync_playwright() as p:
     pg.goto(BASE + '#/activity'); pg.wait_for_selector('[data-act=act-tab]')
     assert not pg.query_selector('[data-t="cross-seed"]'), 'cross-seed tab in Activity'
 
+    # ---- a private tracker may refuse the integrated client: said only while both are chosen
+    def cs_warned(): return 'client intégré' in pg.inner_text('#cs-warning')
+    def cs_client(kind):
+        pg.click('[data-act=dc-kind][data-kind=%s]' % kind); pg.wait_for_selector('[data-kind=%s].active' % kind)
+        pg.wait_for_selector('#cs-more [data-cs-indexer]')
+    def cs_tick(private):
+        pg.evaluate('''(p) => { const e = document.querySelector('#cs-more [data-cs-indexer]'); e.dataset.private = p; if (e.checked) e.click(); e.click(); }''', private)
+    pg.goto(BASE + '#/settings/client'); pg.wait_for_selector('#cs-card')
+    pg.click('#cs-on'); pg.wait_for_selector('#cs-more [data-cs-indexer]')
+    cs_client('qbittorrent'); cs_tick('1'); assert not cs_warned(), 'warning with another client'
+    cs_client('builtin'); cs_tick('0'); assert not cs_warned(), 'warning for a public tracker'
+    cs_tick('1'); assert cs_warned(), 'no warning for a private tracker'
+    pg.screenshot(path=shots + '29g2-cross-seed-warning.png')
+    pg.click('#cs-more [data-cs-indexer]'); assert not cs_warned(), 'warning without a tracker'
+    pg.click('[data-act=cs-private]'); assert cs_warned(), 'no warning with the button'
+    cs_client('qbittorrent'); assert not cs_warned(), 'warning after another client was chosen'
+    pg.click('#nav a[href="#/discover"]'); pg.wait_for_selector('#unsaved'); pg.click('#unsaved [data-unsaved=discard]')
+
     # ---- cross-seed on: the button shows its result on the page and in Activity
     def cross_seed(on):
         pg.evaluate('''async (on) => { const s = await api('GET', '/settings');
@@ -622,6 +640,19 @@ with sync_playwright() as p:
     pg.click('[data-act=cs-search]')
     pg.wait_for_selector('.cs-answer .cs-res', timeout=60000)
     pg.screenshot(path=shots + '29h-cross-seed-page.png')
+    # a cross-seed refused by its tracker is not shown as seeding
+    def refused(route):
+        d = route.fetch().json()
+        d['seeds'] = [{'hash': 'A' * 40, 'indexer': 'Privé <1>', 'name': 'x', 'state': 'tracker', 'error': 'tracker : <b>Client not allowed</b>'},
+                      {'hash': 'B' * 40, 'indexer': 'Autre', 'name': 'x', 'state': 'seeding', 'ratio': 1.5}]
+        route.fulfill(json=d)
+    pg.route('**/api/crossseeds?*', refused)
+    pg.evaluate("loadCrossSeeds('movie-27205', 'movie=27205', true)"); pg.wait_for_selector('.cs-list .tag.warn')
+    assert 'Privé <1> · Erreur du tracker' in pg.inner_text('.cs-list .tag.warn'), pg.inner_text('.cs-list')
+    assert 'Autre · En partage · ratio 1.50' in pg.inner_text('.cs-list'), pg.inner_text('.cs-list')
+    assert 'tracker : <b>Client not allowed</b>' in pg.inner_text('.cs-list + .cs-res'), 'answer of the tracker'
+    pg.screenshot(path=shots + '29h2-cross-seed-refused.png')
+    pg.unroute('**/api/crossseeds?*')
     pg.click('.cs-answer a'); pg.wait_for_selector('[data-t="cross-seed"].active'); pg.wait_for_selector('#act .cs-res')
     assert 'Inception' in pg.inner_text('#act') and 'À la demande' in pg.inner_text('#act'), pg.inner_text('#act')
     wait_text(pg, '.cs-top', 'concernés')
