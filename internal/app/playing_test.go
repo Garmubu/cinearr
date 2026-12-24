@@ -438,8 +438,13 @@ func TestInstalledPlayer(t *testing.T) {
 		}
 		p.quit()
 		p = open(t, a, SubtitleChoice{})
-		p.do("set_property", "speed", 30)
-		until(t, "watched", watched) // the film lasts 240 s
+		p.do("set_property", "speed", 20) // the film lasts 240 s
+		for i := 0; i < 60 && !watched(); i++ {
+			time.Sleep(500 * time.Millisecond)
+		}
+		if !watched() {
+			t.Error("not watched at the end")
+		}
 	})
 	t.Run("search", func(t *testing.T) {
 		i18n.SetLanguage("fr")

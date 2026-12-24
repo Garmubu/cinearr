@@ -25,6 +25,12 @@ local function setup_uosc()
 end
 mp.register_script_message("uosc-version", setup_uosc)
 
+-- a virtual or remote screen may have no refresh rate (mpv 0.41 then gives
+-- "not a number"), which stops the interface of uosc
+mp.observe_property("display-fps", "number", function(_, fps)
+  if fps and not (fps > 0) then mp.set_property_number("display-fps-override", 60) end
+end)
+
 -- number writes n with a sign when asked, with the decimal mark of the
 -- language: 0.3 → "+0,3"
 local function number(n, digits, sign)
