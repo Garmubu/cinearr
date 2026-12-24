@@ -2,39 +2,21 @@ name: CI
 on:
   pull_request:
 jobs:
-  test-macos:
-    runs-on: macos-latest
+  player-windows:
+    runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-      - run: |
-          set +e
-          sw_vers; uname -m; system_profiler SPDisplaysDataType | head -30; arch -x86_64 /usr/bin/true && echo rosetta || echo no rosetta
-          packaging/player/fetch.sh "$RUNNER_TEMP/P.app" macos-arm64
-          P="$RUNNER_TEMP/P.app/Contents"
-          find "$P" -name '*.dylib' -type f -exec codesign --force --sign - {} \; 2>/dev/null
-          codesign --force --sign - "$RUNNER_TEMP/P.app"
-          mkdir /tmp/orig; (cd /tmp/orig; curl -fsSLO https://github.com/mpv-player/mpv/releases/download/v0.42.0/mpv-v0.42.0-macos-15-arm.zip; unzip -q *.zip; tar xzf mpv.tar.gz)
-          codesign -d --entitlements - --verbose=2 /tmp/orig/mpv.app 2>&1 | head -20
-          try() { "$@" > /tmp/out.txt 2>&1 & pid=$!; ( sleep 20; kill -9 $pid 2>/dev/null ) & wait $pid; echo "exit $? : ${*:1:6}"; tail -3 /tmp/out.txt; }
-          O=/tmp/orig/mpv.app/Contents/MacOS/mpv; SRC=av://lavfi:gradients=size=1280x720:rate=25
-          try $O --no-config --length=4 $SRC
-          try $O --no-config --load-scripts=no --length=4 $SRC
-          try $O --no-config --load-scripts=no --osc=no --vo=null --length=4 $SRC
-          try "$P/MacOS/cinearr-player" --no-config --load-scripts=no --osc=no --length=4 $SRC
-          for extra in "" "--vo=gpu-next --gpu-context=macvk" "--vo=gpu --gpu-context=macvk" "--vo=libmpv" "--vo=gpu --gpu-api=opengl" "--vo=gpu-next --gpu-sw=yes" "--hwdec=no" "--vo=null"; do
-            echo "=================== [$extra]"
-            rm -f /tmp/m.log
-            "$P/MacOS/cinearr-player" --config-dir="$P/Resources/config" --force-window=immediate --hwdec=auto-safe --log-file=/tmp/m.log $extra --length=6 av://lavfi:gradients=size=1280x720:rate=25 > /tmp/out.txt 2>&1 &
-            pid=$!; ( sleep 20; kill -9 $pid 2>/dev/null ) & wait $pid; echo "exit $?"
-            tail -5 /tmp/out.txt; grep -E "\[(e|f|w)\]|vo/|macvk|vulkan|cocoa" /tmp/m.log | head -25 | cut -c1-200; echo ...; tail -8 /tmp/m.log | cut -c1-200
-          done
-          sleep 5; ls -t ~/Library/Logs/DiagnosticReports | head; f=$(ls -t ~/Library/Logs/DiagnosticReports/*.ips | head -1); [ -z "$f" ] || python3 - "$f" <<'P'
-          import json,sys
-          t=open(sys.argv[1]).read().split('\n',1)[1]; d=json.loads(t)
-          print(d.get('exception'),d.get('termination'),d.get('asi'))
-          im=d['usedImages']
-          for th in d['threads']:
-              if th.get('triggered'):
-                  for fr in th['frames'][:25]: print(im[fr['imageIndex']].get('name'),fr.get('symbol'),fr.get('imageOffset'))
-          P
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - shell: bash
+        run: |
+          packaging/player/fetch.sh "$RUNNER_TEMP/player"
+          mkdir -p shots
+          CINEARR_TEST_SHOTS="$(cygpath -w "$PWD/shots")" CINEARR_TEST_PLAYER="$(cygpath -w "$RUNNER_TEMP/player/cinearr-player.exe")" go test -count=1 -v -run TestInstalledPlayer ./internal/player ./internal/app
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shots
+          path: shots
