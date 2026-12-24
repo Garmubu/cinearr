@@ -1,10 +1,12 @@
 -- Cinearr player: the audio and subtitle menus, shown by uosc through its
 -- messages (open-menu, update-menu), so that uosc itself is not modified.
 -- Cinearr gives the texts, translated, and the names of the languages in
--- the script option cinearr_ui-labels (JSON, internal/player/cinearr.go).
+-- the script option cinearr_ui-labels (JSON, internal/player/cinearr.go),
+-- and the subtitles it knows, with their delays, in cinearr_ui-tracks. It
+-- is told what the user sets by messages (internal/app/playing.go).
 local utils = require("mp.utils")
 
-local opts = { labels = "" }
+local opts = { labels = "", tracks = "" }
 require("mp.options").read_options(opts, "cinearr_ui")
 local L = utils.parse_json(opts.labels) or {}
 L.languages = L.languages or {}
@@ -41,6 +43,48 @@ end
 -- whole is a step of whole seconds: "+1 s"
 local function whole(n) return number(n, 0, true) .. " " .. t("s", "s") end
 
+-- The delay belongs to a subtitle: mpv has a single one for all, so the one
+-- of the subtitle shown is set each time another is chosen.
+local ids = {} -- id given by Cinearr, by path (files) or number (tracks of the video)
+local delays = {} -- seconds, by id, or by name for a subtitle Cinearr does not know
+for _, x in ipairs(utils.parse_json(opts.tracks) or {}) do
+  ids[x.path or x.number] = x.id
+  delays[x.id] = x.delay
+end
+
+-- names gives, by track, the id or the name of the subtitles of mpv
+local function names()
+  local out, n = {}, 0
+  for _, tr in ipairs(mp.get_property_native("track-list") or {}) do
+    if tr.type == "sub" then
+      local key = tr["external-filename"]
+      if not tr.external then n = n + 1; key = n end
+      out[tr.id] = ids[key] or "other " .. tostring(key)
+    end
+  end
+  return out
+end
+
+local shown = nil -- subtitle whose delay is set
+local function keep_delay()
+  if not shown then return end
+  local v = mp.get_property_number("sub-delay", 0)
+  if math.abs(v - (delays[shown] or 0)) < 0.0005 then return end
+  delays[shown] = math.abs(v) >= 0.0005 and v or nil
+  mp.commandv("script-message", "cinearr", "delay", shown, string.format("%.3f", v))
+end
+local function follow_subtitle()
+  local sid = mp.get_property_native("sid")
+  local name = sid and names()[sid] or nil
+  if name == shown then return end
+  keep_delay()
+  shown = name
+  if name then mp.set_property_number("sub-delay", delays[name] or 0) end
+end
+mp.observe_property("track-list", "native", follow_subtitle)
+mp.observe_property("sid", "native", follow_subtitle)
+mp.observe_property("sub-delay", "native", keep_delay)
+
 local function language(code)
   if not code or code == "" or code == "und" then return nil end
   code = code:lower():gsub("_", "-")
@@ -49,7 +93,7 @@ end
 
 -- track gives the line of a track: its language, then its own title when it
 -- says more
-local function track(tr, selected)
+local function track(tr, selected, delay)
   local lang, title = language(tr.lang), tr.title
   if title and lang and title:lower() == lang:lower() then title = nil end
   local text = lang and title and (lang .. " · " .. title) or lang or title
@@ -63,13 +107,14 @@ local function track(tr, selected)
     hints[#hints + 1] = ({ [1] = "1.0", [2] = "2.0", [6] = "5.1", [8] = "7.1" })[ch] or tostring(ch)
   end
   if tr.type == "audio" and tr.codec then hints[#hints + 1] = tr.codec:upper() end
+  if delay then hints[#hints + 1] = seconds(delay, true) end
   return { title = text, hint = table.concat(hints, " · "), active = tr.id == selected, value = "track " .. tr.id }
 end
 
 local function tracks(kind, selected)
-  local items = {}
+  local items, name = {}, kind == "sub" and names() or {}
   for _, tr in ipairs(mp.get_property_native("track-list") or {}) do
-    if tr.type == kind then items[#items + 1] = track(tr, selected) end
+    if tr.type == kind then items[#items + 1] = track(tr, selected, delays[name[tr.id]]) end
   end
   return items
 end

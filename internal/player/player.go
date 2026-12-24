@@ -18,6 +18,7 @@ import (
 	"cinearr/internal/desktop"
 	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
+	"cinearr/internal/player/mpvipc"
 )
 
 // Kinds of player.
@@ -89,7 +90,27 @@ type Options struct {
 	Resume     bool
 	DataDir    string
 	ExtraArgs  string
-	IPC        string // address of the JSON interface (Cinearr player)
+	// Cinearr player only: the address of its JSON interface, and what
+	// Cinearr knows of the subtitles.
+	IPC    string
+	Tracks []Track
+}
+
+// Track is a subtitle as the Cinearr player and Cinearr name it to each
+// other: a file, or a track inside the video.
+type Track struct {
+	ID     string  `json:"id"`
+	Path   string  `json:"path,omitempty"`
+	Number int     `json:"number,omitempty"` // among the subtitle tracks of the video, from 1
+	Delay  float64 `json:"delay,omitempty"`  // seconds
+}
+
+// Playing is a playback just started.
+type Playing struct {
+	Pid int
+	// Link gives the connection to the Cinearr player, then is closed; it
+	// is closed without one when the player ends first. nil for the others.
+	Link <-chan *mpvipc.Conn
 }
 
 // InstallDir is where Cinearr installs players.
@@ -491,13 +512,13 @@ func command(exe, file string, o Options) *exec.Cmd {
 
 // Play starts the player on file and returns immediately; the Cinearr player
 // is waited for until it answers (ErrNotStarted when it ends before).
-func Play(exe, file string, o Options) (*exec.Cmd, error) {
+func Play(exe, file string, o Options) (*Playing, error) {
 	if Family(exe) == Cinearr {
-		cmd, version, err := playCinearr(exe, file, o)
+		p, version, err := playCinearr(exe, file, o)
 		if err == nil {
 			diag.Printf("[player] Cinearr player started (%s)", version)
 		}
-		return cmd, err
+		return p, err
 	}
 	cmd := command(exe, file, o)
 	cmd.Dir = filepath.Dir(file)
@@ -506,7 +527,7 @@ func Play(exe, file string, o Options) (*exec.Cmd, error) {
 		return nil, err
 	}
 	go func() { _ = cmd.Wait() }()
-	return cmd, nil
+	return &Playing{Pid: cmd.Process.Pid}, nil
 }
 
 // Other returns another installed player to offer when the one of the

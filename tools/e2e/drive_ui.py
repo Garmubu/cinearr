@@ -541,6 +541,7 @@ with sync_playwright() as p:
     pg.click('.pcard[data-id=vlc]'); pg.wait_for_selector('.pcard.active[data-id=vlc]')
     # it does not start: another installed player is offered, then used
     pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('[data-act=play]')
+    assert '+1,2 s' in pg.evaluate('delayTag(1.2)') and '−0,35 s' in pg.evaluate('delayTag(-.35)') and not pg.evaluate('delayTag(0)'), 'delay of a subtitle'
     plays = []
     def play(r):
         plays.append(r.request.url)

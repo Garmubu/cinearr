@@ -387,6 +387,7 @@ Moving the pointer shows the controls; they go away with it.
 - **Audio** lists the audio tracks with their language.
 - **Subtitles** lists the tracks and *None*, then the settings of the subtitles: **Subtitle synchronization**, **Size** and **Position**. A click outside the menu closes it.
 - **Subtitle synchronization**: when the subtitles come too early, delay them with **+0.1 s** or **+1 s** (*later*); when they come too late, bring them forward with **−0.1 s** or **−1 s** (*earlier*). The current value is at the top, the effect is immediate and the film goes on, so several clicks are possible; **Reset to zero** cancels the shift.
+- The shift is **remembered for each subtitle**, file or track inside the video: it comes back at the next playback and each time this subtitle is chosen, while a subtitle never adjusted starts at zero. It is shown next to the subtitle, in the player and on the page of the film or the episode. The subtitle file itself is not changed. The shift is forgotten when the subtitle or the video is replaced.
 
 The keyboard shortcuts of mpv work (space: pause, arrows: seek, `f`: full screen, `z` and `Z`: subtitle delay, `q`: quit).
 

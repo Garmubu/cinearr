@@ -148,6 +148,7 @@ func cinearrArgs(exe string, o Options) []string {
 	ui := i18n.Current()
 	o.AudioLang, o.SubLang = allCodes(o.AudioLang), allCodes(o.SubLang)
 	texts, _ := json.Marshal(labels(ui))
+	tracks, _ := json.Marshal(append([]Track{}, o.Tracks...))
 	// the texts of uosc itself: "pt" for both kinds of Portuguese
 	uosc, _, _ := strings.Cut(ui, "-")
 	if uosc != "en" {
@@ -164,6 +165,9 @@ func cinearrArgs(exe string, o Options) []string {
 	}
 	args = append(args, mpvArgs(o)...)
 	return append(args,
+		// the delay belongs to a subtitle, not to the position in the film
+		"--watch-later-options-remove=sub-delay",
+		"--script-opts-append=cinearr_ui-tracks="+string(tracks),
 		"--script-opts-append=uosc-languages="+uosc,
 		"--script-opts-append=uosc-controls="+controls(),
 		"--script-opts-append=cinearr_ui-labels="+string(texts))
@@ -178,32 +182,49 @@ var startLimit = 15 * time.Second
 
 // playCinearr starts the Cinearr player and waits until it answers on its
 // JSON interface, which proves that it runs.
-func playCinearr(exe, file string, o Options) (*exec.Cmd, string, error) {
+func playCinearr(exe, file string, o Options) (*Playing, string, error) {
 	o.IPC = mpvipc.RandomAddress()
-	if runtime.GOOS != "windows" {
-		defer os.Remove(o.IPC)
-	}
 	cmd := exec.Command(exe, Args(exe, file, o)...)
 	cmd.Dir = filepath.Dir(file)
 	desktop.HideConsole(cmd)
 	if err := cmd.Start(); err != nil {
 		return nil, "", errors.Join(ErrNotStarted, err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), startLimit)
-	defer cancel()
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait(); cancel() }()
-	version := ""
-	if c, err := mpvipc.Dial(ctx, o.IPC); err == nil {
-		_ = c.Get(ctx, "mpv-version", &version)
-		_ = c.Close()
-	}
-	if version == "" {
-		select {
-		case err := <-exited:
-			return nil, "", errors.Join(ErrNotStarted, err)
-		default:
+	running, ended := context.WithCancelCause(context.Background())
+	go func() { ended(errors.Join(ErrNotStarted, cmd.Wait())) }()
+	link := make(chan *mpvipc.Conn, 1)
+	go func() {
+		defer close(link)
+		c, err := mpvipc.Dial(running, o.IPC)
+		if runtime.GOOS != "windows" {
+			_ = os.Remove(o.IPC) // nobody else connects to it
 		}
+		if err == nil {
+			link <- c
+		}
+	}()
+	p := &Playing{Pid: cmd.Process.Pid, Link: link}
+	select {
+	case c := <-link:
+		version := ""
+		if c != nil {
+			ctx, cancel := context.WithTimeout(running, startLimit)
+			defer cancel()
+			_ = c.Get(ctx, "mpv-version", &version)
+			answered := make(chan *mpvipc.Conn, 1)
+			answered <- c
+			close(answered)
+			p.Link = answered
+		}
+		if version == "" {
+			select {
+			case <-running.Done():
+				return nil, "", context.Cause(running)
+			case <-time.After(time.Second):
+			}
+		}
+		return p, version, nil
+	case <-time.After(startLimit):
+		return p, "", nil
 	}
-	return cmd, version, nil
 }

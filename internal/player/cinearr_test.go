@@ -201,8 +201,8 @@ func TestCinearrPlayerStart(t *testing.T) {
 		return // the fake engine listens on a Unix socket; TestLive covers the pipe
 	}
 	t.Setenv("CINEARR_FAKE_PLAYER", "mpv")
-	cmd, version, err := playCinearr(exe, file, Options{Title: "Film"})
-	if err != nil || version != "mpv fake" || cmd.Process.Pid == 0 {
+	p, version, err := playCinearr(exe, file, Options{Title: "Film"})
+	if err != nil || version != "mpv fake" || p.Pid == 0 || <-p.Link == nil {
 		t.Fatal(version, err)
 	}
 }

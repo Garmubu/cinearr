@@ -97,6 +97,8 @@ type EmbeddedSubtitle struct {
 	Codec    string `json:"codec,omitempty"`
 	HI       bool   `json:"hi,omitempty"`
 	Forced   bool   `json:"forced,omitempty"`
+	// Delay is the one set in the Cinearr player.
+	Delay SubtitleDelay `json:"delay,omitzero"`
 }
 
 // Download tracks a release sent to the torrent client.
@@ -132,6 +134,17 @@ type SubtitleFile struct {
 	Score    int    `json:"score"`
 	HI       bool   `json:"hi,omitempty"`
 	Forced   bool   `json:"forced,omitempty"`
+	// Delay is the one set in the Cinearr player.
+	Delay SubtitleDelay `json:"delay,omitzero"`
+}
+
+// SubtitleDelay is the delay the user set on a subtitle in the Cinearr
+// player, for a text that comes before or after the sound.
+type SubtitleDelay struct {
+	Seconds float64 `json:"seconds"` // shown later when positive
+	// Of tells what it was set on (app.delayMark): the delay is forgotten
+	// once the video or the subtitle is replaced.
+	Of string `json:"of"`
 }
 
 // ListState is what Cinearr keeps of an import list between two syncs.
