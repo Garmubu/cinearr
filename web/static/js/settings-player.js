@@ -8,6 +8,8 @@ let playersTimer = null;
 function readPlayerForm(p) {
   const el = $('#m-path');
   if (el) p.path = el.value.trim();
+  const auto = $('#pl-watched');
+  if (auto) { if (auto.checked) delete p.noAutoWatched; else p.noAutoWatched = true; } // absent by default, as the server gives it
   return p;
 }
 
@@ -79,7 +81,8 @@ function playerTab(s) {
     <div id="player-box"></div>
     <div class="grid2" style="margin-top:14px">${field(s, 'player.audioLang', t('Preferred audio languages'), esc(t('Comma-separated codes (eng,en,fre,fr). Applies to VLC and mpv; for MPC-HC, set this in its own options.')))}
     ${field(s, 'player.extraArgs', t('Extra player options'), esc(state.status?.playerFamily === 'cinearr' ? t('Added to the command line (advanced). Not used by the Cinearr player.') : t('Added to the command line (advanced).')))}</div>
-    ${check(s, 'player.fullscreen', t('Open in full screen'))}${check(s, 'player.resume', t('Resume where I stopped'))}</div>`;
+    ${check(s, 'player.fullscreen', t('Open in full screen'))}${check(s, 'player.resume', t('Resume where I stopped'))}
+    ${checkRow('pl-watched', t('Mark the films and episodes as watched automatically'), !s.player.noAutoWatched, t('With the Cinearr player only, once 90 % of the duration is reached. The mark changes nothing else: no file is deleted, no download is stopped.'))}</div>`;
 }
 
 Object.assign(actions, {

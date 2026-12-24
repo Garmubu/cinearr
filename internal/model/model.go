@@ -70,6 +70,27 @@ type Movie struct {
 	File        *MovieFile     `json:"file,omitempty"`
 	Download    *Download      `json:"download,omitempty"`
 	Subtitles   []SubtitleFile `json:"subtitles,omitempty"`
+	Viewing
+}
+
+// Viewing is what is known of the viewing of a film or an episode. It is
+// only shown: nothing is deleted, downloaded nor stopped because of it.
+type Viewing struct {
+	// Watched is when the film was marked as watched, zero when it is not.
+	Watched time.Time `json:"watched,omitzero"`
+	// Played is the time really played in the Cinearr player so far, in
+	// seconds, while the film is not watched.
+	Played int `json:"played,omitempty"`
+}
+
+// SetWatched marks a film or an episode; the first date is kept.
+func (v *Viewing) SetWatched(on bool) {
+	switch {
+	case !on:
+		*v = Viewing{}
+	case v.Watched.IsZero():
+		*v = Viewing{Watched: time.Now()}
+	}
 }
 
 // MovieFile is the imported video file.
@@ -234,6 +255,7 @@ type Episode struct {
 	DownloadHash  string         `json:"downloadHash,omitempty"`
 	File          *MovieFile     `json:"file,omitempty"`
 	Subtitles     []SubtitleFile `json:"subtitles,omitempty"`
+	Viewing
 }
 
 // Aired reports whether the episode has been broadcast (air date today or

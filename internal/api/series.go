@@ -31,6 +31,7 @@ type seriesSummary struct {
 	Downloading   int                    `json:"downloading"`
 	Wanted        int                    `json:"wanted"`
 	Failed        int                    `json:"failed"`
+	Unwatched     int                    `json:"unwatched"` // with a file, not watched yet
 	Downloads     []model.SeriesDownload `json:"downloads"`
 }
 
@@ -52,6 +53,9 @@ func summarize(s model.Series) seriesSummary {
 			switch {
 			case e.File != nil:
 				out.Available++
+				if e.Watched.IsZero() {
+					out.Unwatched++
+				}
 			case e.Status == model.StatusDownloading || e.Status == model.StatusImporting:
 				out.Downloading++
 			case e.Status == model.StatusWanted:
@@ -177,6 +181,17 @@ func (s *Server) seriesRoutes(h handle) {
 	}))
 	h("POST /api/series/{id}/subtitles/sync", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		return map[string]bool{"changed": s.App.SyncSeriesSubtitles(id)}, nil
+	}))
+	h("POST /api/series/{id}/seasons/{season}/watched", s.withID(func(_ context.Context, id int, r *http.Request) (any, error) {
+		on, err := readWatched(r)
+		if err != nil {
+			return nil, err
+		}
+		season, err := strconv.Atoi(r.PathValue("season"))
+		if err != nil {
+			return nil, i18n.New("season not found")
+		}
+		return nil, s.App.SetSeasonWatched(id, season, on)
 	}))
 	// details shown when an episode is unfolded: cast and crew (TMDB) and
 	// the search pages of the sites added by the user

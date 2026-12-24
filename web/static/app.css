@@ -133,6 +133,10 @@ label { display: block; font-weight: 600; margin-bottom: 6px; }
 .poster .t { margin-top: 9px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .poster .y { color: var(--muted); font-size: 12.5px; display: flex; gap: 8px; align-items: center; }
 .poster .badge { position: absolute; top: 8px; left: 8px; }
+.poster .seen { position: absolute; top: 8px; right: 8px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; display: grid; place-items: center;
+  background: rgba(11, 13, 18, .82); color: var(--ok); font-size: 12px; font-weight: 700; }
+.poster .seen svg { width: 13px; height: 13px; }
+.poster .seen.count { color: var(--text); }
 .poster .add { position: absolute; right: 8px; bottom: 8px; opacity: 0; transition: opacity .15s; }
 .poster:hover .add { opacity: 1; }
 .poster .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(0, 0, 0, .6); }
@@ -321,6 +325,8 @@ table.eps tr.future td { opacity: .55; }
 
 /* episode rows and unfolded panel */
 .ep-acts button { vertical-align: middle; }
+.seen-btn.on { color: var(--ok); }
+.ep-toolbar [data-act=season-watched] { margin-left: auto; }
 .play-btn { padding: 8px 16px; font-weight: 650; }
 .play-btn svg { width: 18px; height: 18px; }
 .unfold svg { transition: transform .15s; }
