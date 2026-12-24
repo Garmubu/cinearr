@@ -217,7 +217,7 @@ func (s *Server) withID(fn func(ctx context.Context, id int, r *http.Request) (a
 func (s *Server) status(w http.ResponseWriter, r *http.Request) (any, error) {
 	st := s.App.Store.Settings()
 	last, syncErr := s.App.SyncStatus()
-	exe, perr := player.Find(st.Player.Kind, st.Player.Path, s.App.Store.Dir())
+	exe, perr := s.App.Player()
 	family := ""
 	if perr == nil {
 		family = player.Family(exe)

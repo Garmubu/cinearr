@@ -4,7 +4,8 @@ name: Release macOS
 # release, after the tests on macOS:
 #   1. build of Cinearr.app from the tag vX.Y.Z, or vX.Y.Z_N for a beta
 #      (tools/release/package.sh, on Linux, with the built-in keys);
-#   2. on macOS: tests, ad hoc signature and disk images;
+#   2. on macOS: tests, Cinearr player, ad hoc signature, disk images, and
+#      the player of these images is tried (tools/release/macos-dmg.sh);
 #   3. upload of the disk images to the release and of its checksums.txt,
 #      the only file downloaded from it, with their lines added; the notes
 #      no longer say that the macOS version is missing.
@@ -108,20 +109,8 @@ jobs:
         with:
           name: macos-apps
           path: dist
-      - name: Sign (ad hoc) and build the disk images
-        env:
-          V: ${{ inputs.version }}
-        run: |
-          mkdir -p dmg
-          for pair in arm64:apple-silicon amd64:intel; do
-            arch="${pair%%:*}"; label="${pair##*:}"
-            stage="stage-$arch"
-            mkdir -p "$stage"
-            tar -xf "dist/macos-$arch.app.tar" -C "$stage"
-            codesign --force --deep --sign - "$stage/Cinearr.app"
-            ln -s /Applications "$stage/Applications"
-            hdiutil create -volname "Cinearr $V" -srcfolder "$stage" -ov -format UDZO "dmg/Cinearr-$V-macos-$label.dmg"
-          done
+      - name: Add the Cinearr player, sign (ad hoc), build the disk images and try the player
+        run: tools/release/macos-dmg.sh "${{ inputs.version }}" dmg
       - name: Add them to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

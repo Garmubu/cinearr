@@ -58,6 +58,8 @@ func fakeEngine() {
 	}
 }
 
+func noProblem() *problem { return nil }
+
 // bundle makes a player folder whose engine is this test program.
 func bundle(t *testing.T) string {
 	t.Helper()
@@ -85,9 +87,9 @@ func bundle(t *testing.T) string {
 		t.Fatal(err)
 	}
 	out.Close()
-	old := bundledDir
-	bundledDir = func() string { return dir }
-	t.Cleanup(func() { bundledDir = old })
+	file, problem := bundledFile, engineProblem
+	bundledFile, engineProblem = func() string { return exe }, noProblem
+	t.Cleanup(func() { bundledFile, engineProblem = file, problem })
 	return exe
 }
 
@@ -125,9 +127,39 @@ func TestCinearrPlayerChoice(t *testing.T) {
 	if got := Detect(MPV, data); got == exe {
 		t.Fatal("taken for mpv")
 	}
+	// an installation made before the player came to macOS and Linux keeps
+	// its automatic choice, until the user chooses it
+	kind := Automatic("", "", false)
+	if (kind == Installed) != (runtime.GOOS != "windows") || Automatic("", "", true) != "" || Automatic(VLC, "", false) != VLC || Automatic("", own, false) != "" {
+		t.Error("automatic choice of an older installation:", kind)
+	}
+	if got, _ := Find(Installed, "", data); got == exe {
+		t.Error("the player of an older installation changed")
+	}
+	// a system that cannot run it
+	engineProblem = func() *problem { return &problem{"too old", "update it"} }
+	if why, command := BundledProblem(); bundled() != "" || why != "too old" || command != "update it" {
+		t.Error("offered on a system that cannot run it", why, command)
+	}
+	engineProblem = noProblem
+	if why, _ := BundledProblem(); why != "" {
+		t.Error(why)
+	}
 	_ = os.Remove(filepath.Join(filepath.Dir(exe), "config", "mpv.conf"))
 	if bundled() != "" {
 		t.Fatal("offered without its configuration")
+	}
+}
+
+// The configuration is found in each kind of installation.
+func TestBundledConfig(t *testing.T) {
+	for exe, want := range map[string]string{
+		"/opt/cinearr/player/cinearr-player": "/opt/cinearr/player/config",
+		"/Applications/Cinearr.app/Contents/Helpers/Cinearr Player.app/Contents/MacOS/cinearr-player": "/Applications/Cinearr.app/Contents/Helpers/Cinearr Player.app/Contents/Resources/config",
+	} {
+		if got := filepath.ToSlash(bundledConfig(filepath.FromSlash(exe))); got != want {
+			t.Errorf("%s: %s", exe, got)
+		}
 	}
 }
 
@@ -142,6 +174,12 @@ func TestCinearrArgs(t *testing.T) {
 		"--script-opts-append=uosc-languages=fr,en"} {
 		if !slices.Contains(args, want) {
 			t.Errorf("%q lack %q", args, want)
+		}
+	}
+	for _, resume := range []bool{true, false} {
+		a := Args(exe, "/m/Film.mkv", Options{Resume: resume, DataDir: "data"})
+		if !slices.Contains(a, "--watch-later-dir="+filepath.Join("data", "watch_later")) || slices.Contains(a, "--no-resume-playback") == resume {
+			t.Errorf("resume %v: %q", resume, a)
 		}
 	}
 	if args[len(args)-2] != "--" || args[len(args)-1] != "/m/Film.mkv" {

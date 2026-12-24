@@ -5,13 +5,15 @@
 #
 # Produces:
 #   Cinearr-V-windows-x64-portable.zip, Cinearr-V-windows-arm64-portable.zip
-#   Cinearr-V-linux-x64.tar.gz, Cinearr-V-linux-arm64.tar.gz (with install.sh)
+#   Cinearr-V-linux-x64.tar.gz, Cinearr-V-linux-arm64.tar.gz (with install.sh
+#                       and the Cinearr player, packaging/player/fetch.sh)
 #   Cinearr-V-macos-apple-silicon.zip, Cinearr-V-macos-intel.zip (Cinearr.app)
 #   windows-installer/  cinearr.exe, update.exe, uninstall.exe and LICENSE,
 #                       for packaging/windows/cinearr.iss (Inno Setup), which
 #                       also needs player/ (packaging/player/fetch.sh)
 #   macos-arm64.app.tar, macos-amd64.app.tar: Cinearr.app with its file
-#                       modes, signed and put in a .dmg by the Release macOS workflow
+#                       modes; macos-dmg.sh adds the Cinearr player to it, signs it
+#                       and puts it in a .dmg (Release macOS workflow)
 #
 # The application keys built into Cinearr are read from OPENSUBTITLES_API_KEY
 # (OpenSubtitles.com) and TMDB_API_KEY (TMDB); without them, users enter
@@ -70,7 +72,9 @@ for arch in amd64:x64 arm64:arm64; do
 	rm -rf "$dir"
 done
 
-# Linux: archive with the install, update and uninstall scripts
+# Linux: archive with the install, update and uninstall scripts, and the
+# Cinearr player without its engine
+packaging/player/fetch.sh "$out/player-linux" linux
 for arch in amd64:x64 arm64:arm64; do
 	goarch=${arch%%:*} label=${arch##*:}
 	name="Cinearr-$version-linux-$label"
@@ -81,10 +85,12 @@ for arch in amd64:x64 arm64:arm64; do
 	sed "s|@REPO@|$repo|" packaging/linux/update.sh > "$dir/update.sh"
 	chmod +x "$dir"/*.sh "$dir/cinearr"
 	cp packaging/icons/icon-256.png "$dir/cinearr.png"
+	cp -r "$out/player-linux" "$dir/player"
 	cp "${docs[@]}" "$dir/" && cp docs/guide.md "$dir/docs/"
 	tar -czf "$out/$name.tar.gz" -C "$out" "$name"
 	rm -rf "$dir"
 done
+rm -rf "$out/player-linux"
 
 # macOS: Cinearr.app
 for arch in arm64:apple-silicon amd64:intel; do
@@ -102,5 +108,5 @@ for arch in arm64:apple-silicon amd64:intel; do
 	rm -rf "$stage"
 done
 
-(cd "$out" && sha256sum Cinearr-* > checksums.txt)
+(cd "$out" && { sha256sum Cinearr-* 2>/dev/null || shasum -a 256 Cinearr-*; } > checksums.txt)
 ls -la "$out"

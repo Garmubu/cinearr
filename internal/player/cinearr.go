@@ -18,38 +18,49 @@ import (
 	"cinearr/internal/player/mpvipc"
 )
 
-// The Cinearr player is a complete mpv with the uosc interface, installed by
-// the Windows installer (x64) in the folder player\ beside cinearr.exe:
+// The Cinearr player is mpv with the uosc interface and a configuration of
+// its own (packaging/player/config), which never mixes with a personal mpv:
 //
-//	player\cinearr-player.exe   mpv, under a name of its own so that it is
-//	                            never taken for a personal mpv
-//	player\config\              its configuration (packaging/player/config)
-//	                            with uosc and its fonts
+//	Windows  player\cinearr-player.exe, installed by the installer (x64) in
+//	         the folder of cinearr.exe: mpv, under a name of its own so that
+//	         it is never taken for a personal one
+//	macOS    Cinearr.app/Contents/Helpers/Cinearr Player.app, the same way
+//	Linux    player/cinearr-player, a script beside the program that starts
+//	         the mpv of the distribution: a mpv brought along would depend on
+//	         the graphics drivers and the libraries of each one
 //
-// Everywhere else it does not exist, and is not offered.
+// Everywhere else (portable Windows version, Windows ARM, Docker) its files
+// are not there, and it is not offered.
 
 // bundledName is the name of the engine, without ".exe".
 const bundledName = "cinearr-player"
 
-// bundledDir is the folder of the player; tests replace it.
-var bundledDir = func() string {
-	if runtime.GOOS != "windows" {
-		return ""
+// bundledFile is where the engine is installed; tests replace it.
+var bundledFile = func() string {
+	switch runtime.GOOS {
+	case "windows":
+		return filepath.Join(exeDir(), "player", bundledName+".exe")
+	case "darwin":
+		return filepath.Join(exeDir(), "..", "Helpers", "Cinearr Player.app", "Contents", "MacOS", bundledName)
 	}
-	return filepath.Join(exeDir(), "player")
+	return filepath.Join(exeDir(), "player", bundledName)
 }
 
-// bundled returns the engine of the Cinearr player, or "".
+// bundledConfig is the configuration folder of an engine: beside it, or in
+// the resources of its application on macOS.
+func bundledConfig(exe string) string {
+	dir := filepath.Dir(exe)
+	if macBundle(filepath.ToSlash(exe)) != "" {
+		dir = filepath.Join(dir, "..", "Resources")
+	}
+	return filepath.Join(dir, "config")
+}
+
+// bundled returns the engine of the Cinearr player, or "" when it is not
+// installed or cannot run on this system (BundledProblem).
 func bundled() string {
-	dir := bundledDir()
-	if dir == "" {
-		return ""
-	}
-	exe := filepath.Join(dir, bundledName)
-	if runtime.GOOS == "windows" {
-		exe += ".exe"
-	}
-	if !isFile(exe) || !isFile(filepath.Join(dir, "config", "mpv.conf")) {
+	exe := bundledFile()
+	if !isFile(exe) || !isFile(filepath.Join(bundledConfig(exe), "mpv.conf")) || engineProblem() != nil {
 		return ""
 	}
 	return exe
@@ -160,7 +171,7 @@ func cinearrArgs(exe string, o Options) []string {
 	if uosc != "en" {
 		uosc += ",en"
 	}
-	args := []string{"--config-dir=" + filepath.Join(filepath.Dir(exe), "config")}
+	args := []string{"--config-dir=" + bundledConfig(exe)}
 	if o.IPC != "" {
 		args = append(args, "--input-ipc-server="+o.IPC)
 	}
@@ -168,6 +179,11 @@ func cinearrArgs(exe string, o Options) []string {
 		// nothing is written in the installation folder
 		cache := filepath.Join(o.DataDir, "player-cache")
 		args = append(args, "--gpu-shader-cache-dir="+cache, "--icc-cache-dir="+cache)
+		if !o.Resume {
+			// the key Q keeps the position all the same: not there either,
+			// and not used
+			args = append(args, "--watch-later-dir="+filepath.Join(o.DataDir, "watch_later"), "--no-resume-playback")
+		}
 	}
 	args = append(args, mpvArgs(o)...)
 	return append(args,

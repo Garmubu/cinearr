@@ -23,7 +23,7 @@ jobs:
   # red. timeout-minutes counts the run, not the wait in the queue.
   test-macos:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -31,6 +31,27 @@ jobs:
           go-version: stable
       - run: go vet ./...
       - run: go test ./...
+      # the disk images as the release makes them; the player they hold is
+      # started and its menus are used
+      - run: tools/release/package.sh 0.0.0
+      - run: tools/release/macos-dmg.sh 0.0.0 dmg
+  # the Cinearr player on Linux: the files of the archive with the mpv of
+  # Ubuntu, on a virtual screen, next to a personal configuration of mpv that
+  # would stop it
+  player-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: sudo apt-get update -q && sudo apt-get install -y -q mpv xvfb
+      - run: packaging/player/fetch.sh "$RUNNER_TEMP/player" linux
+      - run: |
+          mkdir -p ~/.config/mpv
+          printf 'vo=nothing\nno-such-option=1\nscript=/nowhere.lua\n' > ~/.config/mpv/mpv.conf
+          CINEARR_TEST_PLAYER="$RUNNER_TEMP/player/cinearr-player" xvfb-run -a -s '-screen 0 1280x800x24' \
+            go test -count=1 -v -run TestInstalledPlayer ./internal/player ./internal/app
   # which application keys a release would build in (never shown); pull
   # requests from forks have no access to the secrets and report none
   keys:

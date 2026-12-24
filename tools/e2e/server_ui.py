@@ -104,6 +104,8 @@ try:
         pg.wait_for_selector('[data-act=pick]', state='attached')
         assert not pg.is_visible('[data-act=pick]')
         # a film marked as watched by hand, then shown so in the library
+        # (this server has no TMDB key: the cast is not asked)
+        pg.route('**/api/tmdb/7', lambda r: r.fulfill(status=200, content_type='application/json', body='{}'))
         pg.goto(BASE + '#/movie/7')
         pg.wait_for_selector('[data-act=watched]')
         assert 'Marquer comme vu' in pg.inner_text('[data-act=watched]')

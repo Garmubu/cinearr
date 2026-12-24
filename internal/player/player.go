@@ -1,5 +1,5 @@
 // Package player finds and launches the native video player chosen by the
-// user: the Cinearr player (Windows installer, see cinearr.go), VLC, MPC-HC
+// user: the Cinearr player (see cinearr.go), VLC, MPC-HC
 // (Windows) or mpv. Playback does not go through the web
 // interface: these players decode every modern codec (HEVC, AV1, VP9,
 // HDR10, Dolby Vision, TrueHD/Atmos) with hardware acceleration, which a
@@ -282,6 +282,20 @@ func Detect(id, dataDir string) string {
 	return ""
 }
 
+// Installed is the automatic choice without the Cinearr player: that of the
+// installations made before it came to macOS and Linux, which keep their
+// player.
+const Installed = "installed"
+
+// Automatic is the kind of an automatic choice. bundled tells that the user
+// has the Cinearr player since the installation, or chose it.
+func Automatic(kind, path string, bundled bool) string {
+	if kind == "" && path == "" && !bundled && runtime.GOOS != "windows" {
+		return Installed
+	}
+	return kind
+}
+
 // Find returns the executable to use for the settings.
 func Find(kind, path, dataDir string) (string, error) {
 	if kind == Custom || (kind == "" && path != "") {
@@ -293,13 +307,16 @@ func Find(kind, path, dataDir string) (string, error) {
 		}
 		return "", i18n.Errorf("the configured player cannot be found: %s", path)
 	}
-	if kind != "" {
+	if kind != "" && kind != Installed {
 		if p := Detect(kind, dataDir); p != "" {
 			return p, nil
 		}
 		return "", i18n.Errorf("%s is not installed: install it from Settings › Player or choose another player", Name(kind))
 	}
 	for _, p := range Players() {
+		if p.ID == Cinearr && kind == Installed {
+			continue
+		}
 		if exe := Detect(p.ID, dataDir); exe != "" {
 			return exe, nil
 		}

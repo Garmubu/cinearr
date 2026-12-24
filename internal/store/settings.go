@@ -47,6 +47,10 @@ type PlayerSettings struct {
 	// NoAutoWatched leaves out the marking of what was played in the
 	// Cinearr player as watched (on by default).
 	NoAutoWatched bool `json:"noAutoWatched,omitempty"`
+	// Bundled lets the automatic choice take the Cinearr player on macOS
+	// and Linux: new installations, or a choice of the user. The others
+	// keep the player they had (player.Automatic).
+	Bundled bool `json:"bundled,omitempty"`
 }
 
 // PathMapping translates a path reported by a torrent client running on
@@ -161,6 +165,7 @@ func Defaults() Settings {
 // not come back.
 func FirstRun() Settings {
 	s := Defaults()
+	s.Player.Bundled = true
 	if subtitles.BuiltinOpenSubtitlesKey != "" {
 		s.Subtitles.Providers = []subtitles.Config{{ID: "opensubtitles", Enabled: true}}
 	}
