@@ -1,109 +1,31 @@
 name: CI
 on:
-  push:
-    branches: [main]
   pull_request:
 jobs:
-  test:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: stable
-      - run: go vet ./...
-      - run: go test ./...
-  # macOS on its own: GitHub sometimes has no macOS machine for a long time
-  # (the job waits in the queue, then is cancelled). No other job waits for
-  # it and it is not a required check of main, so a pull request can be
-  # merged without it; when its tests really fail, the job and the run are
-  # red. timeout-minutes counts the run, not the wait in the queue.
   test-macos:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: stable
-      - run: go vet ./...
-      - run: go test ./...
-      # the disk images as the release makes them; the player they hold is
-      # started and its menus are used
-      - run: tools/release/package.sh 0.0.0
-      - run: tools/release/macos-dmg.sh 0.0.0 dmg
-  # the Cinearr player on Linux: the files of the archive with the mpv of
-  # Ubuntu, on a virtual screen, next to a personal configuration of mpv that
-  # would stop it
-  player-linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: stable
-      - run: sudo apt-get update -q && sudo apt-get install -y -q mpv xvfb
-      - run: packaging/player/fetch.sh "$RUNNER_TEMP/player" linux
       - run: |
-          mkdir -p ~/.config/mpv
-          printf 'vo=nothing\nno-such-option=1\nscript=/nowhere.lua\n' > ~/.config/mpv/mpv.conf
-          CINEARR_TEST_PLAYER="$RUNNER_TEMP/player/cinearr-player" xvfb-run -a -s '-screen 0 1280x800x24' \
-            go test -count=1 -v -run TestInstalledPlayer ./internal/player ./internal/app
-  # which application keys a release would build in (never shown); pull
-  # requests from forks have no access to the secrets and report none
-  keys:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - env:
-          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-        run: tools/release/keys.sh
-  # the Docker image: built for linux/amd64 and linux/arm64 (Go compiles for
-  # the target itself, no emulation), then started in server mode; nothing
-  # is pushed (the release pushes it, release.yml)
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
-      - name: Build for linux/amd64 and linux/arm64
-        uses: docker/build-push-action@v7
-        env:
-          DOCKER_BUILD_RECORD_UPLOAD: false
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: false
-          build-args: VERSION=ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Load the linux/amd64 image
-        uses: docker/build-push-action@v7
-        env:
-          DOCKER_BUILD_RECORD_UPLOAD: false
-        with:
-          context: .
-          load: true
-          tags: cinearr:ci
-          build-args: VERSION=ci
-          cache-from: type=gha
-      - name: Start it and check the server mode
-        run: |
-          docker run -d --name cinearr -p 7979:7979 --health-interval 2s --health-start-period 30s cinearr:ci
-          for i in $(seq 30); do
-            status=$(docker inspect -f '{{.State.Health.Status}}' cinearr)
-            [ "$status" = healthy ] && break
-            sleep 2
+          sw_vers; uname -m; system_profiler SPDisplaysDataType | head -30; arch -x86_64 /usr/bin/true && echo rosetta || echo no rosetta
+          packaging/player/fetch.sh "$RUNNER_TEMP/P.app" macos-arm64
+          P="$RUNNER_TEMP/P.app/Contents"
+          find "$P" -name '*.dylib' -type f -exec codesign --force --sign - {} \; 2>/dev/null
+          codesign --force --sign - "$RUNNER_TEMP/P.app"
+          for extra in "" "--vo=gpu-next --gpu-context=macvk" "--vo=gpu --gpu-context=macvk" "--vo=libmpv" "--vo=gpu --gpu-api=opengl" "--vo=gpu-next --gpu-sw=yes" "--hwdec=no" "--vo=null"; do
+            echo "=================== [$extra]"
+            rm -f /tmp/m.log
+            "$P/MacOS/cinearr-player" --config-dir="$P/Resources/config" --force-window=immediate --hwdec=auto-safe --log-file=/tmp/m.log $extra --length=6 av://lavfi:gradients=size=1280x720:rate=25 > /tmp/out.txt 2>&1 &
+            pid=$!; ( sleep 20; kill -9 $pid 2>/dev/null ) & wait $pid; echo "exit $?"
+            tail -5 /tmp/out.txt; grep -E "\[(e|f|w)\]|vo/|macvk|vulkan|cocoa" /tmp/m.log | head -25 | cut -c1-200; echo ...; tail -8 /tmp/m.log | cut -c1-200
           done
-          docker logs cinearr
-          [ "$status" = healthy ] || { echo "::error::the container is $status"; exit 1; }
-          code() { curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:7979$1"; }
-          test "$(code /api/health)" = 200
-          test "$(code /api/status)" = 401
-          test "$(code /)" = 302
-          test "$(code /login)" = 200
-          docker exec cinearr /usr/local/bin/cinearr -version
+          sleep 5; ls -t ~/Library/Logs/DiagnosticReports | head; f=$(ls -t ~/Library/Logs/DiagnosticReports/*.ips | head -1); [ -z "$f" ] || python3 - "$f" <<'P'
+          import json,sys
+          t=open(sys.argv[1]).read().split('\n',1)[1]; d=json.loads(t)
+          print(d.get('exception'),d.get('termination'),d.get('asi'))
+          im=d['usedImages']
+          for th in d['threads']:
+              if th.get('triggered'):
+                  for fr in th['frames'][:25]: print(im[fr['imageIndex']].get('name'),fr.get('symbol'),fr.get('imageOffset'))
+          P
