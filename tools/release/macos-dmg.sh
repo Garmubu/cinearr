@@ -22,6 +22,19 @@ sign() { # quiet, unless it fails
 	codesign --force --sign - --timestamp=none "$1" 2> "$work/sign.log" || { cat "$work/sign.log" >&2; exit 1; }
 }
 
+unmount() { # the image stays busy for a moment after the last program it ran
+	local i
+	for i in 1 2 3 4 5; do
+		if hdiutil detach -quiet "$mounted"; then
+			mounted=
+			return
+		fi
+		sleep 2
+	done
+	hdiutil detach -force "$mounted"
+	mounted=
+}
+
 [ $# -gt 0 ] || set -- arm64 amd64
 for arch in "$@"; do
 	label=apple-silicon
@@ -69,6 +82,5 @@ for arch in "$@"; do
 		fi
 		CINEARR_TEST_PLAYER="$engine" go test -count=1 -v -run TestInstalledPlayer ./internal/player ./internal/app
 	fi
-	hdiutil detach -quiet "$mounted"
-	mounted=
+	unmount
 done
