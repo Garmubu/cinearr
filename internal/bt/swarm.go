@@ -16,8 +16,10 @@ type candidate struct {
 	lastTry   time.Time
 	fails     int
 	connected bool
+	dialing   bool // a call is in progress
 	banned    bool
 	bad       int
+	from      source
 }
 
 // connect calls new peers, a few at a time.
@@ -34,10 +36,10 @@ func (r *runner) connect() {
 		if r.dialing >= maxDialing || len(r.peers)+r.dialing >= limit {
 			return
 		}
-		if c.connected || c.banned || now.Sub(c.lastTry) < backoff(c.fails) {
+		if c.connected || c.dialing || c.banned || now.Sub(c.lastTry) < backoff(c.fails) {
 			continue
 		}
-		c.lastTry = now
+		c.lastTry, c.dialing = now, true
 		r.dialing++
 		go r.dial(px, addr)
 	}
@@ -57,7 +59,7 @@ func (r *runner) dial(px proxy.Settings, addr string) {
 	c, err := proxy.Dial(ctx, px, addr)
 	if err == nil {
 		hash := r.t.hash
-		ev.id, ev.ext, err = handshake(c, &hash, r.s.peerID, nil)
+		ev.hello, err = handshake(c, &hash, r.s.peerID, r.s.udpNumber() > 0 && r.open(), nil)
 		if err != nil {
 			c.Close()
 		} else {

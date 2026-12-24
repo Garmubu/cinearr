@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"cinearr/internal/bt"
+	"cinearr/internal/bt/dht"
 	"cinearr/internal/torrent"
 )
 
@@ -50,10 +52,13 @@ func fakeSwarm(root string) {
 		log.Fatal(err)
 	}
 	seed := bt.NewSession(filepath.Join(root, "seed-data"), func(string, ...any) {}) // the first line of the output is the E2E one
-	seed.Configure(bt.Config{Port: port, RatioLimit: -1})
+	seed.Configure(bt.Config{Port: port, RatioLimit: -1, DHT: true})
+	dht.Bootstrap = nil // never the real network
 	if err := seed.Start(); err != nil {
 		log.Fatal(err)
 	}
+	// the DHT of the test: its node is the one Cinearr starts from
+	dht.Bootstrap = []string{"127.0.0.1:" + strconv.Itoa(port)}
 	if _, err := seed.AddTorrent(realTorrent, bt.AddOptions{SavePath: dir}); err != nil {
 		log.Fatal(err)
 	}

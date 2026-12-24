@@ -70,7 +70,7 @@ func (c *builtin) Add(ctx context.Context, r AddRequest) error {
 	if c.e == nil {
 		return errNotStarted
 	}
-	o := bt.AddOptions{SavePath: c.s.SavePath, Sequential: c.s.Sequential, Labels: r.Labels}
+	o := bt.AddOptions{SavePath: c.s.SavePath, Sequential: c.s.Sequential, Labels: r.Labels, Private: r.Private}
 	var err error
 	if len(r.File) > 0 {
 		_, err = c.e.AddTorrent(r.File, o)
@@ -145,7 +145,26 @@ func (c *builtin) Trackers(ctx context.Context, hash string) ([]Tracker, error) 
 		}
 		out = append(out, x)
 	}
-	return out, nil
+	return append(out, c.dht(hash)), nil
+}
+
+// dht is the DHT, shown among the trackers of a torrent.
+func (c *builtin) dht(hash string) Tracker {
+	x := Tracker{Site: "DHT", Status: TrackerUnused, Seeds: Unknown, Peers: Unknown}
+	state, peers, _ := c.e.TorrentDHT(hash)
+	switch state {
+	case bt.DHTWorking:
+		x.Status, x.Peers = TrackerWorking, peers
+	case bt.DHTWaiting:
+		x.Status = TrackerWaiting
+	case bt.DHTPrivate:
+		x.Message = i18n.T("private torrent")
+	case bt.DHTProxy:
+		x.Message = i18n.T("the downloads go through the proxy (VPN)")
+	case bt.DHTOff:
+		x.Message = i18n.T("turned off in Settings › Torrent client")
+	}
+	return x
 }
 
 func (c *builtin) Remove(ctx context.Context, hash string, deleteData bool) error {

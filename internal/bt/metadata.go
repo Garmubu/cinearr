@@ -148,6 +148,9 @@ func (r *runner) metadataPiece(i int, data []byte) {
 		r.s.logf("[bt] metadata not saved: %v", err)
 	}
 	r.s.logf("[bt] %s: metadata received", m.Name)
+	if m.Private {
+		r.closeToOthers()
+	}
 	if err := r.init(m); err != nil {
 		r.fail(err)
 		return

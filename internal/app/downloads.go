@@ -73,6 +73,9 @@ type DownloadsView struct {
 	Proxy      bool  `json:"proxy"` // its transfers go through the proxy
 	Port       int   `json:"port"`
 	Freeable   int64 `json:"freeable"`
+	// DHT is the state of the DHT of the integrated client (bt.DHTOn…).
+	DHT      string `json:"dht,omitempty"`
+	DHTNodes int    `json:"dhtNodes,omitempty"`
 }
 
 // owner is the film or the series a torrent belongs to.
@@ -132,6 +135,7 @@ func (a *App) Downloads() DownloadsView {
 		return out
 	}
 	out.Port = e.Port()
+	out.DHT, out.DHTNodes = e.DHT()
 	shares := a.Shares()
 	for _, t := range e.List() {
 		if t.SeedOnly {

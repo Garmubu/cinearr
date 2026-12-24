@@ -102,7 +102,7 @@ function dlButtons(x) {
 
 /* -------------------------------------------------------------- details */
 
-const TRACKER_STATE = () => ({ working: [t('Working'), 'ok-text'], waiting: [t('Not contacted yet'), 'muted'], error: [t('Error'), 'bad-text'] });
+const TRACKER_STATE = () => ({ working: [t('Working'), 'ok-text'], waiting: [t('Not contacted yet'), 'muted'], error: [t('Error'), 'bad-text'], unused: [t('Not used'), 'muted'] });
 
 function shareText(sh) {
   return sh.freeable >= MIB ? t('Separate copy: {size} freeable', { size: size(sh.freeable) }) : t('Same file as the library (no extra space)');
@@ -199,7 +199,8 @@ function drawDownloads() {
   const all = dl.torrents;
   const total = (key) => { const known = all.filter((x) => x[key] != null); return known.length ? rate(known.reduce((a, x) => a + x[key], 0)) : NONE; };
   const net = dl.proxy ? t('through the proxy (VPN)') : dl.port ? t('listening on port {port}', { port: dl.port }) : t('no listening port');
-  paint($('#dl-top'), `${all.length ? `<span class="dl-rates">↓ ${esc(total('downRate'))}</span><span class="dl-rates">↑ ${esc(total('upRate'))}</span>` : ''}${dl.integrated ? `<span>${esc(t('Integrated client'))} <span class="tag warn">${esc(t('beta'))}</span> ${esc(net)}</span>
+  const dht = { on: plural(dl.dhtNodes || 0, 'DHT: {n} node', 'DHT: {n} nodes'), proxy: t('DHT stopped: proxy active'), off: t('DHT turned off') }[dl.dht];
+  paint($('#dl-top'), `${all.length ? `<span class="dl-rates">↓ ${esc(total('downRate'))}</span><span class="dl-rates">↑ ${esc(total('upRate'))}</span>` : ''}${dl.integrated ? `<span>${esc(t('Integrated client'))} <span class="tag warn">${esc(t('beta'))}</span> ${esc(net)}</span>${dht ? `<span>${esc(dht)}</span>` : ''}
     ${dl.freeable >= MIB ? `<span>${esc(t('{size} freeable', { size: size(dl.freeable) }))}</span>` : ''}` : ''}`);
   const counts = {};
   all.forEach((x) => { counts[dlGroup(x)] = (counts[dlGroup(x)] || 0) + 1; });

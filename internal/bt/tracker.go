@@ -251,7 +251,28 @@ type trackerInfo struct {
 	err               string
 }
 
-var errNoTracker error = userError("no tracker: this torrent needs the DHT, which the integrated client does not support yet")
+// The reasons why a torrent without a tracker cannot find its peers.
+var (
+	errNoTracker        error = userError("no tracker: this torrent needs the DHT, which is turned off in Settings › Torrent client")
+	errNoTrackerProxy   error = userError("no tracker: this torrent needs the DHT, which is stopped while the downloads go through the proxy (VPN)")
+	errNoTrackerPrivate error = userError("no tracker: this torrent comes from a private site, for which the DHT is never used")
+)
+
+// noSource is why a running torrent without a tracker finds nobody, "" when
+// the DHT looks for its peers.
+func (r *runner) noSource() string {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	switch state := r.s.dhtStateLocked(); {
+	case !r.t.open():
+		return errNoTrackerPrivate.Error()
+	case state == DHTProxy:
+		return errNoTrackerProxy.Error()
+	case state == DHTOff:
+		return errNoTracker.Error()
+	}
+	return ""
+}
 
 func mergeTrackers(a, b []string) []string {
 	out := append([]string(nil), a...)
@@ -330,9 +351,7 @@ func (r *runner) trackerDone(tr trackerResult) {
 	}
 	info.answered, info.err, info.seeders, info.leechers = true, "", tr.res.seeders, tr.res.leechers
 	for _, a := range tr.res.peers {
-		if _, ok := r.known[a]; !ok && len(r.known) < maxKnown {
-			r.known[a] = &candidate{}
-		}
+		r.addPeer(a, fromTracker)
 	}
 	r.connect()
 }

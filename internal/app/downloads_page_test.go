@@ -126,7 +126,7 @@ func TestDownloadsPasskey(t *testing.T) {
 		return row.TrackerError != ""
 	})
 	trackers, err := a.TorrentTrackers(context.Background(), m.HexHash())
-	if err != nil || len(trackers) != 1 || trackers[0].Site != gone.URL || trackers[0].Status != dlclient.TrackerError || trackers[0].Message == "" {
+	if err != nil || len(trackers) != 2 || trackers[1].Site != "DHT" || trackers[0].Site != gone.URL || trackers[0].Status != dlclient.TrackerError || trackers[0].Message == "" {
 		t.Errorf("trackers %+v %v", trackers, err)
 	}
 	js, _ := json.Marshal([]any{a.Downloads(), trackers})

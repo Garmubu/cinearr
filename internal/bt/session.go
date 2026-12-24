@@ -41,7 +41,10 @@ type Config struct {
 	// Proxy carries the trackers and the peers (the SOCKS5 proxy of a VPN);
 	// with a proxy, no connection is accepted from the outside and the UDP
 	// trackers are not asked.
-	Proxy      proxy.Settings
+	Proxy proxy.Settings
+	// DHT finds the peers of the public torrents without a tracker; it uses
+	// the UDP port of the same number, and stops with a proxy.
+	DHT        bool
 	DownLimit  int64 // bytes per second, 0: no limit
 	UpLimit    int64
 	MaxPeers   int     // per torrent
@@ -60,6 +63,8 @@ type Stats struct {
 	StalledFor             time.Duration
 	TrackerError           string
 	Trackers               []TrackerStatus
+	DHTAsked               bool // the DHT was searched
+	DHTPeers               int  // peers it gave
 }
 
 // TrackerStatus is a tracker of a torrent. Its URL often holds the passkey
@@ -90,6 +95,8 @@ type Torrent struct {
 	sequential  bool
 	manualSeed  bool // seeding resumed by the user: the limits no longer apply
 	seedOnly    bool // shares data already there, never asks a piece (cross-seed)
+	private     bool // comes from a private site
+	public      bool // comes from a public site (magnet link): see open
 	labels      []string
 	order       int64
 	uploaded    int64
@@ -144,6 +151,9 @@ type AddOptions struct {
 	// pieces are there (ErrIncomplete otherwise), and stops for good when
 	// its files change.
 	SeedOnly bool
+	// Private tells that the torrent comes from a private site: it is only
+	// told to its trackers, even before its metadata are known.
+	Private bool
 }
 
 // ErrIncomplete is returned by AddTorrent with SeedOnly when the data in
@@ -164,6 +174,7 @@ type Session struct {
 	torrents  map[[20]byte]*Torrent
 	nextOrder int64
 	ln        net.Listener
+	udp       *udpPort // nil: closed
 	started   bool
 	closed    bool
 	dirty     bool
@@ -195,11 +206,22 @@ func (s *Session) Configure(c Config) {
 	s.down.set(c.DownLimit)
 	s.up.set(c.UpLimit)
 	s.mu.Lock()
-	restart := s.started && !s.closed && (c.Port != s.cfg.Port || c.Proxy != s.cfg.Proxy)
+	proxied := c.Proxy != s.cfg.Proxy
+	restart := s.started && !s.closed && (c.Port != s.cfg.Port || proxied || c.DHT != s.cfg.DHT)
 	s.cfg = c
 	s.mu.Unlock()
 	if restart {
 		s.listen()
+	}
+	if restart && proxied {
+		// the connections made the other way end: the torrents start again
+		s.mu.Lock()
+		for _, t := range s.torrents {
+			if t.run != nil {
+				t.run.cancel()
+			}
+		}
+		s.mu.Unlock()
 	}
 	s.wakeUp()
 }
@@ -244,8 +266,8 @@ func (s *Session) Close() {
 			t.run.cancel()
 		}
 	}
-	ln := s.ln
-	s.ln = nil
+	ln, udp := s.ln, s.udp
+	s.ln, s.udp = nil, nil
 	s.mu.Unlock()
 	close(s.quit)
 	<-s.loopDone
@@ -259,6 +281,7 @@ func (s *Session) Close() {
 		case <-deadline:
 		}
 	}
+	s.closeUDP(udp)
 	s.save()
 }
 
@@ -274,11 +297,16 @@ func (s *Session) loop() {
 	defer close(s.loopDone)
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
+	nodesSaved := time.Now()
 	for {
 		s.schedule()
 		s.mu.Lock()
-		save := s.dirty && time.Since(s.savedAt) > 30*time.Second
+		save, udp := s.dirty && time.Since(s.savedAt) > 30*time.Second, s.udp
 		s.mu.Unlock()
+		if udp != nil && time.Since(nodesSaved) > 10*time.Minute {
+			nodesSaved = time.Now()
+			s.saveDHT(udp)
+		}
 		if save {
 			s.save()
 		}
@@ -374,9 +402,22 @@ func (s *Session) listen() {
 		s.ln.Close()
 		s.ln = nil
 	}
+	udp := s.udp
+	s.udp = nil
 	cfg := s.cfg
 	s.port = cfg.Port
 	s.mu.Unlock()
+	s.closeUDP(udp)
+	if udp = s.openUDP(cfg); udp != nil {
+		s.mu.Lock()
+		if s.closed || s.udp != nil {
+			s.mu.Unlock()
+			s.closeUDP(udp)
+			return
+		}
+		s.udp = udp
+		s.mu.Unlock()
+	}
 	if cfg.Proxy.URL() != nil || cfg.Port <= 0 {
 		return // through a proxy, the real address is never given to the peers
 	}
@@ -415,21 +456,21 @@ func (s *Session) listen() {
 
 func (s *Session) incoming(c net.Conn) {
 	var target *runner
-	id, ext, err := handshake(c, nil, s.peerID, func(h [20]byte) bool {
+	hi, err := handshake(c, nil, s.peerID, false, func(h [20]byte) (known, dht bool) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if t := s.torrents[h]; t != nil && t.run != nil {
 			target = t.run
-			return true
+			return true, s.udp != nil && t.open()
 		}
-		return false
+		return false, false
 	})
 	if err != nil {
 		c.Close()
 		return
 	}
 	select {
-	case target.events <- event{conn: c, addr: c.RemoteAddr().String(), id: id, ext: ext, incoming: true}:
+	case target.events <- event{conn: c, addr: c.RemoteAddr().String(), hello: hi, incoming: true}:
 	case <-target.ctx.Done():
 		c.Close()
 	case <-time.After(5 * time.Second):
@@ -496,7 +537,7 @@ func complete(dir string, m *Meta) bool {
 }
 
 // AddMagnet adds a magnet link: its file list is asked to the peers that
-// its trackers give.
+// its trackers and the DHT give.
 func (s *Session) AddMagnet(link string, o AddOptions) (string, error) {
 	mg, err := torrent.ParseMagnet(link)
 	if err != nil {
@@ -522,9 +563,20 @@ func (s *Session) addHash(hexHash, link, name string, trackers []string, o AddOp
 		}
 	}
 	if len(trackers) == 0 {
-		return "", errNoTracker
+		// only the DHT can find its peers
+		s.mu.Lock()
+		state := s.dhtStateLocked()
+		s.mu.Unlock()
+		switch {
+		case o.Private:
+			return "", errNoTrackerPrivate
+		case state == DHTProxy:
+			return "", errNoTrackerProxy
+		case state == DHTOff:
+			return "", errNoTracker
+		}
 	}
-	return s.addTorrent(&Torrent{hash: h, name: cleanSegment(name), magnet: link, trackers: trackers}, o)
+	return s.addTorrent(&Torrent{hash: h, name: cleanSegment(name), magnet: link, trackers: trackers, public: !o.Private}, o)
 }
 
 func (s *Session) add(m *Meta, link string, trackers []string, o AddOptions) (string, error) {
@@ -552,7 +604,7 @@ func (s *Session) addTorrent(t *Torrent, o AddOptions) (string, error) {
 	}
 	s.nextOrder++
 	t.order, t.added = s.nextOrder, time.Now()
-	t.savePath, t.sequential, t.paused, t.labels = filepath.Clean(o.SavePath), o.Sequential, o.Paused, o.Labels
+	t.savePath, t.sequential, t.paused, t.labels, t.private = filepath.Clean(o.SavePath), o.Sequential, o.Paused, o.Labels, o.Private
 	if o.SeedOnly && t.meta != nil { // checked by AddTorrent: complete, seeding
 		t.seedOnly, t.done, t.sequential = true, true, false
 		t.have = newBitfield(t.meta.NumPieces())
@@ -855,6 +907,8 @@ type savedTorrent struct {
 	SeedSeconds int64     `json:"seedSeconds"`
 	Error       string    `json:"error,omitempty"`
 	Labels      []string  `json:"labels,omitempty"`
+	Private     bool      `json:"private,omitempty"`
+	Public      bool      `json:"public,omitempty"`
 }
 
 func (s *Session) save() {
@@ -864,7 +918,8 @@ func (s *Session) save() {
 		list = append(list, savedTorrent{Hash: strings.ToUpper(hex.EncodeToString(t.hash[:])), Name: t.name, SavePath: t.savePath,
 			Magnet: t.magnet, Trackers: t.trackers, Have: append([]byte(nil), t.have...), CheckedAt: t.checkedAt, Added: t.added,
 			Completed: t.completedAt, Paused: t.paused, Done: t.done, SeedingDone: t.seedingDone, ManualSeed: t.manualSeed,
-			Sequential: t.sequential, SeedOnly: t.seedOnly, Order: t.order, Uploaded: t.uploaded, Downloaded: t.downloaded, SeedSeconds: t.seedSeconds, Error: t.err, Labels: t.labels})
+			Sequential: t.sequential, SeedOnly: t.seedOnly, Order: t.order, Uploaded: t.uploaded, Downloaded: t.downloaded, SeedSeconds: t.seedSeconds, Error: t.err, Labels: t.labels,
+			Private: t.private, Public: t.public})
 	}
 	s.dirty = false
 	s.savedAt = time.Now()
@@ -904,7 +959,8 @@ func (s *Session) load() {
 		t := &Torrent{hash: h, name: v.Name, savePath: v.SavePath, magnet: v.Magnet, trackers: v.Trackers, have: v.Have,
 			checkedAt: v.CheckedAt, added: v.Added, completedAt: v.Completed, paused: v.Paused, done: v.Done,
 			seedingDone: v.SeedingDone, manualSeed: v.ManualSeed, sequential: v.Sequential, seedOnly: v.SeedOnly, order: v.Order,
-			uploaded: v.Uploaded, downloaded: v.Downloaded, seedSeconds: v.SeedSeconds, err: v.Error, labels: v.Labels}
+			uploaded: v.Uploaded, downloaded: v.Downloaded, seedSeconds: v.SeedSeconds, err: v.Error, labels: v.Labels,
+			private: v.Private, public: v.Public}
 		if b, err := os.ReadFile(filepath.Join(s.dir, v.Hash+".torrent")); err == nil {
 			if m, err := ParseTorrent(b); err == nil && m.Hash == h {
 				t.meta = m

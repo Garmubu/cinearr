@@ -102,8 +102,8 @@ func newSession(t *testing.T, c Config) *Session {
 
 // content writes a folder of random files: a film, its subtitles and an
 // empty file.
-func content(t *testing.T, dir, name string, size int) string {
-	root := filepath.Join(dir, name)
+func content(t *testing.T, dir string, size int) string {
+	root := filepath.Join(dir, "Film (2001)")
 	write := func(rel string, n int) {
 		p := filepath.Join(root, rel)
 		os.MkdirAll(filepath.Dir(p), 0o755)
@@ -157,7 +157,7 @@ func sameFiles(t *testing.T, a, b string) {
 func seeder(t *testing.T, tr *fakeTracker, size int) (s *Session, src, hash string, data []byte) {
 	s = newSession(t, Config{})
 	dir := t.TempDir()
-	src = content(t, dir, "Film (2001)", size)
+	src = content(t, dir, size)
 	data, err := MakeTorrent(src, 32<<10, []string{tr.url()})
 	if err != nil {
 		t.Fatal(err)

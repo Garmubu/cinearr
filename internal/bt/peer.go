@@ -54,8 +54,8 @@ type blockReq struct {
 	piece, begin, length int
 }
 
-func newPeer(r *runner, c net.Conn, addr string, id [20]byte, ext, incoming bool) *peer {
-	p := &peer{r: r, conn: c, addr: addr, id: id, ext: ext, incoming: incoming,
+func newPeer(r *runner, c net.Conn, addr string, hi hello, incoming bool) *peer {
+	p := &peer{r: r, conn: c, addr: addr, id: hi.id, ext: hi.ext, incoming: incoming,
 		send: make(chan []byte, 512), serve: make(chan blockReq, 256), quit: make(chan struct{}),
 		peerChoking: true, pending: map[blockKey]time.Time{}, added: time.Now(), lastBlock: time.Now()}
 	p.choking.Store(true)
