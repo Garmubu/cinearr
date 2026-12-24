@@ -4,12 +4,14 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"cinearr/internal/bt/dht"
 )
@@ -48,6 +50,34 @@ func TestLibtorrent(t *testing.T) {
 			"bootstrap": "127.0.0.1:" + strconv.Itoa(a.udpNumber())})
 		waitFor(t, "download by libtorrent", func() bool { return lt.last().Seeding })
 		sameFiles(t, src, filepath.Join(dest, "Film (2001)"))
+	})
+	t.Run("libtorrent tells us its peers", func(t *testing.T) {
+		tr := newTracker(t)
+		a := newSession(t, Config{})
+		src, hash := shared(t, a, nil, AddOptions{}, nil)
+		port := freePort(t)
+		lt := libtorrent(t, python, map[string]any{"port": port, "dir": t.TempDir(), "torrent": torrentFile(t, src, nil),
+			"peers": []any{[]any{"127.0.0.1", a.Port()}}, "enable_outgoing_utp": false, "limit": 2000})
+		waitFor(t, "libtorrent connected to the seeder", func() bool { return lt.last().Peers > 0 })
+		h, _ := parseHash(hash)
+		tr.mu.Lock()
+		tr.peers[string(h[:])] = map[string]bool{"127.0.0.1:" + strconv.Itoa(port): true}
+		tr.mu.Unlock()
+		c := newSession(t, Config{})
+		dest := t.TempDir()
+		if _, err := c.AddMagnet("magnet:?xt=urn:btih:"+hash+"&tr="+url.QueryEscape(tr.url()), AddOptions{SavePath: dest}); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 4; i++ { // it tells its peers once a minute
+			time.Sleep(20 * time.Second)
+			if st, _ := c.Get(hash); st.Done {
+				break
+			}
+		}
+		waitFor(t, "download from the seeder", func() bool { st, _ := c.Get(hash); return st.Done })
+		if lt.last().Seeding {
+			t.Fatal("libtorrent finished first: the test proves nothing")
+		}
 	})
 }
 

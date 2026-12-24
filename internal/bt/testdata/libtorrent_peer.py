@@ -28,6 +28,8 @@ p.save_path = o['dir']
 if not o.get('pex', True):
     p.flags |= lt.torrent_flags.disable_pex
 h = ses.add_torrent(p)
+if o.get('limit'):
+    h.set_download_limit(o['limit'])  # the one of the session leaves out the local network
 for host, port in o.get('peers', []):
     h.connect_peer((host, port))
 last, told = None, 0
@@ -37,7 +39,7 @@ while True:
     if o.get('dht') and s.num_peers == 0 and time.time() - told > 2:
         told = time.time()
         h.force_dht_announce()
-    kinds = sorted({('utp' if x.flags & lt.peer_info.utp_socket else 'tcp') + ('+rc4' if x.flags & lt.peer_info.rc4_encrypted else '') for x in h.get_peer_info()})
+    kinds = sorted({('utp' if x.flags & 1 << 17 else 'tcp') + ('+rc4' if x.flags & lt.peer_info.rc4_encrypted else '') for x in h.get_peer_info()})
     now = {'state': str(s.state), 'progress': round(s.progress, 3), 'peers': s.num_peers, 'nodes': ses.status().dht_nodes, 'seeding': bool(s.is_seeding), 'kinds': kinds}
     if now != last:
         print(json.dumps(now), flush=True)

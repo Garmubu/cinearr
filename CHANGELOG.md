@@ -12,6 +12,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - Torznab indexers (Prowlarr, Jackett): an error answered by the site, such as a refused key, is shown instead of a search without result.
 - ***Downloads* page** in one table, as in a torrent client: size, progress, status, seeds, peers, down and up speeds, time left and ratio each have their column, with filters, a sort by column and the details of each torrent (general, files, trackers). A torrent of the integrated client no longer appears twice, and the peers, the up speed and the ratio are also shown with qBittorrent, Transmission, Deluge and µTorrent.
 - Integrated client: **magnet links without a tracker** are accepted, and the public torrents find more peers, with the **DHT** (*Settings › Torrent client*, on by default). It is never used for a private torrent nor for a release of a private indexer, and stops while the downloads go through the proxy (VPN). The listening port is now used in UDP too: open it in your router for both.
+- Integrated client: the peers of a public torrent tell each other whom they are connected to (peer exchange), so that a download no longer depends on one tracker.
 
 ## [0.8.0]
 

@@ -171,6 +171,7 @@ type source uint8
 const (
 	fromTracker source = 1 << iota
 	fromDHT
+	fromPex
 )
 
 // foundPeers is what a search gives to the loop of a torrent.
@@ -258,6 +259,9 @@ func (r *runner) dhtFound(f foundPeers) {
 // addPeer notes the address of a peer; it reports whether it is new.
 func (r *runner) addPeer(addr string, from source) bool {
 	if c := r.known[addr]; c != nil {
+		if c.from == fromPex && from != fromPex {
+			r.pexKnown--
+		}
 		c.from |= from
 		return false
 	}
@@ -283,6 +287,7 @@ func (r *runner) closeToOthers() {
 			delete(r.known, a)
 		}
 	}
+	r.pexKnown = 0
 }
 
 // peerPort is the message "port": the node of the DHT of a peer.

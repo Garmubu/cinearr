@@ -8,7 +8,8 @@ import (
 	"cinearr/internal/torrent"
 )
 
-// The metadata of a magnet link, asked to the peers (BEP 9).
+// The messages of the extension protocol (BEP 10), and the metadata of a
+// magnet link, asked to the peers (BEP 9).
 
 func (r *runner) extended(p *peer, b []byte) {
 	if len(b) < 1 {
@@ -25,12 +26,20 @@ func (r *runner) extended(p *peer, b []byte) {
 			if id, ok := m["ut_metadata"].(int64); ok && id > 0 && id < 256 {
 				p.utMetadata = int(id)
 			}
+			if id, ok := m["ut_pex"].(int64); ok && id >= 0 && id < 256 {
+				p.pex.id = int(id)
+			}
+		}
+		if port, ok := d["p"].(int64); ok && port > 0 && port < 65536 {
+			p.pex.listen = int(port)
 		}
 		if size, ok := d["metadata_size"].(int64); ok && size > 0 && size <= maxMetadata {
 			p.metaSize = int(size)
 		}
 		r.askMetadata()
-	case 1: // ut_metadata, as we numbered it
+	case extPex:
+		r.readPex(p, b[1:])
+	case extMetadata:
 		v, n, err := torrent.DecodePrefix(b[1:])
 		d, ok := v.(map[string]any)
 		if err != nil || !ok {
