@@ -121,12 +121,17 @@ func searchFake(items []map[string]any, key string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := strings.ToLower(r.URL.Query().Get("query"))
 		var out []map[string]any
+		pages := 1
+		if q == "two pages" { // the first one only holds titles marked as adult
+			pages = 2
+		}
 		for _, m := range items {
-			if strings.Contains(strings.ToLower(m[key].(string)), q) {
+			adult := m["adult"] == true
+			if pages == 2 && adult == (r.URL.Query().Get("page") != "2") || strings.Contains(strings.ToLower(m[key].(string)), q) {
 				out = append(out, m)
 			}
 		}
-		json.NewEncoder(w).Encode(map[string]any{"results": out, "page": 1, "total_pages": 1})
+		json.NewEncoder(w).Encode(map[string]any{"results": out, "page": 1, "total_pages": pages})
 	}
 }
 
@@ -153,6 +158,8 @@ func fakeTMDB() http.Handler {
 		{"id": 496243, "title": "Parasite", "original_title": "기생충", "release_date": "2019-05-30", "vote_average": 8.5, "genre_ids": []int{35, 53, 18}},
 		// not released yet: must not appear in the trending list
 		{"id": 1003596, "title": "Avengers : Doomsday", "original_title": "Avengers: Doomsday", "release_date": "2099-12-16", "vote_average": 0, "genre_ids": []int{28, 12}},
+		// marked as adult, and given whatever is asked: shown only with the setting
+		{"id": 900001, "title": "Film marqué", "original_title": "Film marqué", "release_date": "2015-01-01", "vote_average": 5, "genre_ids": []int{28}, "adult": true},
 	}
 	mux := http.NewServeMux()
 	list := func(w http.ResponseWriter, r *http.Request) {
@@ -169,6 +176,7 @@ func fakeTMDB() http.Handler {
 	tvList := []map[string]any{twin,
 		{"id": 1399, "name": "Game of Thrones", "original_name": "Game of Thrones", "first_air_date": "2011-04-17", "vote_average": 8.5, "genre_ids": []int{10765, 18, 10759}},
 		{"id": 999001, "name": "Future Show", "original_name": "Future Show", "first_air_date": "2099-01-01", "genre_ids": []int{10765}},
+		{"id": 900002, "name": "Série marquée", "original_name": "Série marquée", "first_air_date": "2015-01-01", "genre_ids": []int{10759}, "adult": true},
 	}
 	seasonEps := map[int]int{0: 1, 1: 8, 2: 22, 3: 18}
 	tvl := func(w http.ResponseWriter, r *http.Request) {

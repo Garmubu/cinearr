@@ -23,12 +23,13 @@ type tvSummary struct {
 	VoteAverage      float64 `json:"vote_average"`
 	VoteCount        int     `json:"vote_count"`
 	Popularity       float64 `json:"popularity"`
+	Adult            bool    `json:"adult,omitempty"`
 }
 
 func (t tvSummary) summary() Summary {
 	s := Summary{ID: t.ID, Title: t.Name, OriginalTitle: t.OriginalName, OriginalLanguage: t.OriginalLanguage, Overview: t.Overview,
 		ReleaseDate: t.FirstAirDate, PosterPath: t.PosterPath, BackdropPath: t.BackdropPath, VoteAverage: t.VoteAverage,
-		VoteCount: t.VoteCount, Popularity: t.Popularity}
+		VoteCount: t.VoteCount, Popularity: t.Popularity, Adult: t.Adult}
 	s.fill()
 	return s
 }
@@ -62,9 +63,13 @@ func (c *Client) tvList(ctx context.Context, path string, q url.Values, pageNum 
 	return out, pageNum < p.TotalPages && pageNum < 500, nil
 }
 
-// SearchTVPage returns one page of series matching query.
+// SearchTVPage returns one page of series matching query (see SearchPage).
 func (c *Client) SearchTVPage(ctx context.Context, query string, year, pageNum int) ([]Summary, bool, error) {
-	q := url.Values{"query": {query}, "include_adult": {"false"}}
+	return c.searchTVPage(ctx, query, year, pageNum, false)
+}
+
+func (c *Client) searchTVPage(ctx context.Context, query string, year, pageNum int, adult bool) ([]Summary, bool, error) {
+	q := url.Values{"query": {query}, "include_adult": {strconv.FormatBool(adult)}}
 	if year > 0 {
 		q.Set("first_air_date_year", strconv.Itoa(year))
 	}
@@ -73,12 +78,12 @@ func (c *Client) SearchTVPage(ctx context.Context, query string, year, pageNum i
 
 // TrendingTV returns a page of the series trending this week.
 func (c *Client) TrendingTV(ctx context.Context, pageNum int) ([]Summary, bool, error) {
-	return c.tvList(ctx, "/trending/tv/week", nil, pageNum)
+	return c.shown(c.tvList(ctx, "/trending/tv/week", nil, pageNum))
 }
 
 // PopularTV returns a page of popular series.
 func (c *Client) PopularTV(ctx context.Context, pageNum int) ([]Summary, bool, error) {
-	return c.tvList(ctx, "/tv/popular", nil, pageNum)
+	return c.shown(c.tvList(ctx, "/tv/popular", nil, pageNum))
 }
 
 // TVDetails is the full record of a series.

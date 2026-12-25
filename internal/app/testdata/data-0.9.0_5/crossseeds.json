@@ -1,0 +1,22 @@
+{
+ "seeds": [
+  {
+   "hash": "B7518166A49033D822E231AFF55F43F512E17771",
+   "source": "A7518166A49033D822E231AFF55F43F512E17771",
+   "indexerId": "demo2",
+   "indexer": "Demo 2",
+   "name": "Inception 2010 1080p",
+   "movie": 27205,
+   "added": "2026-12-21T22:30:00+01:00",
+   "linkDir": "/tmp/cinearr-old/bt-downloads/cross-seed/Demo 2",
+   "links": [
+    "/tmp/cinearr-old/bt-downloads/cross-seed/Demo 2/Inception 2010 1080p/Inception.mkv"
+   ]
+  }
+ ],
+ "searched": {
+  "A7518166A49033D822E231AFF55F43F512E17771|demotracker-307547459": "2026-12-23T18:59:23.957860515+01:00"
+ },
+ "backfillDay": "2026-12-21",
+ "backfillCount": 3
+}

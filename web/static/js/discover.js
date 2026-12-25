@@ -82,9 +82,9 @@ async function loadMoreDiscover() {
     fresh.forEach((x) => disc.seen.add(x.id));
     disc.page = pageNum;
     grid.insertAdjacentHTML('beforeend', fresh.map(summaryCard).join(''));
-    if (!r.more || pageNum >= DISC_MAX_PAGES || (!fresh.length && q)) disc.done = true;
+    if (!r.more || pageNum >= DISC_MAX_PAGES || (!fresh.length && q && !r.hidden)) disc.done = true;
     const n = disc.seen.size;
-    $('#disc-title').textContent = t(n === 1 ? '{n} result for “{q}”' : '{n} results for “{q}”', { n: n + (disc.done ? '' : '+'), q });
+    $('#disc-title').textContent = n || disc.done ? t(n === 1 ? '{n} result for “{q}”' : '{n} results for “{q}”', { n: n + (disc.done ? '' : '+'), q }) : '';
     more.innerHTML = '';
     if (!n && disc.done) {
       $('#disc').innerHTML = `<div class="empty">${ICON.film}<h2>${esc(discoverKind === 'tv' ? t('No series found') : t('No film found'))}</h2><p>${esc(t('Try the original title, or add the year.'))}</p></div>`;

@@ -119,6 +119,7 @@ When the wizard ends, the films and series folders are read and their videos are
   - Each genre row is its own search on TMDB, so a title of several genres appears in each of their rows. Every row has ten titles: when a genre has fewer recent (or well-voted) titles, its row is completed with titles of the last six months, then of the last year, then the most popular of the genre. Titles not yet released are left out. Scroll a row sideways to see all of it.
   - The rows are kept six hours; a row that could not be loaded shows its error and a *Retry* button.
 - Type a title to search instead; clearing the search brings the rows back.
+- The films and series that TMDB marks as pornographic are never proposed, in the rows nor in the search, unless *Settings › General › Show adult content* is ticked (off by default). The library, the scan of the folders and the import lists do not depend on it.
 
 ### Films
 

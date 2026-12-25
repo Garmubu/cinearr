@@ -22,7 +22,7 @@ func TestDiscoverSteps(t *testing.T) {
 	if len(steps) != 4 {
 		t.Fatalf("films trending: %d searches", len(steps))
 	}
-	for k, v := range map[string]string{"with_genres": "28|12", "without_genres": "16,99", "sort_by": "popularity.desc", "include_adult": "false",
+	for k, v := range map[string]string{"with_genres": "28|12", "without_genres": "16,99", "sort_by": "popularity.desc",
 		"primary_release_date.gte": "2026-09-28", "primary_release_date.lte": "2026-11-28", "vote_count.gte": "20"} {
 		if steps[0].Get(k) != v {
 			t.Errorf("films trending %s = %q, want %q", k, steps[0].Get(k), v)

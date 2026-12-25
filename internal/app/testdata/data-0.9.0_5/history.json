@@ -1,0 +1,98 @@
+[
+  {
+    "date": "2026-12-23T18:59:18.314965286+01:00",
+    "tmdbId": 27205,
+    "kind": "added",
+    "message": "Inception (2010) ajouté à la bibliothèque"
+  },
+  {
+    "date": "2026-12-23T18:59:18.316706913+01:00",
+    "tmdbId": 27205,
+    "kind": "added",
+    "message": "Inception (2010) ajouté à la bibliothèque"
+  },
+  {
+    "date": "2026-12-23T18:59:18.321283976+01:00",
+    "tmdbId": 27205,
+    "kind": "added",
+    "message": "Inception (2010) ajouté à la bibliothèque"
+  },
+  {
+    "date": "2026-12-23T18:59:18.326022794+01:00",
+    "seriesId": 1920,
+    "kind": "added",
+    "message": "Twin Peaks (1990) ajouté à la bibliothèque"
+  },
+  {
+    "date": "2026-12-23T18:59:18.329757304+01:00",
+    "tmdbId": 27205,
+    "kind": "grabbed",
+    "message": "Inception.2010.1080p.BluRay.x264-REAL envoyé à Client intégré depuis Demo"
+  },
+  {
+    "date": "2026-12-23T18:59:23.156350427+01:00",
+    "tmdbId": 27205,
+    "kind": "imported",
+    "message": "Inception importé dans la bibliothèque (Bluray-1080p)"
+  },
+  {
+    "date": "2026-12-23T18:59:29.966569397+01:00",
+    "seriesId": 1920,
+    "kind": "grabbed",
+    "message": "Twin.Peaks.S02E01.1080p.BluRay.x264-SHORTBREHD (Twin Peaks S02E01) envoyé à qBittorrent depuis Demo — Bluray-1080p, 60 sources"
+  },
+  {
+    "date": "2026-12-23T18:59:30.966370277+01:00",
+    "seriesId": 1920,
+    "kind": "grabbed",
+    "message": "Twin.Peaks.S02E02.1080p.BluRay.x264-SHORTBREHD (Twin Peaks S02E02) envoyé à qBittorrent depuis Demo — Bluray-1080p, 58 sources"
+  },
+  {
+    "date": "2026-12-23T18:59:31.965947637+01:00",
+    "seriesId": 1920,
+    "kind": "grabbed",
+    "message": "Twin.Peaks.S02E03.1080p.BluRay.x264-SHORTBREHD (Twin Peaks S02E03) envoyé à qBittorrent depuis Demo — Bluray-1080p, 55 sources"
+  },
+  {
+    "date": "2026-12-23T18:59:58.161713071+01:00",
+    "seriesId": 1920,
+    "kind": "imported",
+    "message": "Twin Peaks S02E03 importé dans la bibliothèque (Bluray-1080p)"
+  },
+  {
+    "date": "2026-12-23T18:59:58.163042728+01:00",
+    "seriesId": 1920,
+    "kind": "imported",
+    "message": "Twin Peaks S02E02 importé dans la bibliothèque (Bluray-1080p)"
+  },
+  {
+    "date": "2026-12-23T18:59:58.163879605+01:00",
+    "seriesId": 1920,
+    "kind": "imported",
+    "message": "Twin Peaks S02E01 importé dans la bibliothèque (Bluray-1080p)"
+  },
+  {
+    "date": "2026-12-23T18:59:59.018529412+01:00",
+    "seriesId": 1920,
+    "kind": "grabbed",
+    "message": "Twin.Peaks.S02E01.1080p.BluRay.x264-SHORTBREHD (Twin Peaks S02E01) envoyé à qBittorrent depuis Demo"
+  },
+  {
+    "date": "2026-12-23T18:59:59.022025508+01:00",
+    "seriesId": 1920,
+    "kind": "cancelled",
+    "message": "Téléchargement de Twin.Peaks.S02E01.1080p.BluRay.x264-SHORTBREHD annulé"
+  },
+  {
+    "date": "2026-12-23T18:59:59.517652891+01:00",
+    "seriesId": 1920,
+    "kind": "warning",
+    "message": "Taille annoncée (900 Mo) différente du contenu réel (2.00 Go) pour Twin.Peaks.S02E01.720p.HDTV.x264-LOL"
+  },
+  {
+    "date": "2026-12-23T18:59:59.520135337+01:00",
+    "seriesId": 1920,
+    "kind": "grabbed",
+    "message": "Twin.Peaks.S02E01.720p.HDTV.x264-LOL (Twin Peaks S02E01) envoyé à qBittorrent depuis Demo"
+  }
+]

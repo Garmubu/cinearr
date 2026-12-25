@@ -25,7 +25,7 @@ const RowSize = 10
 
 const (
 	rowMaxPages = 3             // pages read per search to fill a row
-	rowsTTL     = 6 * time.Hour // rows kept per tab, kind and language
+	rowsTTL     = 6 * time.Hour // rows kept per tab, kind, language and choice of ShowAdult
 	rowsWorkers = 6             // rows asked to TMDB at the same time
 )
 
@@ -91,7 +91,7 @@ func discoverSteps(def rowDef, tv bool, mode string, now time.Time) []url.Values
 		ids[i] = strconv.Itoa(g)
 	}
 	base := func() url.Values {
-		q := url.Values{"sort_by": {"popularity.desc"}, "include_adult": {"false"}, "with_genres": {strings.Join(ids, "|")}}
+		q := url.Values{"sort_by": {"popularity.desc"}, "with_genres": {strings.Join(ids, "|")}}
 		// animation and documentaries only in the Animation row
 		if !(len(def.genres) == 1 && def.genres[0] == 16) {
 			q.Set("without_genres", "16,99")
@@ -198,7 +198,8 @@ func (c *Client) fillRow(ctx context.Context, def rowDef, tv bool, mode string, 
 		if len(out) >= RowSize {
 			break
 		}
-		if err := read(func(page int) ([]Summary, bool, error) { return list(ctx, path, q, page) }); err != nil {
+		q.Set("include_adult", strconv.FormatBool(c.adult))
+		if err := read(func(page int) ([]Summary, bool, error) { return c.shown(list(ctx, path, q, page)) }); err != nil {
 			return out, err
 		}
 	}
@@ -209,7 +210,7 @@ func (c *Client) fillRow(ctx context.Context, def rowDef, tv bool, mode string, 
 // or "popular"), kept six hours. A row that TMDB could not give carries
 // its error; the others are shown anyway (and the tab is not kept).
 func (c *Client) DiscoverRows(ctx context.Context, tv bool, mode string, now time.Time) []Row {
-	key := fmt.Sprintf("%v|%s|%s", tv, mode, c.language)
+	key := fmt.Sprintf("%v|%s|%s|%v", tv, mode, c.language, c.adult)
 	c.mu.Lock()
 	if e, ok := c.rows[key]; ok && now.Sub(e.at) < rowsTTL {
 		c.mu.Unlock()
