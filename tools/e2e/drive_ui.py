@@ -577,7 +577,10 @@ with sync_playwright() as p:
     pg.route('**/api/movies/27205/play*', play)
     pg.click('[data-act=play]'); pg.wait_for_selector('.modal [data-yes]')
     assert 'n’a pas pu démarrer' in pg.inner_text('.modal') and 'Ouvrir avec VLC' in pg.inner_text('.modal'), pg.inner_text('.modal')
-    pg.click('.modal [data-yes]'); time.sleep(.5)
+    pg.click('.modal [data-yes]')
+    for _ in range(50):
+        if len(plays) > 1: break
+        pg.wait_for_timeout(100)  # unlike time.sleep, lets Playwright see the request
     assert len(plays) == 2 and 'player=vlc' in plays[1], plays
     pg.unroute('**/api/movies/27205/play*')
 
