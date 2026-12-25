@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"cinearr/internal/decision"
 	"cinearr/internal/i18n"
 	"cinearr/internal/model"
 	"cinearr/internal/parser"
@@ -95,7 +96,7 @@ func (a *App) scanSeries(ctx context.Context, root string, r *ScanReport) {
 		byEpisode := map[model.EpisodeKey]video{}
 		for _, v := range vs {
 			byName[strings.ToLower(filepath.Base(v.path))] = append(byName[strings.ToLower(filepath.Base(v.path))], v)
-			if pe := parser.ParseEpisodeTitle(filepath.Base(v.path)); pe != nil {
+			if pe := decision.ReadEpisode(filepath.Base(v.path), s, model.EpisodeKey{}); pe != nil {
 				for _, ep := range pe.Episodes {
 					byEpisode[model.EpisodeKey{Season: pe.Season, Episode: ep}] = v
 				}

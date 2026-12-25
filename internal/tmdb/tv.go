@@ -96,6 +96,7 @@ type TVDetails struct {
 	NumberOfSeasons  int    `json:"number_of_seasons"`
 	NumberOfEpisodes int    `json:"number_of_episodes"`
 	Genres           []struct {
+		ID   int    `json:"id"`
 		Name string `json:"name"`
 	} `json:"genres"`
 	Networks []struct {
@@ -144,6 +145,10 @@ func (c *Client) TV(ctx context.Context, id int) (*TVDetails, error) {
 	d.PosterPath = c.OriginalPoster(ctx, true, id, d.OriginalLanguage, d.PosterPath)
 	return &d, nil
 }
+
+// RomajiTitle returns the Japanese title in Latin letters ("Shingeki no
+// Kyojin"), "" when TMDB does not have it.
+func (d *TVDetails) RomajiTitle() string { return romajiTitle(d.AlternativeTitles.Results) }
 
 // AllTitles returns every known title of the series.
 func (d *TVDetails) AllTitles() []string {

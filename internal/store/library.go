@@ -100,6 +100,7 @@ func (s *Store) Series(id int) (model.Series, bool) {
 func cloneSeries(x *model.Series) model.Series {
 	c := *x
 	c.AlternativeTitles, c.Genres, c.Countries = slices.Clone(x.AlternativeTitles), slices.Clone(x.Genres), slices.Clone(x.Countries)
+	c.GenreIDs = slices.Clone(x.GenreIDs)
 	c.Seasons = make([]model.Season, len(x.Seasons))
 	for i, se := range x.Seasons {
 		se.Episodes = slices.Clone(se.Episodes)

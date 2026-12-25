@@ -1,6 +1,7 @@
 package indexer
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -200,6 +201,10 @@ type TVQuery struct {
 	TmdbID        int
 	Season        int
 	Episode       int
+	// For an episode of an anime or a soap: the Japanese title in Latin
+	// letters and the number of the episode since the first one, searched too.
+	RomajiTitle string
+	Number      int
 }
 
 // SearchTV queries every enabled indexer for an episode or a season, by id
@@ -355,10 +360,17 @@ func searchOneTV(ctx context.Context, s Searcher, tq TVQuery) ([]model.Release, 
 		idQueries = append(idQueries, q)
 	}
 	var keywordQueries []cardigann.Query
-	for _, k := range titleKeywords(0, tq.Title, tq.EnglishTitle, tq.OriginalTitle) {
+	for _, k := range titleKeywords(0, tq.Title, tq.EnglishTitle, tq.OriginalTitle, tq.RomajiTitle) {
 		q := base
 		q.Keywords = k
 		keywordQueries = append(keywordQueries, q)
+	}
+	if tq.Number > 0 {
+		// "Title 2031", as Sonarr searches the animes; the title in Latin letters
+		// stands for the Japanese one, which few names have
+		for _, k := range titleKeywords(0, tq.Title, tq.EnglishTitle, cmp.Or(tq.RomajiTitle, tq.OriginalTitle)) {
+			keywordQueries = append(keywordQueries, cardigann.Query{TV: true, Keywords: fmt.Sprintf("%s %02d", k, tq.Number), Categories: tvCategories})
+		}
 	}
 	return runQueries(ctx, s, idQueries, keywordQueries)
 }

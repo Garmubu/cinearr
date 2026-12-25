@@ -47,7 +47,7 @@ internal/
   api/                  HTTP JSON API under /api, used only by the interface; one file per part of it, api.go has the server, the guard and the route table
   app/                  orchestration (the "service" layer), see below
   decision/             decision engine: films (Radarr), episodes (Sonarr)
-  parser/, quality/     release names; quality catalogue, risks of the file extensions
+  parser/, quality/     release names (numbered.go: the episode numbers of the animes and the soaps, read through decision.ReadEpisode); quality catalogue, risks of the file extensions
   indexer/              manager (parallel searches, progress as each indexer answers), Prowlarr definitions, Torznab
   indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, requests, parsing
   indexer/native/       built-in indexers ported from the C# of Prowlarr, for the sites with no YAML definition

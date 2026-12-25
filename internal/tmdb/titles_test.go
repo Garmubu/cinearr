@@ -41,3 +41,21 @@ func TestTitles(t *testing.T) {
 		t.Errorf("English film = %q", got)
 	}
 }
+
+// The Japanese title in Latin letters, among the titles used in Japan.
+func TestRomajiTitle(t *testing.T) {
+	for in, want := range map[string]string{
+		`[{"title":"Attack on Titan","iso_3166_1":"US"},{"title":"進撃の巨人 Season 2","iso_3166_1":"JP"},{"title":"SNK","iso_3166_1":"JP","type":"short"},
+		  {"title":"Shingeki no Kyojin","iso_3166_1":"JP","type":"Romaji"}]`: "Shingeki no Kyojin",
+		`[{"title":"L'Attaque des Titans","iso_3166_1":"FR"},{"title":"Shingeki no Kyojin","iso_3166_1":"JP","type":""},{"title":"SnK","iso_3166_1":"JP"}]`: "Shingeki no Kyojin",
+		`[{"title":"Gekijouban","iso_3166_1":"FR"},{"title":"86","iso_3166_1":"JP"},{"title":"進撃の巨人","iso_3166_1":"JP"}]`:                                   "",
+	} {
+		var d TVDetails
+		if err := json.Unmarshal([]byte(`{"alternative_titles":{"results":`+in+`}}`), &d); err != nil {
+			t.Fatal(err)
+		}
+		if got := d.RomajiTitle(); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}

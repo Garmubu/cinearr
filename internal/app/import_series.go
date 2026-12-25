@@ -26,9 +26,9 @@ import (
 // SxxEyy.
 var leadingNumber = regexp.MustCompile(`^(?:E|Ep|Episode)?[ ._-]?(\d{1,3})(?:[ ._-]|$)`)
 
-// mapEpisodeFiles assigns the videos of a download to the episodes it was
-// grabbed for.
-func mapEpisodeFiles(videos []video, d model.SeriesDownload) map[model.EpisodeKey]string {
+// mapEpisodeFiles assigns the videos of a download of the series s to the
+// episodes it was grabbed for.
+func mapEpisodeFiles(videos []video, s model.Series, d model.SeriesDownload) map[model.EpisodeKey]string {
 	out := map[model.EpisodeKey]string{}
 	wanted := map[model.EpisodeKey]bool{}
 	seasons := map[int]bool{}
@@ -38,10 +38,10 @@ func mapEpisodeFiles(videos []video, d model.SeriesDownload) map[model.EpisodeKe
 	}
 	for _, v := range videos {
 		base := filepath.Base(v.path)
-		pe := parser.ParseEpisodeTitle(base)
+		pe := decision.ReadEpisode(base, s, single(d.Episodes))
 		if pe == nil || len(pe.Episodes) == 0 {
 			// the folder may carry the numbers ("S02E05/file.mkv")
-			pe = parser.ParseEpisodeTitle(filepath.Base(filepath.Dir(v.path)))
+			pe = decision.ReadEpisode(filepath.Base(filepath.Dir(v.path)), s, single(d.Episodes))
 		}
 		if pe != nil && len(pe.Episodes) > 0 {
 			for _, e := range pe.Episodes {
@@ -64,7 +64,7 @@ func mapEpisodeFiles(videos []video, d model.SeriesDownload) map[model.EpisodeKe
 		}
 	}
 	// a single-episode release with one unnamed video
-	if rel := parser.ParseEpisodeTitle(d.ReleaseTitle); len(out) == 0 && len(videos) == 1 && len(d.Episodes) == 1 && (rel == nil || !rel.FullSeason) {
+	if rel := decision.ReadEpisode(d.ReleaseTitle, s, single(d.Episodes)); len(out) == 0 && len(videos) == 1 && len(d.Episodes) == 1 && (rel == nil || !rel.FullSeason) {
 		out[d.Episodes[0]] = videos[0].path
 	}
 	return out
@@ -112,7 +112,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		fail(problem, true)
 		return
 	}
-	mapped := mapEpisodeFiles(videos, dl)
+	mapped := mapEpisodeFiles(videos, s, dl)
 	if len(mapped) == 0 {
 		fail(i18n.T("no file matches the selected episodes"), true)
 		return
@@ -120,7 +120,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 
 	relQ := parser.ParseQuality(dl.ReleaseTitle).Quality
 	langs, group := []string{}, ""
-	if pe := parser.ParseEpisodeTitle(dl.ReleaseTitle); pe != nil {
+	if pe := decision.ReadEpisode(dl.ReleaseTitle, s, single(dl.Episodes)); pe != nil {
 		langs = decision.EffectiveLanguages(dl.ReleaseTitle, pe.Languages, st.Profile, s.OriginalLanguage)
 		group = pe.ReleaseGroup
 	}

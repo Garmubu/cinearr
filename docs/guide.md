@@ -141,6 +141,7 @@ When the wizard ends, the films and series folders are read and their videos are
   - When every missing episode of a season is ticked, the season is searched first and a **season pack** is taken if one is acceptable; the remaining episodes are then searched one by one.
   - A release containing missing episodes you did not tick is refused, so nothing unwanted is downloaded.
 - **Manual search** works on one ticked episode (each row also has its own button); **Season packs** runs a manual search for the whole season.
+- **Animes and soaps** (Japanese animation and *Soap* genre on TMDB) are often named by the number of the episode since the first one. The search of an episode is then made by season (`Title S09E11`) and by number (`Title 2031`), and for the animes with the Japanese title in Latin letters too (*Shingeki no Kyojin*). A release without a season is accepted only when the number that follows the title is that of the episode; the file is placed in its season as usual.
 - Each downloaded episode has **Play** and **Subtitles** buttons. The arrow at the end of a row unfolds the episode: summary, cast and crew with photos, its subtitles with the list to choose the one active at the launch (or none), and buttons to search subtitles, open your own subtitle sites or add a subtitle file.
 - The first time episodes are downloaded, Cinearr asks where to store the series if no folder was chosen.
 - Episodes are stored as `Series/Twin Peaks (1990)/Season 02/Twin Peaks - S02E01 - Episode title [Bluray-1080p].mkv`, and series still on the air are refreshed once a day so that new episodes appear.
@@ -496,7 +497,7 @@ Cinearr never runs a downloaded file; only the video is opened, in your player.
 
 ### Current limits
 
-- Series: standard numbering only (S01E05). Anime absolute numbering and daily shows (episodes named by date) are not supported.
+- Series: daily shows (episodes named by date) are not supported. The numbers since the first episode are read for the animes and the soaps only, by the search of an episode; the search of a season and the scan of the library need the season (S01E05).
 - No RSS monitoring: films and episodes are searched when you ask (and again after a failed download), not as soon as a new release appears.
 - BitTorrent only (no Usenet). Sites protected by Cloudflare challenges (FlareSolverr) and logins with a captcha are not supported; use the “cookie” login when the definition offers it.
 - `.rar` releases are not extracted: they are refused.

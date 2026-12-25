@@ -14,7 +14,9 @@ import (
 type EpisodeContext struct {
 	Series model.Series
 	// Wanted are the episodes the user asked for.
-	Wanted    []model.EpisodeKey
+	Wanted []model.EpisodeKey
+	// Searched is the episode of a search for one episode (zero for a season).
+	Searched  model.EpisodeKey
 	Blocklist []model.BlocklistEntry
 	FreeSpace int64
 	Now       time.Time
@@ -36,9 +38,47 @@ func EvaluateEpisodes(releases []model.Release, p Profile, ctx EpisodeContext) [
 	return out
 }
 
+// ReadEpisode reads the name of a release or of a file of the series s. The
+// names of the animes and the soaps may give, instead of a season, the number
+// of the episode since the first one: it is compared with that of the episode
+// searched. A season in the name comes first.
+func ReadEpisode(name string, s model.Series, searched model.EpisodeKey) *parser.ParsedEpisode {
+	if !s.Numbered() {
+		return parser.ParseEpisodeTitle(name)
+	}
+	if pe := parser.ParseSeasonDash(name); pe != nil {
+		return pe
+	}
+	if pe := parser.ParseEpisodeTitle(name); pe != nil {
+		return pe
+	}
+	if n := s.EpisodeNumber(searched); n > 0 {
+		return parser.ParseEpisodeNumber(name, numberedTitles(s), searched.Season, searched.Episode, n)
+	}
+	return nil
+}
+
+// numberedTitles are the titles that a number since the first episode may
+// follow. A title that goes on after that of the series names one of its
+// seasons ("Title 2nd Season"), whose numbers start again from 1.
+func numberedTitles(s model.Series) []string {
+	out := []string{s.Title, s.OriginalTitle, s.EnglishTitle, s.RomajiTitle}
+	series := out
+	for _, t := range s.AlternativeTitles {
+		key := parser.CleanSeriesTitle(t)
+		if !slices.ContainsFunc(series, func(main string) bool {
+			k := parser.CleanSeriesTitle(main)
+			return k != "" && k != key && strings.HasPrefix(key, k)
+		}) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 func evaluateEpisode(r model.Release, p Profile, ctx EpisodeContext) Decision {
 	d := Decision{Release: r}
-	pe := parser.ParseEpisodeTitle(r.Title)
+	pe := ReadEpisode(r.Title, ctx.Series, ctx.Searched)
 	if pe == nil {
 		d.reject("Not an episode or season release")
 		d.Quality = parser.ParseQuality(r.Title).Quality

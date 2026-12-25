@@ -18,8 +18,12 @@ import (
 // Series: searches, grabs and downloads of episodes (Sonarr).
 
 func tvQuery(s model.Series, season, episode int) indexer.TVQuery {
-	return indexer.TVQuery{Title: s.Title, OriginalTitle: s.OriginalTitle, EnglishTitle: s.EnglishTitle, ImdbID: s.ImdbID,
+	q := indexer.TVQuery{Title: s.Title, OriginalTitle: s.OriginalTitle, EnglishTitle: s.EnglishTitle, ImdbID: s.ImdbID,
 		TvdbID: s.TvdbID, TmdbID: s.TmdbID, Season: season, Episode: episode}
+	if episode > 0 && s.Numbered() {
+		q.RomajiTitle, q.Number = s.RomajiTitle, s.EpisodeNumber(model.EpisodeKey{Season: season, Episode: episode})
+	}
+	return q
 }
 
 func (a *App) seriesFreeSpace() int64 {
@@ -44,11 +48,13 @@ func (a *App) SearchEpisodeReleases(ctx context.Context, id, season, episode int
 		return nil, err
 	}
 	var wanted []model.EpisodeKey
+	var searched model.EpisodeKey
 	if episode > 0 {
 		if s.Episode(season, episode) == nil {
 			return nil, i18n.New("episode not found")
 		}
-		wanted = []model.EpisodeKey{{Season: season, Episode: episode}}
+		searched = model.EpisodeKey{Season: season, Episode: episode}
+		wanted = []model.EpisodeKey{searched}
 	} else {
 		se := s.SeasonByNumber(season)
 		if se == nil {
@@ -63,7 +69,7 @@ func (a *App) SearchEpisodeReleases(ctx context.Context, id, season, episode int
 		}
 	}
 	profile := a.Store.Settings().Profile
-	ectx := decision.EpisodeContext{Series: s, Wanted: wanted, Blocklist: a.Store.Blocklist(), FreeSpace: a.seriesFreeSpace()}
+	ectx := decision.EpisodeContext{Series: s, Wanted: wanted, Searched: searched, Blocklist: a.Store.Blocklist(), FreeSpace: a.seriesFreeSpace()}
 	evaluate := func(rels []model.Release) []decision.Decision { return decision.EvaluateEpisodes(rels, profile, ectx) }
 	rels, results := a.Indexer.SearchTV(ctx, enabled, tvQuery(s, season, episode), progressOf(progress, evaluate))
 	return &SearchResult{Decisions: evaluate(rels), Indexers: results}, nil
@@ -167,7 +173,7 @@ func (a *App) AutoSearchEpisodes(ctx context.Context, id int, keys []model.Episo
 			rels, res := a.Indexer.SearchTV(ctx, enabled, tvQuery(s, k.Season, k.Episode), nil)
 			examined += countResults(res)
 			// a release found here may also cover other selected episodes
-			process(decision.EvaluateEpisodes(rels, p, decision.EpisodeContext{Series: s, Wanted: remaining(ks, grabbed), Blocklist: block, FreeSpace: free, Now: now}))
+			process(decision.EvaluateEpisodes(rels, p, decision.EpisodeContext{Series: s, Wanted: remaining(ks, grabbed), Searched: k, Blocklist: block, FreeSpace: free, Now: now}))
 		}
 	}
 
@@ -198,6 +204,14 @@ func (a *App) AutoSearchEpisodes(ctx context.Context, id int, keys []model.Episo
 	return nil
 }
 
+// single returns the only episode of keys, zero when there are several.
+func single(keys []model.EpisodeKey) model.EpisodeKey {
+	if len(keys) == 1 {
+		return keys[0]
+	}
+	return model.EpisodeKey{}
+}
+
 func remaining(ks []model.EpisodeKey, grabbed map[model.EpisodeKey]bool) []model.EpisodeKey {
 	var out []model.EpisodeKey
 	for _, k := range ks {
@@ -219,7 +233,7 @@ func (a *App) GrabEpisodes(ctx context.Context, id int, rel model.Release, keys 
 	if !ok {
 		return i18n.New("series not found")
 	}
-	ds := decision.EvaluateEpisodes([]model.Release{rel}, a.Store.Settings().Profile, decision.EpisodeContext{Series: s, Wanted: keys})
+	ds := decision.EvaluateEpisodes([]model.Release{rel}, a.Store.Settings().Profile, decision.EpisodeContext{Series: s, Wanted: keys, Searched: single(keys)})
 	d := ds[0]
 	covered := d.Covered
 	if len(covered) == 0 && d.Episode != nil {
