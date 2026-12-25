@@ -1,4 +1,10 @@
 {
+ "anidex": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/Anidex.cs"
+  ],
+  "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
+ },
  "avistaz": {
   "paths": [
    "src/NzbDrone.Core/Indexers/Definitions/Avistaz",
@@ -55,6 +61,12 @@
  "rutracker": {
   "paths": [
    "src/NzbDrone.Core/Indexers/Definitions/RuTracker.cs"
+  ],
+  "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
+ },
+ "subsplease": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/SubsPlease.cs"
   ],
   "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
  },

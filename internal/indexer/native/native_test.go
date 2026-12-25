@@ -389,7 +389,7 @@ func TestHelpers(t *testing.T) {
 	if got := string(windows1252([]byte("Am\xe9lie \x80"))); got != "Amélie €" {
 		t.Errorf("windows1252: %q", got)
 	}
-	if All()[0].Name != "AnimeZ" || Get("xthor") == nil || Get("none") != nil {
+	if All()[0].Name != "Anidex" || Get("xthor") == nil || Get("none") != nil {
 		t.Error("registry")
 	}
 }

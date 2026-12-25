@@ -27,6 +27,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - Animes: `Title S2 - 05` is read as the episode 5 of season 2, instead of a pack of the seasons 2 to 5.
 - **Knaben** built-in indexer, ported from Prowlarr: a public search engine over many torrent sites, without an account, for films and series.
 - **RuTracker** built-in indexer, ported from Prowlarr, with a free account: user name, password and the options of Prowlarr for the titles and the magnet links.
+- **SubsPlease** and **Anidex** built-in indexers, ported from Prowlarr: two public sites of animes, without an account.
 - Indexers: the sites in windows-1251 (Kinozal, NoNaMe Club, PornoLab…) are read with their Russian characters, and searched with them.
 - Indexers: some sites gave names, dates or sizes cut short (Torrent9, Nyaa, AnimeTosho…), because the nested groups of their definitions were numbered in the wrong order.
 

@@ -1,0 +1,15 @@
+{
+  "Spy x Family S2 - 05": {
+    "time": "Yesterday", "release_date": "Sat, 04 Nov 2023 15:31:08 +0000", "show": "Spy x Family S2", "episode": "05",
+    "downloads": [
+      {"res": "480", "torrent": "", "magnet": "magnet:?xt=urn:btih:YBNOIOJ2KMFRRLWXR6KZ4KXHQZB4VPHR&dn=%5BSubsPlease%5D%20Spy%20x%20Family%20S2%20-%2005%20%28480p%29.mkv&xl=366477312&tr=http%3A%2F%2Ftracker.example%2Fannounce"},
+      {"res": "1080", "torrent": "", "magnet": "magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567&dn=%5BSubsPlease%5D%20Spy%20x%20Family%20S2%20-%2005%20%281080p%29.mkv"}
+    ],
+    "xdcc": "Spy x Family S2 - 05", "image_url": "/wp-content/uploads/2023/10/140321.jpg", "page": "spy-x-family-s2"
+  },
+  "Suzume no Tojimari - Movie": {
+    "time": "11/01/23", "release_date": "Wed, 01 Nov 2023 20:00:00 +0000", "show": "Suzume no Tojimari", "episode": "Movie",
+    "downloads": [{"res": "720", "magnet": "magnet:?xt=urn:btih:89ABCDEF0123456789ABCDEF0123456789ABCDEF&dn=Suzume"}, {"res": "1080", "magnet": ""}],
+    "xdcc": "", "image_url": "", "page": "suzume-no-tojimari"
+  }
+}
