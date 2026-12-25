@@ -1,0 +1,518 @@
+[
+  {
+    "tmdbId": 1920,
+    "tvdbId": 70533,
+    "imdbId": "tt0098936",
+    "title": "Twin Peaks",
+    "originalTitle": "Twin Peaks",
+    "englishTitle": "Twin Peaks",
+    "originalLanguage": "en",
+    "year": 1990,
+    "runtime": 47,
+    "overview": "The body of Laura Palmer is found wrapped in plastic.",
+    "genres": [
+      "Drama",
+      "Mystery"
+    ],
+    "rating": 8.3,
+    "network": "ABC",
+    "state": "Ended",
+    "added": "2026-12-23T18:59:18.324763688+01:00",
+    "refreshed": "2026-12-23T18:59:18.324763772+01:00",
+    "seasons": [
+      {
+        "number": 0,
+        "name": "Season 0",
+        "episodes": [
+          {
+            "season": 0,
+            "number": 1,
+            "title": "Episode -7",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1989-10-01",
+            "runtime": 47,
+            "watched": "2026-12-24T20:00:00Z"
+          }
+        ]
+      },
+      {
+        "number": 1,
+        "name": "Season 1",
+        "episodes": [
+          {
+            "season": 1,
+            "number": 1,
+            "title": "Episode 1",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1990-10-01",
+            "runtime": 47,
+            "watched": "2026-12-24T20:00:00Z"
+          },
+          {
+            "season": 1,
+            "number": 2,
+            "title": "Episode 2",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1990-10-02",
+            "runtime": 47
+          },
+          {
+            "season": 1,
+            "number": 3,
+            "title": "Episode 3",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1990-10-03",
+            "runtime": 47
+          },
+          {
+            "season": 1,
+            "number": 4,
+            "title": "Episode 4",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1990-10-04",
+            "runtime": 47
+          },
+          {
+            "season": 1,
+            "number": 5,
+            "title": "Episode 5",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1990-10-05",
+            "runtime": 47
+          },
+          {
+            "season": 1,
+            "number": 6,
+            "title": "Episode 6",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1990-10-06",
+            "runtime": 47
+          },
+          {
+            "season": 1,
+            "number": 7,
+            "title": "Episode 7",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1990-10-07",
+            "runtime": 47
+          },
+          {
+            "season": 1,
+            "number": 8,
+            "title": "Episode 8",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1990-10-08",
+            "runtime": 47
+          }
+        ]
+      },
+      {
+        "number": 2,
+        "name": "Season 2",
+        "episodes": [
+          {
+            "season": 2,
+            "number": 1,
+            "title": "Episode 9",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-01",
+            "runtime": 47,
+            "status": "downloading",
+            "downloadHash": "E92F0BBA15D6EC78AC570EE3EB310F34E2731750",
+            "file": {
+              "path": "/tmp/cinearr-old/series/Twin Peaks (1990)/Season 02/Twin Peaks - S02E01 - Episode 9 [Bluray-1080p].mkv",
+              "size": 2147483648,
+              "qualityId": 7,
+              "qualityName": "Bluray-1080p",
+              "releaseTitle": "Twin.Peaks.S02E01.1080p.BluRay.x264-SHORTBREHD",
+              "releaseGroup": "SHORTBREHD",
+              "languages": [
+                "English",
+                "Original"
+              ],
+              "imported": "2026-12-23T18:59:58.161730101+01:00",
+              "torrentHash": "4E0E7E8156B3360DD4D7C43408A826ED94E074AF",
+              "tracksRead": true
+            },
+            "watched": "2026-12-24T20:00:00Z"
+          },
+          {
+            "season": 2,
+            "number": 2,
+            "title": "Episode 10",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-02",
+            "runtime": 47,
+            "status": "available",
+            "file": {
+              "path": "/tmp/cinearr-old/series/Twin Peaks (1990)/Season 02/Twin Peaks - S02E02 - Episode 10 [Bluray-1080p].mkv",
+              "size": 2147483648,
+              "qualityId": 7,
+              "qualityName": "Bluray-1080p",
+              "releaseTitle": "Twin.Peaks.S02E02.1080p.BluRay.x264-SHORTBREHD",
+              "releaseGroup": "SHORTBREHD",
+              "languages": [
+                "English",
+                "Original"
+              ],
+              "imported": "2026-12-23T18:59:58.161666018+01:00",
+              "torrentHash": "1A3F22B9BEB18020676DB65BBAD094CFAD73C231",
+              "tracksRead": true
+            }
+          },
+          {
+            "season": 2,
+            "number": 3,
+            "title": "Episode 11",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-03",
+            "runtime": 47,
+            "status": "available",
+            "file": {
+              "path": "/tmp/cinearr-old/series/Twin Peaks (1990)/Season 02/Twin Peaks - S02E03 - Episode 11 [Bluray-1080p].mkv",
+              "size": 2147483648,
+              "qualityId": 7,
+              "qualityName": "Bluray-1080p",
+              "releaseTitle": "Twin.Peaks.S02E03.1080p.BluRay.x264-SHORTBREHD",
+              "releaseGroup": "SHORTBREHD",
+              "languages": [
+                "English",
+                "Original"
+              ],
+              "imported": "2026-12-23T18:59:58.160830417+01:00",
+              "torrentHash": "E4557ABD783CC101256D2795168C9E99DA8E734A",
+              "tracksRead": true
+            }
+          },
+          {
+            "season": 2,
+            "number": 4,
+            "title": "Episode 12",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-04",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 5,
+            "title": "Episode 13",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-05",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 6,
+            "title": "Episode 14",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-06",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 7,
+            "title": "Episode 15",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-07",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 8,
+            "title": "Episode 16",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-08",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 9,
+            "title": "Episode 17",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-09",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 10,
+            "title": "Episode 18",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-10",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 11,
+            "title": "Episode 19",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-11",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 12,
+            "title": "Episode 20",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-12",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 13,
+            "title": "Episode 21",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-13",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 14,
+            "title": "Episode 22",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-14",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 15,
+            "title": "Episode 23",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-15",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 16,
+            "title": "Episode 24",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-16",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 17,
+            "title": "Episode 25",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-17",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 18,
+            "title": "Episode 26",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-18",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 19,
+            "title": "Episode 27",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-19",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 20,
+            "title": "Episode 28",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-20",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 21,
+            "title": "Episode 29",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-21",
+            "runtime": 47
+          },
+          {
+            "season": 2,
+            "number": 22,
+            "title": "Episode 30",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "1991-10-22",
+            "runtime": 47
+          }
+        ]
+      },
+      {
+        "number": 3,
+        "name": "Season 3",
+        "episodes": [
+          {
+            "season": 3,
+            "number": 1,
+            "title": "Episode 17",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-01",
+            "runtime": 47,
+            "watched": "2026-12-24T20:00:00Z"
+          },
+          {
+            "season": 3,
+            "number": 2,
+            "title": "Episode 18",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-02",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 3,
+            "title": "Episode 19",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-03",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 4,
+            "title": "Episode 20",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-04",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 5,
+            "title": "Episode 21",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-05",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 6,
+            "title": "Episode 22",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-06",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 7,
+            "title": "Episode 23",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-07",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 8,
+            "title": "Episode 24",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-08",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 9,
+            "title": "Episode 25",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-09",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 10,
+            "title": "Episode 26",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-10",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 11,
+            "title": "Episode 27",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-11",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 12,
+            "title": "Episode 28",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-12",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 13,
+            "title": "Episode 29",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-13",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 14,
+            "title": "Episode 30",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-14",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 15,
+            "title": "Episode 31",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-15",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 16,
+            "title": "Episode 32",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-16",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 17,
+            "title": "Episode 33",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-17",
+            "runtime": 47
+          },
+          {
+            "season": 3,
+            "number": 18,
+            "title": "Episode 34",
+            "overview": "Agent Cooper investigates.",
+            "airDate": "2017-05-18",
+            "runtime": 47
+          }
+        ]
+      }
+    ],
+    "downloads": [
+      {
+        "hash": "E92F0BBA15D6EC78AC570EE3EB310F34E2731750",
+        "releaseTitle": "Twin.Peaks.S02E01.720p.HDTV.x264-LOL",
+        "indexer": "Demo",
+        "qualityId": 4,
+        "qualityName": "HDTV-720p",
+        "size": 2147483648,
+        "added": "2026-12-23T18:59:59.517552739+01:00",
+        "progress": 0,
+        "state": "queued",
+        "eta": 0,
+        "dlSpeed": 0,
+        "seeds": 0,
+        "checked": true,
+        "episodes": [
+          {
+            "season": 2,
+            "episode": 1
+          }
+        ],
+        "label": "S02E01"
+      }
+    ]
+  }
+]

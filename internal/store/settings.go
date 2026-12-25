@@ -66,9 +66,12 @@ type Settings struct {
 	// UILanguage is the language of the interface (en, fr, es, it, de).
 	UILanguage string `json:"uiLanguage"`
 	// Language is the language of the film pages (TMDB, e.g. fr-FR).
-	Language string            `json:"language"`
-	TMDBKey  string            `json:"tmdbKey"`
-	Client   dlclient.Settings `json:"downloadClient"`
+	Language string `json:"language"`
+	TMDBKey  string `json:"tmdbKey"`
+	// IncludeAdult also shows the titles TMDB marks as adult in the search
+	// and in Discover.
+	IncludeAdult bool              `json:"includeAdult,omitempty"`
+	Client       dlclient.Settings `json:"downloadClient"`
 	// OtherClients keeps the settings of the torrent clients that are not
 	// selected (by kind), so that choosing one again brings them back.
 	OtherClients map[string]dlclient.Settings `json:"otherClients,omitempty"`

@@ -72,11 +72,11 @@ func decoded(t *testing.T, v any) any {
 }
 
 // The data folders of testdata were written by the versions 0.8.0 (the
-// latest stable version) and 0.9.0_2: this version opens them, and writes
-// them again, without losing anything.
+// latest stable version), 0.9.0_2 and 0.9.0_5: this version opens them, and
+// writes them again, without losing anything.
 func TestOldData(t *testing.T) {
 	const hash = "A7518166A49033D822E231AFF55F43F512E17771"
-	for _, version := range []string{"0.8.0", "0.9.0_2"} {
+	for _, version := range []string{"0.8.0", "0.9.0_2", "0.9.0_5"} {
 		t.Run(version, func(t *testing.T) {
 			dir := t.TempDir()
 			if err := os.CopyFS(dir, os.DirFS(filepath.Join("testdata", "data-"+version))); err != nil {
@@ -103,6 +103,9 @@ func TestOldData(t *testing.T) {
 				t.Fatalf("files read as damaged: %+v", r)
 			}
 			check("settings.json", st.Settings())
+			if st.Settings().IncludeAdult {
+				t.Error("the adult content is shown after an update")
+			}
 			check("library.json", st.Movies())
 			check("series.json", st.AllSeries())
 			history := st.History() // the most recent first

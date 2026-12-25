@@ -54,6 +54,7 @@ type Client struct {
 	key      string
 	builtin  bool // key is BuiltinKey
 	language string
+	adult    bool // ShowAdult
 	http     *http.Client
 	mu       sync.Mutex
 	cache    map[string]cached
@@ -77,6 +78,23 @@ func New(key, language string) *Client {
 		key, builtin = strings.TrimSpace(BuiltinKey), true
 	}
 	return &Client{key: key, builtin: builtin, language: language, http: proxy.Client(proxy.Metadata, http.Client{Timeout: 20 * time.Second}), cache: map[string]cached{}}
+}
+
+// ShowAdult sets whether the search of the interface and the Discover page
+// also give the titles TMDB marks as adult (pornographic); they do not
+// otherwise. To be called before the client is used.
+func (c *Client) ShowAdult(show bool) *Client {
+	c.adult = show
+	return c
+}
+
+// Shows reports whether a title may be shown in the search and in Discover.
+func (c *Client) Shows(s Summary) bool { return c.adult || !s.Adult }
+
+// shown removes the titles that must not be shown from a page of a list:
+// TMDB may give some even when it is asked not to.
+func (c *Client) shown(list []Summary, more bool, err error) ([]Summary, bool, error) {
+	return slices.DeleteFunc(list, func(s Summary) bool { return !c.Shows(s) }), more, err
 }
 
 // Configured reports whether a key is set (the user's or the built-in one).
@@ -163,6 +181,7 @@ type Summary struct {
 	VoteCount        int     `json:"vote_count"`
 	Popularity       float64 `json:"popularity"`
 	Year             int     `json:"year"`
+	Adult            bool    `json:"adult,omitempty"` // pornographic, says TMDB
 }
 
 func (s *Summary) fill() {
@@ -184,23 +203,43 @@ func (c *Client) Search(ctx context.Context, query string, year int) ([]Summary,
 }
 
 // SearchPage returns one page (20 films) of search results and whether
-// more pages exist.
+// more pages exist. It identifies files and titles of import lists:
+// ShowAdult changes nothing to it. The interface uses LookupPage.
 func (c *Client) SearchPage(ctx context.Context, query string, year, pageNum int) ([]Summary, bool, error) {
-	q := url.Values{"query": {query}, "include_adult": {"false"}}
+	return c.searchPage(ctx, query, year, pageNum, false)
+}
+
+func (c *Client) searchPage(ctx context.Context, query string, year, pageNum int, adult bool) ([]Summary, bool, error) {
+	q := url.Values{"query": {query}, "include_adult": {strconv.FormatBool(adult)}}
 	if year > 0 {
 		q.Set("year", strconv.Itoa(year))
 	}
 	return c.list(ctx, "/search/movie", q, pageNum)
 }
 
+// LookupPage is the search of the interface, for films or series: one page
+// of results without the titles that must not be shown, how many of them
+// were removed, and whether more pages exist (a page may be empty and not
+// the last one).
+func (c *Client) LookupPage(ctx context.Context, tv bool, query string, year, pageNum int) (list []Summary, hidden int, more bool, err error) {
+	search := c.searchPage
+	if tv {
+		search = c.searchTVPage
+	}
+	all, more, err := search(ctx, query, year, pageNum, c.adult)
+	n := len(all)
+	list, more, err = c.shown(all, more, err)
+	return list, n - len(list), more, err
+}
+
 // Trending returns a page of the films trending this week.
 func (c *Client) Trending(ctx context.Context, pageNum int) ([]Summary, bool, error) {
-	return c.list(ctx, "/trending/movie/week", nil, pageNum)
+	return c.shown(c.list(ctx, "/trending/movie/week", nil, pageNum))
 }
 
 // Popular returns a page of popular films.
 func (c *Client) Popular(ctx context.Context, pageNum int) ([]Summary, bool, error) {
-	return c.list(ctx, "/movie/popular", nil, pageNum)
+	return c.shown(c.list(ctx, "/movie/popular", nil, pageNum))
 }
 
 func (c *Client) list(ctx context.Context, path string, q url.Values, pageNum int) ([]Summary, bool, error) {

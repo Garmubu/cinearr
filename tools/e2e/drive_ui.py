@@ -182,6 +182,33 @@ with sync_playwright() as p:
     pg.select_option('#f-uiLanguage', 'fr')
     pg.click('.page-head [data-act=save-settings]')
     wait_text(pg, '.tabs', 'Général')
+    # titles marked as adult, which the fake TMDB always gives: only with the setting
+    def adult_titles(show):
+        def look(what):
+            time.sleep(.3)
+            text = pg.inner_text('#disc')
+            assert ('marqué' in text) == show, (what, show, text)
+        pg.goto(BASE + '#/discover'); pg.wait_for_selector('#disc .drow')
+        for kind, title in [('tv', 'Game of Thrones'), ('movie', 'Matrix')]:
+            pg.click('[data-act=disc-kind][data-kind=%s]' % kind); pg.wait_for_selector('#disc .poster[data-kind=%s]' % kind); look('trending ' + kind)
+            pg.click('[data-act=disc-mode][data-mode=popular]'); pg.wait_for_selector('#disc .drow'); look('popular ' + kind)
+            pg.click('[data-act=disc-mode][data-mode=trending]'); pg.wait_for_selector('#disc .drow')
+            pg.fill('#lookup', 'marqu')
+            wait_text(pg, '#disc', 'marqué' if show else 'Aucun'); look('search ' + kind)
+            # nothing to show on the first page of results: the next one comes all the same
+            pg.fill('#lookup', 'two pages')
+            wait_text(pg, '#disc', title); look('two pages ' + kind)
+            pg.fill('#lookup', ''); pg.wait_for_selector('#disc .drow')
+    adult_titles(False)
+    for show in [True, False]:
+        pg.goto(BASE + '#/settings/general'); pg.wait_for_selector('#f-includeAdult')
+        assert pg.is_checked('#f-includeAdult') != show
+        pg.click('#f-includeAdult')
+        if show:
+            pg.locator('#f-includeAdult').scroll_into_view_if_needed(); pg.screenshot(path=shots + '15b-settings-adult.png')
+        pg.click('.page-head [data-act=save-settings]'); time.sleep(.5)
+        adult_titles(show)
+    pg.goto(BASE + '#/settings/general'); pg.wait_for_selector('#f-proxy-type')
     # proxy (VPN): the address typed with its port is split on save
     pg.click('[data-act=set-tab][data-tab=general]')
     pg.select_option('#f-proxy-type', 'socks5')
@@ -550,7 +577,10 @@ with sync_playwright() as p:
     pg.route('**/api/movies/27205/play*', play)
     pg.click('[data-act=play]'); pg.wait_for_selector('.modal [data-yes]')
     assert 'n’a pas pu démarrer' in pg.inner_text('.modal') and 'Ouvrir avec VLC' in pg.inner_text('.modal'), pg.inner_text('.modal')
-    pg.click('.modal [data-yes]'); time.sleep(.5)
+    pg.click('.modal [data-yes]')
+    for _ in range(50):
+        if len(plays) > 1: break
+        pg.wait_for_timeout(100)  # unlike time.sleep, lets Playwright see the request
     assert len(plays) == 2 and 'player=vlc' in plays[1], plays
     pg.unroute('**/api/movies/27205/play*')
 

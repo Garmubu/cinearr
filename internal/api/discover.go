@@ -139,7 +139,11 @@ func (s *Server) lookup(w http.ResponseWriter, r *http.Request) (any, error) {
 				find = c.FindTVByImdb
 			}
 			if m, err := find(r.Context(), id[:end]); err == nil {
-				return map[string]any{"results": s.annotate(r.Context(), []tmdb.Summary{*m}, tv), "more": false}, nil
+				list := []tmdb.Summary{}
+				if c.Shows(*m) {
+					list = append(list, *m)
+				}
+				return map[string]any{"results": s.annotate(r.Context(), list, tv), "more": false}, nil
 			}
 		}
 	}
@@ -150,13 +154,10 @@ func (s *Server) lookup(w http.ResponseWriter, r *http.Request) (any, error) {
 			q = strings.Join(f[:len(f)-1], " ")
 		}
 	}
-	search := c.SearchPage
-	if tv {
-		search = c.SearchTVPage
-	}
-	list, more, err := search(r.Context(), q, year, pageNum)
+	list, hidden, more, err := c.LookupPage(r.Context(), tv, q, year, pageNum)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"results": s.annotate(r.Context(), list, tv), "more": more}, nil
+	// hidden: a page without anything new is not the end of the results
+	return map[string]any{"results": s.annotate(r.Context(), list, tv), "hidden": hidden, "more": more}, nil
 }

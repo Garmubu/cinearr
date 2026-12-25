@@ -207,11 +207,11 @@ func (a *App) Close() {
 // TMDB returns a client built from the current settings.
 func (a *App) TMDB() *tmdb.Client {
 	s := a.Store.Settings()
-	key := s.TMDBKey + "|" + s.Language
+	key := fmt.Sprintf("%s|%s|%v", s.TMDBKey, s.Language, s.IncludeAdult)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.tm == nil || a.tmKey != key {
-		a.tm = tmdb.New(s.TMDBKey, s.Language)
+		a.tm = tmdb.New(s.TMDBKey, s.Language).ShowAdult(s.IncludeAdult)
 		a.tmKey = key
 	}
 	return a.tm

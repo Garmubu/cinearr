@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -169,12 +170,23 @@ func (l testLog) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// freePort returns a port free in TCP and in UDP: Windows keeps some of them
+// in UDP only.
 func freePort() int {
-	srv := httptest.NewServer(http.NotFoundHandler())
-	defer srv.Close()
-	var p int
-	fmt.Sscanf(srv.URL[strings.LastIndex(srv.URL, ":")+1:], "%d", &p)
-	return p
+	for range 50 {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			break
+		}
+		port := ln.Addr().(*net.TCPAddr).Port
+		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: port})
+		ln.Close()
+		if err == nil {
+			conn.Close()
+			return port
+		}
+	}
+	panic("no port free in TCP and in UDP")
 }
 
 func waitUntil(t *testing.T, what string, cond func() bool) {

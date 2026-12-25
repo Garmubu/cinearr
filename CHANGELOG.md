@@ -22,6 +22,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - **Watched films and episodes**: marked by hand on the pages of the films and series (an episode or a whole season), or automatically by the Cinearr player once 90 % has been played (*Settings › Player*, on by default). The library shows the mark, the number of episodes not watched and a *Not watched* filter. The mark has no effect on the files nor on the downloads.
 - **Cinearr player on macOS and Linux**, with the same menus as on Windows. On macOS (15 or later, Apple silicon and Intel), it is part of the application; on Linux, it uses the mpv of the distribution (0.37 or later), with a configuration of its own. It is the default player of the new installations; an existing one keeps its player until you choose this one in *Settings › Player*.
 - Cinearr player: with *Resume where I stopped* turned off, leaving with the `Q` key no longer records the position in the folder of the player nor uses it at the next playback.
+- **Show adult content** (*Settings › General*), off by default: the films and series that TMDB marks as pornographic no longer appear in *Trending*, which did not leave them out, and any other one TMDB still gives is removed from the search and from *Discover*. Ticked, they are shown there with the others.
 
 ## [0.8.0]
 
