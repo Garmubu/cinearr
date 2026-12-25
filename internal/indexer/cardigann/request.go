@@ -166,7 +166,7 @@ func (ix *Indexer) buildRequests(q Query) ([]searchRequest, error) {
 			}
 			var parts []string
 			for _, kv := range pairs {
-				parts = append(parts, encodeQueryComponent(kv[0], ix.Def.Encoding)+"="+encodeQueryComponent(kv[1], ix.Def.Encoding))
+				parts = append(parts, EncodeQueryComponent(kv[0], ix.Def.Encoding)+"="+EncodeQueryComponent(kv[1], ix.Def.Encoding))
 			}
 			if strings.Contains(searchURL, "?") {
 				searchURL += "&" + strings.Join(parts, sep)

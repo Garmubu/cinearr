@@ -52,6 +52,12 @@
   ],
   "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
  },
+ "rutracker": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/RuTracker.cs"
+  ],
+  "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
+ },
  "torrentday": {
   "paths": [
    "src/NzbDrone.Core/Indexers/Definitions/TorrentDay.cs"

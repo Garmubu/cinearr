@@ -433,6 +433,10 @@ func (p *parser) parseAtom() (*node, error) {
 func (p *parser) parseGroup() (*node, error) {
 	if p.peek() != '?' || p.eof() {
 		capture := p.flags&ExplicitCapture == 0
+		g := &node{kind: kGroup}
+		if capture {
+			p.groups = append(p.groups, g) // before the groups it holds: numbered by the opening parentheses
+		}
 		sub, err := p.parseAlt()
 		if err != nil {
 			return nil, err
@@ -443,8 +447,7 @@ func (p *parser) parseGroup() (*node, error) {
 		if !capture {
 			return sub, nil
 		}
-		g := &node{kind: kGroup, sub: sub}
-		p.groups = append(p.groups, g)
+		g.sub = sub
 		return g, nil
 	}
 	p.pos++ // '?'
@@ -512,6 +515,8 @@ func (p *parser) parseGroup() (*node, error) {
 		if strings.Contains(name, "-") {
 			return nil, fmt.Errorf("balancing groups are not supported (%s)", name)
 		}
+		g := &node{kind: kGroup, name: name}
+		p.groups = append(p.groups, g)
 		sub, err := p.parseAlt()
 		if err != nil {
 			return nil, err
@@ -519,8 +524,7 @@ func (p *parser) parseGroup() (*node, error) {
 		if err := p.expectClose(); err != nil {
 			return nil, err
 		}
-		g := &node{kind: kGroup, sub: sub, name: name}
-		p.groups = append(p.groups, g)
+		g.sub = sub
 		return g, nil
 	case c == '(':
 		return nil, errors.New("conditional expressions are not supported")
