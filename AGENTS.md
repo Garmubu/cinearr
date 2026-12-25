@@ -15,6 +15,7 @@ make test                      # go vet (linux, windows, darwin) + go test ./...
 make lint                      # golangci-lint v2, configured in .golangci.yml (if installed)
 make e2e                       # end-to-end: fake TMDB/tracker/torrent clients + Playwright
 make release                   # every release file into dist/ (tools/release/package.sh)
+go run ./tools/site            # the presentation page into dist/site (reads the releases of GitHub)
 gofmt -l .                     # must print nothing
 ```
 
@@ -65,8 +66,9 @@ internal/
   proxy/, backoff/      HTTP/SOCKS5 proxy (local addresses direct); pause of the sources that keep failing
   rx/, dom/, yaml/, torrent/  .NET regular expressions; HTML and CSS selectors; YAML; bencode, magnets, safety inspection
 packaging/              icons, Windows resources and installer (Inno Setup), Info.plist, Linux scripts, player/ (Cinearr player)
+site/                   presentation page published on GitHub Pages: template, style, script, font, locales/ (its own six catalogs)
 deploy/docker/          compose.yaml and .env.example; the Dockerfile is at the root (distroless, nonroot, /config)
-tools/                  e2e/ (end-to-end harness), release/ (package.sh, macos-dmg.sh, test-setup.ps1), veille-prowlarr/ (weekly watch of Prowlarr)
+tools/                  e2e/ (end-to-end harness), release/ (package.sh, macos-dmg.sh, test-setup.ps1), site/ (builds the presentation page), veille-prowlarr/ (weekly watch of Prowlarr)
 ```
 
 `internal/app` is where most changes happen:
@@ -121,12 +123,13 @@ tools/                  e2e/ (end-to-end harness), release/ (package.sh, macos-d
 - **Add a setting**: field in `store.Settings` (with a default in `Defaults()` and a migration if needed), form field in the function of the right tab (`js/settings.js` and `js/settings-*.js`) using `field()` / `check()` / `select()` with a `data-bind` path, translations.
 - **Add a built-in indexer**: a file in `internal/indexer/native` registering a `Definition` (fields in the Cardigann format, ids it searches by, Prowlarr's rate limit, search and parsing ported from the C#, the source files and commit in its header comment), tests on recorded answers (Prowlarr's test files when it has some), its entry in `UPSTREAM.json`, `CREDITS.md`, the guide and the translations of its field labels. The manager, the API and the interface need no change.
 - **Follow Prowlarr's hard-coded indexers**: `internal/indexer/native/UPSTREAM.json` gives, for each indexer ported, its source paths and the commit it was ported from (`ported_from`). The weekly workflow `veille-prowlarr.yml` reports in an issue the changes made in Prowlarr after that commit: when you port an indexer or carry over a fix, update its entry in the same change.
+- **Change the presentation page**: the texts are in `site/index.html` and `content` in `tools/site/main.go`, in English, with their translations in `site/locales/` (a missing or unused one fails `go test ./tools/site`). It describes what the latest **stable** version does; what only the beta has goes into the last credit, shown while a beta is newer than the stable version. It makes no comparison with other software, loads nothing from another site, has no tracker, and only shows the screenshots with demonstration data (`manual-search.png`, `downloads.png`). `.github/workflows/pages.yml` publishes it when it changes on `main` and after each release: the version and the download links are read from GitHub, never written by hand.
 - **Change the decision rules**: `internal/decision`; keep the rejection messages translated and add a case to the tests.
 
 ## Releases
 
 - **A release, stable or beta, is published only when the user explicitly asks for it.** Merging to `main` publishes nothing.
-- **Stable**: rename `## [Unreleased]` to `## [X.Y.Z]` in `CHANGELOG.md` (it becomes the notes), then push the branch `release/X.Y.Z`. **Beta**: push `beta/X.Y.Z_N`, where `X.Y.Z` is the coming stable version and `N` a build number from 1; its notes are `## [Unreleased]`, left as it is. `.github/workflows/release.yml` refuses a tag that exists and a beta of a version already out as stable, and deletes the branch after success; `release-macos.yml` adds the macOS disk images afterwards. Details in `CONTRIBUTING.md`.
+- **Stable**: rename `## [Unreleased]` to `## [X.Y.Z]` in `CHANGELOG.md` (it becomes the notes), move what the beta brought to the main credits of the presentation page (`tools/site/main.go`), then push the branch `release/X.Y.Z`. **Beta**: push `beta/X.Y.Z_N`, where `X.Y.Z` is the coming stable version and `N` a build number from 1; its notes are `## [Unreleased]`, left as it is. `.github/workflows/release.yml` refuses a tag that exists and a beta of a version already out as stable, and deletes the branch after success; `release-macos.yml` adds the macOS disk images afterwards. Details in `CONTRIBUTING.md`.
 - Order of the versions (`internal/update`): `0.9.0_1` < `0.9.0_2` < `0.9.0_10` < `0.9.0` < `0.9.1_1`. A stable installation is never offered a beta; a beta installation is offered only newer betas.
 - A beta is a GitHub pre-release, never the latest release (every installed version reads `GET /releases/latest`); its Docker image is tagged `X.Y.Z_N` and `beta`, never `latest` or `X.Y`.
 - **Data of a beta**: a beta must never make the data unreadable by the previous stable version. Add new data as optional fields (ignored by older versions) or in a file of its own, never as a required field of an existing file. When a change of format cannot be avoided, the stable version must read both formats, or the notes of the beta must say so clearly. Cinearr backs the data files up (`Store.Backup`) before a first beta and before any return to an older version.

@@ -21,4 +21,6 @@ Other supported players (not included in the executable; VLC and MPC-HC can be d
 
 The .NET-compatible regular expression engine (`internal/rx`), the HTML/CSS selector engine (`internal/dom`, replacing AngleSharp) and the YAML reader (`internal/yaml`) were written for Cinearr so that the expressions and definitions above run unchanged.
 
+The presentation page (`site/`) uses the font [Archivo](https://github.com/Omnibus-Type/Archivo) (SIL Open Font License 1.1, `site/fonts/OFL.txt`), which is not part of the application.
+
 Film and series data: [TMDB](https://www.themoviedb.org). This product uses the TMDB API but is not endorsed or certified by TMDB.

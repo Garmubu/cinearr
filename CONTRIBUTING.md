@@ -52,6 +52,8 @@ The screenshots of the README (`docs/screenshots/`) are made by the maintainer: 
 
 The detailed documentation for users is [docs/guide.md](docs/guide.md); keep the README short and update the guide and the `## [Unreleased]` section of [CHANGELOG.md](CHANGELOG.md) with every user-visible change.
 
+The page that presents Cinearr is in `site/`: `go run ./tools/site` builds it into `dist/site`, and the *Pages* workflow publishes it when it changes on `main` and after each release.
+
 ## Ground rules
 
 - **Standard library only**, `CGO_ENABLED=0`, and the six targets must keep building. Put OS-specific code in files with build constraints.

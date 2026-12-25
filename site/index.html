@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="{{.Lang.Tag}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="same-origin">
+<title>{{t "Cinearr: films and series, from the search to the screen"}}</title>
+<meta name="description" content="{{t "Cinearr finds a film or a series, downloads it with your torrent client, gets its subtitles and plays it. One small application for Windows, macOS and Linux."}}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Cinearr">
+<meta property="og:description" content="{{t "Cinearr finds a film or a series, downloads it with your torrent client, gets its subtitles and plays it. One small application for Windows, macOS and Linux."}}">
+<meta property="og:url" content="{{.Base}}{{.Lang.Path}}">
+<meta property="og:image" content="{{.Base}}icon.png">
+<meta name="theme-color" content="#f0b24a">
+<link rel="canonical" href="{{.Base}}{{.Lang.Path}}">
+{{range .Languages}}<link rel="alternate" hreflang="{{.Tag}}" href="{{$.Base}}{{.Path}}">
+{{end}}<link rel="alternate" hreflang="x-default" href="{{.Base}}">
+<link rel="icon" href="{{.Root}}icon.svg" type="image/svg+xml">
+<link rel="preload" href="{{.Root}}fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{.Root}}site.css">
+<script src="{{.Root}}site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#credits">{{t "Skip to the content"}}</a>
+
+<header class="hero">
+  <nav class="bar wrap" aria-label="{{t "Main menu"}}">
+    <a class="brand" href="./"><img src="{{.Root}}icon.svg" alt="" width="36" height="36">Cinearr</a>
+    <a class="wide" href="#credits">{{t "Features"}}</a>
+    <a class="wide" href="#download">{{t "Download"}}</a>
+    <a class="wide" href="{{.Repo}}/blob/main/docs/guide.md">{{t "User guide"}}</a>
+    <a class="wide" href="{{.Repo}}">{{t "Source code"}}</a>
+    <details class="lang">
+      <summary aria-label="{{t "Language"}}">{{.Lang.Name}}</summary>
+      <ul>{{range .Languages}}<li><a href="{{$.Root}}{{.Path}}{{if not .Path}}./{{end}}" hreflang="{{.Tag}}" lang="{{.Tag}}"{{if eq .Tag $.Lang.Tag}} aria-current="page"{{end}}>{{.Name}}</a></li>{{end}}</ul>
+    </details>
+  </nav>
+
+  <div class="wrap opening">
+    <h1><span>{{t "Pick a film."}}</span> <span>{{t "Cinearr does the rest."}}</span></h1>
+    <div class="pitch">
+      <p>{{t "It finds a film or a series, downloads it with your torrent client, gets its subtitles and plays it. One small application, on your own computer."}}</p>
+      <a class="button" id="get" href="#download"{{range .Quick}} data-{{.OS}}="{{.URL}}" data-{{.OS}}-label="{{.Label}}"{{end}}>{{t "Download Cinearr"}}</a>
+      <p class="small">{{with .Version}}{{tf "Version %s, free and open source." .}}{{else}}{{t "Free and open source."}}{{end}}</p>
+    </div>
+  </div>
+
+  <figure class="wrap screening">
+    <div class="screen">
+      <p class="film">Night of the Living Dead <span>1968</span></p>
+      <ul class="releases">
+        {{range .Demo}}<li class="{{.State}}">
+          <b class="verdict">{{.Verdict}}</b>
+          <span class="name">{{range $i, $p := .Name}}{{if $i}}.<wbr>{{end}}{{$p}}{{end}}</span>
+          <span class="why">{{.Why}}</span>
+        </li>
+        {{end}}</ul>
+    </div>
+    <figcaption>{{t "Every release found is accepted or refused, with the reason."}}</figcaption>
+  </figure>
+</header>
+
+<main>
+<section id="credits" class="credits wrap">
+  <h2>{{t "Between your choice and the film"}}</h2>
+  <dl>
+    {{range .Credits}}<div{{if .Beta}} class="beta"{{end}}>
+      <dt>{{.Role}}</dt>
+      <dd><strong>{{.Name}}</strong> {{.Text}}{{with .Link}} <a href="{{.}}">{{t "Get the beta version"}}</a>{{end}}</dd>
+    </div>
+    {{end}}</dl>
+</section>
+
+<section class="shots wrap">
+  <figure>
+    <a class="crop" href="{{.Root}}manual-search.png"><img src="{{.Root}}manual-search.png" alt="{{t "The manual search: five releases of a film, with their quality, size, seeds and score."}}" width="1440" height="900" loading="lazy"></a>
+    <figcaption>{{t "Choose a release yourself whenever you want."}}</figcaption>
+  </figure>
+  <figure>
+    <a href="{{.Root}}downloads.png"><img src="{{.Root}}downloads.png" alt="{{t "The downloads page: six films and episodes with their progress, speed and time left."}}" width="1440" height="900" loading="lazy"></a>
+    <figcaption>{{t "Follow every download, already checked."}}</figcaption>
+  </figure>
+</section>
+
+<section id="download" class="download">
+  <div class="wrap">
+    <h2>{{if .Version}}{{tf "Download Cinearr %s" .Version}}{{else}}{{t "Download Cinearr"}}{{end}}</h2>
+    <dl>
+      {{range .Systems}}<div id="{{.ID}}">
+        <dt>{{.Name}}</dt>
+        <dd><ul>{{range .Files}}
+          <li><a href="{{.URL}}">{{.Name}}</a> <span>{{if .Size}}{{.Size}}{{else}}{{t "on the release page"}}{{end}}</span></li>{{end}}
+        </ul></dd>
+      </div>
+      {{end}}<div id="docker">
+        <dt>{{t "NAS, server"}}</dt>
+        <dd><code>docker pull ghcr.io/garmubu/cinearr</code>
+          <a href="{{.Repo}}/blob/main/docs/guide.md#docker">{{t "Set it up with Docker Compose"}}</a></dd>
+      </div>
+    </dl>
+    <div class="first">
+      <h3>{{t "At the first launch"}}</h3>
+      <p>{{t "The programs are not signed, so your system shows a warning. On Windows, choose “More info”, then “Run anyway”. On macOS, allow Cinearr in System Settings, under Privacy & Security."}}</p>
+      <p>{{t "A short wizard then sets up the language, the torrent client, the folders and the sites."}} <a href="{{.Repo}}/blob/main/docs/guide.md">{{t "Read the user guide"}}</a></p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="thanks">{{t "Cinearr reuses a large part of the work of these free projects. Thank you to their authors."}}</p>
+    <ul class="names">{{range .Thanks}}<li><a href="{{.URL}}">{{.Name}}</a></li>{{end}}</ul>
+    <ul class="links">
+      <li><a href="{{.Repo}}/releases">{{t "All the versions"}}</a></li>
+      <li><a href="{{.Repo}}/issues">{{t "Report a problem"}}</a></li>
+      <li><a href="{{.Repo}}/blob/main/CONTRIBUTING.md">{{t "Contribute"}}</a></li>
+      <li><a href="{{.Repo}}/blob/main/CREDITS.md">{{t "Credits"}}</a></li>
+      <li><a href="{{.Repo}}/blob/main/LICENSE">{{t "License: GPL-3.0"}}</a></li>
+    </ul>
+    <p class="legal">{{t "Cinearr does not host, index or provide any content. Use it only for content you are allowed to download, in compliance with the laws of your country."}}</p>
+    <p class="legal">{{t "This product uses the TMDB API but is not endorsed or certified by TMDB. This page uses no cookie and no tracker."}}</p>
+  </div>
+</footer>
+</body>
+</html>

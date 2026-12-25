@@ -133,6 +133,12 @@ jobs:
           # the notes no longer say that the macOS version is missing
           gh release view "v$V" -R "$GITHUB_REPOSITORY" --json body -q .body | sed '/<!-- macos -->/d' > notes.md
           gh release edit "v$V" -R "$GITHUB_REPOSITORY" --notes-file notes.md
+      # the presentation page gives the links of the disk images; its failure
+      # changes nothing to the release
+      - name: Update the presentation page
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml -R "$GITHUB_REPOSITORY" --ref main || echo "::warning::The Pages workflow could not be started; run it by hand (Actions › Pages › Run workflow)."
 
   # GitHub had no macOS machine and cancelled the job: next attempt, unless
   # RETRY_HOURS have passed since the first one. A run cancelled by hand
