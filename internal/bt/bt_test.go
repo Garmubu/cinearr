@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	mrand "math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -75,15 +76,16 @@ func newTracker(t *testing.T) *fakeTracker {
 
 func (ft *fakeTracker) url() string { return ft.srv.URL + "/announce" }
 
-// freePort returns a port free in TCP and in UDP: Windows keeps some of them
-// in UDP only.
+// freePort returns a port free in TCP and in UDP. It is drawn at random:
+// Windows gives the free ports in order and keeps whole ranges of them in UDP
+// only, longer than the number of attempts.
 func freePort(t *testing.T) int {
-	for range 50 {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
+	for range 200 {
+		port := 20000 + mrand.IntN(28000) // below the ports given to the outgoing connections of Windows
+		ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 		if err != nil {
-			t.Fatal(err)
+			continue
 		}
-		port := ln.Addr().(*net.TCPAddr).Port
 		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: port})
 		ln.Close()
 		if err == nil {
