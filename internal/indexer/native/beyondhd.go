@@ -116,7 +116,7 @@ func beyondhdSearch(ctx context.Context, ix *Indexer, q cardigann.Query, cats ca
 	if q.TV && (q.TvdbID > 0 || q.TmdbID > 0) {
 		return nil, nil
 	}
-	resp, body, err := ix.doBody(ctx, http.MethodPost, ix.base()+"api/torrents/"+ix.setting("apiKey"), "application/json",
+	resp, body, err := ix.postJSON(ctx, ix.base()+"api/torrents/"+ix.setting("apiKey"),
 		beyondhdBody(ix, cats, q), http.Header{"Accept": {"application/json"}})
 	if err != nil {
 		return nil, err

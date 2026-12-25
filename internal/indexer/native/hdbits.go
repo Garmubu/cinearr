@@ -140,7 +140,7 @@ func hdbitsSearch(ctx context.Context, ix *Indexer, q cardigann.Query, cats catM
 	if err != nil {
 		return nil, err
 	}
-	resp, answer, err := ix.doBody(ctx, http.MethodPost, ix.base()+"api/torrents", "application/json", data,
+	resp, answer, err := ix.postJSON(ctx, ix.base()+"api/torrents", data,
 		http.Header{"Accept": {"application/json"}})
 	if err != nil {
 		return nil, err
@@ -261,11 +261,11 @@ func parseDate(s string) time.Time {
 	return time.Time{}
 }
 
-// doBody sends a request with a body of the given type.
-func (ix *Indexer) doBody(ctx context.Context, method, link, contentType string, body []byte, hdr http.Header) (*http.Response, []byte, error) {
-	h := http.Header{"Content-Type": {contentType}}
+// postJSON sends a JSON body to an API.
+func (ix *Indexer) postJSON(ctx context.Context, link string, body []byte, hdr http.Header) (*http.Response, []byte, error) {
+	h := http.Header{"Content-Type": {"application/json"}}
 	for k, v := range hdr {
 		h[k] = v
 	}
-	return ix.send(ctx, method, link, bytes.NewReader(body), h)
+	return ix.send(ctx, http.MethodPost, link, bytes.NewReader(body), h)
 }

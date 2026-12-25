@@ -8,7 +8,7 @@
    "src/NzbDrone.Core/Indexers/Definitions/ExoticaZ.cs",
    "src/NzbDrone.Core/Indexers/Definitions/AnimeZ.cs"
   ],
-  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+  "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
  },
  "beyondhd": {
   "paths": [
@@ -39,6 +39,12 @@
    "src/NzbDrone.Core/Indexers/Definitions/IPTorrents.cs"
   ],
   "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+ },
+ "knaben": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/Knaben.cs"
+  ],
+  "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
  },
  "passthepopcorn": {
   "paths": [

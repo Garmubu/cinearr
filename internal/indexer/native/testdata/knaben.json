@@ -1,0 +1,31 @@
+{
+  "hits": [
+    {
+      "id": "a1", "title": "Night.of.the.Living.Dead.1968.1080p.BluRay.x264-GRP", "categoryId": [3000000, 3001000],
+      "hash": "0123456789ABCDEF0123456789ABCDEF01234567", "details": "https://site-a.example/torrent/1", "link": "https://site-a.example/download/1.torrent",
+      "magnetUrl": "magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567&dn=Night", "bytes": 8589934592,
+      "seeders": 42, "peers": 5, "date": "2026-12-01T10:20:30", "tracker": "Site A", "cachedOrigin": "site-a"
+    },
+    {
+      "id": "a2", "title": "Night of the Living Dead 1968 720p WEB-DL", "categoryId": [3001000],
+      "hash": null, "details": "https://site-b.example/2", "link": "https://site-b.example/2.torrent", "magnetUrl": null,
+      "bytes": 1500000000, "seeders": 7, "peers": 0, "date": "2026-11-30T08:00:00+02:00"
+    },
+    {
+      "id": "a3", "title": "Night of the Living Dead 1968 DVDRip", "categoryId": [3002000],
+      "hash": null, "details": "https://site-c.example/3", "link": "",
+      "magnetUrl": "magnet:?xt=urn:btih:89ABCDEF0123456789ABCDEF0123456789ABCDEF&dn=Night", "bytes": 700000000,
+      "seeders": 3, "peers": 1, "date": "2026-11-29T08:00:00+01:00"
+    },
+    {
+      "id": "a4", "title": "Night of the Living Dead 1968 without a link", "categoryId": [3001000],
+      "hash": null, "details": "https://site-d.example/4", "link": null, "magnetUrl": null, "bytes": 1, "seeders": 9, "peers": 0, "date": null
+    },
+    {
+      "id": "a5", "title": "Night of the Living Dead 1968 without seeder", "categoryId": [3001000],
+      "hash": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", "details": "https://site-e.example/5", "link": null,
+      "magnetUrl": "magnet:?xt=urn:btih:FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", "bytes": 1, "seeders": 0, "peers": 4, "date": "2026-11-29T08:00:00+01:00"
+    }
+  ],
+  "total": {"relation": "eq", "value": 5}, "max_score": null
+}
