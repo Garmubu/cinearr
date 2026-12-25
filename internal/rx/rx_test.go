@@ -72,6 +72,17 @@ func TestGroupsAndReplace(t *testing.T) {
 	if m.GroupNum(1).Value != "b" || m.GroupNum(2).Value != "a" {
 		t.Fatalf("numbering wrong")
 	}
+	// a group comes before those it holds: the episodes of an anime on RuTracker,
+	// the year that Torrent9 gives after the language
+	for _, c := range [][4]string{
+		{`\[(\d+(\+\d+)?)\s+из\s+(\d+(\+\d+)?)\]`, "E$1 of $3", "[64+4 из 64+5]", "E64+4 of 64+5"},
+		{`(?i)\b(FRENCH|MULTI)\b(.+?)(\b((19|20)\d{2})\b)$`, "$3 $1$2", "Le Film FRENCH DVDRIP 2019", "Le Film 2019 FRENCH DVDRIP "},
+		{`((?<y>\d{2})(\d{2}))`, "$1 $2 ${y}", "2019", "2019 19 20"},
+	} {
+		if got := MustCompile(c[0], 0).ReplaceAllString(c[2], c[1]); got != c[3] {
+			t.Errorf("%s: %q, want %q", c[0], got, c[3])
+		}
+	}
 	// repeated captures
 	m = MustCompile(`(?:(?<d>\d),?)+`, 0).FindStringMatch("1,2,3")
 	if g := m.Group("d"); g.Value != "3" || len(g.Captures) != 3 {

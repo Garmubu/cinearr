@@ -24,6 +24,9 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - Cinearr player: with *Resume where I stopped* turned off, leaving with the `Q` key no longer records the position in the folder of the player nor uses it at the next playback.
 - **Show adult content** (*Settings › General*), off by default: the films and series that TMDB marks as pornographic no longer appear in *Trending*, which did not leave them out, and any other one TMDB still gives is removed from the search and from *Discover*. Ticked, they are shown there with the others.
 - **Knaben** built-in indexer, ported from Prowlarr: a public search engine over many torrent sites, without an account, for films and series.
+- **RuTracker** built-in indexer, ported from Prowlarr, with a free account: user name, password and the options of Prowlarr for the titles and the magnet links.
+- Indexers: the sites in windows-1251 (Kinozal, NoNaMe Club, PornoLab…) are read with their Russian characters, and searched with them.
+- Indexers: some sites gave names, dates or sizes cut short (Torrent9, Nyaa, AnimeTosho…), because the nested groups of their definitions were numbered in the wrong order.
 
 ## [0.8.0]
 

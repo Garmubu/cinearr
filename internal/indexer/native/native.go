@@ -48,6 +48,7 @@ type Definition struct {
 	Description string
 	Language    string
 	Private     bool
+	SemiPrivate bool     // an account is needed, but its torrents are public
 	Links       []string // the default address first
 	// Settings are the fields of its configuration, in the format of the
 	// Cardigann definitions (text, password, checkbox, select, info).
@@ -66,8 +67,11 @@ type Definition struct {
 
 // Type is the type shown with the definitions of Cardigann.
 func (d *Definition) Type() string {
-	if d.Private {
+	switch {
+	case d.Private:
 		return "private"
+	case d.SemiPrivate:
+		return "semi-private"
 	}
 	return "public"
 }

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"unicode/utf8"
 
 	"cinearr/internal/dom"
 	"cinearr/internal/i18n"
@@ -486,56 +485,4 @@ func (ix *Indexer) matchSelector(page []byte, sel SelectorField, vars Vars) (str
 		v = el.TextContent()
 	}
 	return ApplyFilters(v, sel.Filters, vars)
-}
-
-// ---------------------------------------------------------------------------
-// Encodings (UTF-8 and the single-byte Western encodings; others are read as
-// UTF-8 with replacement characters).
-
-var cp1252 = [32]rune{
-	0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F,
-	0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
-}
-
-func decodeCharset(b []byte, enc string) []byte {
-	e := strings.ToLower(strings.ReplaceAll(enc, "_", "-"))
-	switch e {
-	case "binary", "", "utf-8", "utf8":
-		return b
-	case "iso-8859-1", "latin1", "windows-1252", "cp1252", "iso-8859-15":
-		if utf8.Valid(b) {
-			return b
-		}
-		var sb strings.Builder
-		for _, c := range b {
-			switch {
-			case c < 0x80:
-				sb.WriteByte(c)
-			case c < 0xA0 && e != "iso-8859-1":
-				sb.WriteRune(cp1252[c-0x80])
-			default:
-				sb.WriteRune(rune(c))
-			}
-		}
-		return []byte(sb.String())
-	}
-	return b
-}
-
-func encodeQueryComponent(s, enc string) string {
-	e := strings.ToLower(enc)
-	if e == "iso-8859-1" || e == "windows-1252" {
-		var b strings.Builder
-		for _, r := range s {
-			if r < 0x80 {
-				b.WriteString(url.QueryEscape(string(r)))
-			} else if r < 0x100 {
-				fmt.Fprintf(&b, "%%%02X", r)
-			} else {
-				b.WriteString(url.QueryEscape(string(r)))
-			}
-		}
-		return b.String()
-	}
-	return url.QueryEscape(s)
 }

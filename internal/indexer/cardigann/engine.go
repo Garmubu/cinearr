@@ -294,7 +294,7 @@ func (ix *Indexer) request(ctx context.Context, method, rawURL string, form url.
 	if raw {
 		return resp, data, nil
 	}
-	return resp, decodeCharset(data, ix.Def.Encoding), nil
+	return resp, DecodeCharset(data, ix.Def.Encoding), nil
 }
 
 // ---------------------------------------------------------------------------

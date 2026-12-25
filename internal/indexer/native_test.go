@@ -2,13 +2,18 @@ package indexer
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"cinearr/internal/diag"
 	"cinearr/internal/indexer/native"
 )
 
@@ -62,5 +67,59 @@ func TestNativeIndexer(t *testing.T) {
 
 	if _, err := m.Get(context.Background(), Config{ID: "x", Kind: "native", DefinitionID: "none"}); err == nil {
 		t.Fatal("no error for an unknown built-in indexer")
+	}
+}
+
+// Neither the password nor the session of RuTracker goes into the detailed
+// log or an error, whether the login is accepted or not.
+func TestRuTrackerSecrets(t *testing.T) {
+	const password, session = "S3cr3tWord", "0-1-S3ss10nValue"
+	def := native.Get("rutracker")
+	saved, transport := def.RateLimit, http.DefaultTransport
+	def.RateLimit = 0
+	dir := t.TempDir()
+	_, closeLog := diag.Setup(dir, true)
+	t.Cleanup(func() {
+		diag.SetDebug(false)
+		def.RateLimit, http.DefaultTransport = saved, transport
+		_ = debug.SetCrashOutput(nil, debug.CrashOptions{})
+		closeLog()
+	})
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const member = `<a id="logged-in-username">jean</a>`
+		cookie, _ := r.Cookie("bb_session")
+		switch {
+		case r.Method == http.MethodPost && r.FormValue("login_password") == password:
+			http.SetCookie(w, &http.Cookie{Name: "bb_session", Value: session, Path: "/forum/"})
+			fmt.Fprint(w, member)
+		case r.Method == http.MethodPost:
+			fmt.Fprint(w, `<h4 class="warnColor1 tCenter mrg_16">wrong password</h4>`)
+		case cookie != nil && cookie.Value == session && !strings.Contains(r.URL.RawQuery, "Broken"):
+			fmt.Fprint(w, member)
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	m := NewManager(nil)
+	search := func(pass, title string) string {
+		_, results := m.SearchMovie(context.Background(), []Config{{ID: "ru", Kind: "native", DefinitionID: "rutracker", Name: "RuTracker", Enabled: true,
+			BaseURL: srv.URL + "/", Settings: map[string]string{"username": "jean", "password": pass}}}, MovieQuery{Title: title, Year: 2019}, nil)
+		return results[0].Error
+	}
+	errs := []string{search(password, "Film"), search(password, "Broken"), search("Wr0ngWord", "Film")}
+	if errs[0] != "" || !strings.Contains(errs[1], "500") || !strings.Contains(errs[2], "wrong password") {
+		t.Fatalf("%q", errs)
+	}
+	log, err := os.ReadFile(filepath.Join(dir, diag.LogFile))
+	if err != nil || !strings.Contains(string(log), "login.php") {
+		t.Fatalf("the requests are not in the detailed log: %v\n%s", err, log)
+	}
+	for _, secret := range []string{password, session, "Wr0ngWord"} {
+		if strings.Contains(string(log)+strings.Join(errs, "\n"), secret) {
+			t.Errorf("%q is in the log or the errors:\n%s\n%s", secret, log, errs)
+		}
 	}
 }
