@@ -147,9 +147,8 @@ func TestMagnetDHT(t *testing.T) {
 	}
 	waitFor(t, "magnet without tracker", func() bool { st, _ := b.Get(hash); return st.Done })
 	sameFiles(t, src, filepath.Join(dest, "Film (2001)"))
-	if st, n, _ := b.TorrentDHT(hash); st != DHTWorking || n != 1 {
-		t.Errorf("DHT of the torrent: %s, %d peers", st, n)
-	}
+	// the peer is called as soon as a node tells it, before the search ends
+	waitFor(t, "end of the search in the DHT", func() bool { st, n, _ := b.TorrentDHT(hash); return st == DHTWorking && n == 1 })
 	if st, _ := b.Get(hash); st.TrackerError != "" {
 		t.Errorf("error shown: %s", st.TrackerError)
 	}

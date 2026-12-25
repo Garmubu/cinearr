@@ -75,13 +75,24 @@ func newTracker(t *testing.T) *fakeTracker {
 
 func (ft *fakeTracker) url() string { return ft.srv.URL + "/announce" }
 
+// freePort returns a port free in TCP and in UDP: Windows keeps some of them
+// in UDP only.
 func freePort(t *testing.T) int {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for range 50 {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := ln.Addr().(*net.TCPAddr).Port
+		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: port})
+		ln.Close()
+		if err == nil {
+			conn.Close()
+			return port
+		}
 	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
+	t.Fatal("no port free in TCP and in UDP")
+	return 0
 }
 
 func newSession(t *testing.T, c Config) *Session {
