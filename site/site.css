@@ -1,0 +1,125 @@
+/* The page of Cinearr: a title card on the amber of the icon, then the
+   credits on black, the role on the left and the work on the right. */
+@font-face {
+  font-family: Archivo;
+  src: url(fonts/archivo.woff2) format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+:root {
+  --amber: #f0b24a;
+  --ink: #1b1204;
+  --black: #000;
+  --cream: #f6e9cd;
+  --faded: #b3a88f;
+  --screen: #151922;
+  --ok: #3ccf91;
+  --bad: #ff8088;
+}
+
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--black); scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { font: 400 1.0625rem/1.55 Archivo, "Helvetica Neue", Arial, sans-serif; color: var(--cream); overflow-wrap: break-word; }
+a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 3px; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+img { display: block; max-width: 100%; height: auto; }
+ul { list-style: none; padding: 0; }
+.wrap { width: min(100% - 40px, 1180px); margin-inline: auto; }
+.skip { position: absolute; left: -999px; background: var(--black); color: var(--cream); padding: 10px 16px; z-index: 2; }
+.skip:focus { left: 10px; top: 10px; }
+
+h1, h2, .button, .film, dt, dd strong { font-stretch: 62%; word-spacing: .06em; }
+h1, h2 { font-weight: 800; line-height: .92; text-wrap: balance; }
+h2 { font-size: clamp(2.6rem, 7vw, 5rem); }
+
+/* title card */
+.hero { background: linear-gradient(var(--amber) calc(100% - 190px), var(--black) 0); color: var(--ink); }
+.bar { display: flex; align-items: center; gap: 28px; padding-block: 18px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.25rem; text-decoration: none; margin-right: auto; }
+.lang { position: relative; }
+.lang summary { cursor: pointer; }
+.lang ul { position: absolute; right: 0; top: calc(100% + 8px); z-index: 1; background: var(--ink); color: var(--cream); padding: 8px 0; white-space: nowrap; }
+.lang li a { display: block; padding: 8px 18px; text-decoration: none; }
+.lang li a:hover, .lang [aria-current] { text-decoration: underline; }
+
+.opening { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px 56px; align-items: end; padding-block: clamp(28px, 6vw, 72px) clamp(36px, 5vw, 60px); }
+h1 { font-size: clamp(3.9rem, 12.4vw, 9.6rem); letter-spacing: -.012em; line-height: .84; }
+h1 span { display: block; }
+.pitch p { font-size: 1.125rem; }
+.button { display: inline-block; margin: 22px 0 10px; padding: 15px 26px 14px; background: var(--ink); color: var(--amber); font-size: 1.6rem; font-weight: 700; line-height: 1.1; text-decoration: none; }
+.button:hover { background: var(--black); color: var(--cream); }
+.pitch .small { font-size: .95rem; }
+
+/* what Cinearr found, on its own screen */
+.screening { padding-bottom: 28px; }
+.screen { background: var(--screen); color: #e9ecf2; padding: clamp(20px, 3.4vw, 40px); }
+.film { font-size: clamp(1.7rem, 3.4vw, 2.6rem); font-weight: 700; line-height: 1.05; margin-bottom: 18px; }
+.film span { font-weight: 400; color: #a5adbd; }
+.releases li { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: 2px 20px; padding: 13px 0; border-top: 1px solid #2c3342; line-height: 1.4; }
+.name { font-stretch: 88%; font-weight: 500; }
+.why { grid-column: 2; font-size: .97rem; color: #a5adbd; }
+.verdict { font-weight: 700; color: var(--ok); }
+.chosen .name { font-weight: 700; }
+.chosen .verdict { color: var(--amber); }
+.refused .verdict, .refused .why { color: var(--bad); }
+.refused .name { color: #a5adbd; }
+.screening figcaption { color: var(--faded); padding-top: 14px; }
+
+/* credits */
+.credits { padding-block: clamp(56px, 9vw, 120px) clamp(48px, 7vw, 90px); }
+.credits h2 { max-width: 12em; margin: 0 auto clamp(40px, 6vw, 76px); text-align: center; color: var(--amber); }
+.credits dl > div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(16px, 3vw, 36px); padding-block: clamp(13px, 1.7vw, 20px); }
+.credits dt { text-align: right; font-size: clamp(1.25rem, 2.6vw, 2rem); line-height: 1.12; color: var(--faded); }
+.credits dd { max-width: 30rem; color: var(--faded); }
+.credits dd strong { display: block; font-size: clamp(1.45rem, 2.6vw, 2rem); font-weight: 700; line-height: 1.08; color: var(--cream); margin-bottom: 5px; }
+.credits .beta { margin-top: clamp(20px, 3vw, 36px); }
+.credits .beta dt, .credits .beta strong { color: var(--amber); }
+.credits .beta a { color: var(--cream); }
+
+/* screenshots */
+.shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 28px; padding-bottom: clamp(64px, 9vw, 120px); }
+.shots a { display: block; overflow: hidden; border: 1px solid #3a3426; }
+.shots img { aspect-ratio: 8 / 5; object-fit: cover; }
+.shots figcaption { color: var(--faded); padding-top: 12px; }
+
+/* download */
+.download { background: var(--amber); color: var(--ink); padding-block: clamp(56px, 8vw, 104px); }
+.download h2 { margin-bottom: clamp(28px, 4vw, 48px); }
+.download dl > div { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 8px 32px; padding-block: 18px; border-top: 2px solid var(--ink); scroll-margin-top: 20px; }
+.download dl > div:target { background: linear-gradient(90deg, transparent, #ffd98f 12%, #ffd98f 88%, transparent); }
+.download dt { font-size: clamp(1.7rem, 3vw, 2.3rem); font-weight: 700; line-height: 1.1; }
+.download dd li { display: flex; flex-wrap: wrap; gap: 0 14px; padding-block: 5px; }
+.download dd a { font-weight: 650; }
+code { display: block; width: fit-content; max-width: 100%; overflow-x: auto; white-space: nowrap; font: 500 1rem/1.4 ui-monospace, "Cascadia Code", Menlo, Consolas, monospace; background: var(--ink); color: var(--cream); padding: 10px 14px; margin: 3px 0 10px; }
+.first { border-top: 2px solid var(--ink); padding-top: 24px; }
+.first p { max-width: 46rem; }
+.first h3 { font-size: 1.25rem; margin-bottom: 8px; }
+.first p + p { margin-top: 12px; }
+
+/* thanks and notices */
+footer { padding-block: clamp(48px, 7vw, 88px); color: var(--faded); }
+.thanks { text-align: center; max-width: 34rem; margin-inline: auto; }
+.names { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 26px; max-width: 48rem; margin: 18px auto clamp(40px, 6vw, 72px); font-size: clamp(1.45rem, 2.6vw, 2rem); font-stretch: 62%; font-weight: 700; color: var(--cream); }
+.names a { text-decoration: none; }
+.names a:hover { text-decoration: underline; }
+.links { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-bottom: 24px; color: var(--cream); }
+.legal { font-size: .95rem; max-width: 46rem; }
+.legal + .legal { margin-top: 8px; }
+
+@media (max-width: 860px) {
+  .opening { grid-template-columns: minmax(0, 1fr); }
+  .pitch { max-width: 32rem; }
+  .shots { grid-template-columns: minmax(0, 1fr); }
+  .bar .wide { display: none; }
+}
+@media (max-width: 560px) {
+  .releases li { grid-template-columns: minmax(0, 1fr); }
+  .why { grid-column: 1; }
+  .credits dl > div { grid-template-columns: minmax(0, 6.4rem) minmax(0, 1fr); }
+  .download dl > div { grid-template-columns: minmax(0, 1fr); }
+  code { font-size: .82rem; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

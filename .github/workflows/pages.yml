@@ -1,0 +1,65 @@
+name: Pages
+
+# Publishes the page that presents Cinearr (site/, built by tools/site) on
+# GitHub Pages. It runs:
+#   - when the page changes on main;
+#   - after each release and once its macOS disk images are added (started by
+#     release.yml and release-macos.yml), since the version and the download
+#     links are read from the published releases;
+#   - by hand: Actions › Pages › Run workflow.
+# The repository must have Settings › Pages › Source set to "GitHub Actions".
+# When the build fails, the page already online stays as it is.
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - tools/site/**
+      - docs/screenshots/manual-search.png
+      - docs/screenshots/downloads.png
+      - web/static/icon.svg
+      - packaging/icons/icon-512.png
+      - internal/i18n/i18n.go
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - id: pages
+        uses: actions/configure-pages@v6
+      - run: go test ./tools/site
+      - run: go run ./tools/site -base "$BASE" -out dist/site
+        env:
+          BASE: ${{ steps.pages.outputs.base_url }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

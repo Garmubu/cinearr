@@ -14,7 +14,9 @@ name: Release
 #      GET /releases/latest of every installed version ignores it);
 #   6. deletion of the release or beta branch (kept if anything failed);
 #   7. start of the "Release macOS" workflow (release-macos.yml), which runs
-#      the tests on macOS and adds the macOS disk images to the release.
+#      the tests on macOS and adds the macOS disk images to the release;
+#   8. start of the "Pages" workflow (pages.yml): the presentation page gives
+#      the new version.
 # Nothing here waits for a macOS machine: GitHub sometimes has none for a
 # long time, and the Windows and Linux files are published all the same.
 on:
@@ -286,3 +288,8 @@ jobs:
           else
             echo "::warning::The Release macOS workflow could not be started: run it by hand (Actions › Release macOS › Run workflow, version $v). The release says that the macOS version is not available yet."
           fi
+      # its failure changes nothing to the release
+      - name: Update the presentation page
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages.yml -R "$GITHUB_REPOSITORY" --ref main || echo "::warning::The Pages workflow could not be started; run it by hand (Actions › Pages › Run workflow)."
