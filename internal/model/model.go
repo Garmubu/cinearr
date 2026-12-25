@@ -4,6 +4,7 @@ package model
 import (
 	"cmp"
 	"iter"
+	"slices"
 	"strings"
 	"time"
 )
@@ -215,12 +216,14 @@ type Series struct {
 	EnglishTitle      string           `json:"englishTitle,omitempty"`
 	OriginalLanguage  string           `json:"originalLanguage,omitempty"`
 	AlternativeTitles []string         `json:"alternativeTitles,omitempty"`
+	RomajiTitle       string           `json:"romajiTitle,omitempty"` // of an anime: its Japanese title in Latin letters
 	Year              int              `json:"year"`
 	Runtime           int              `json:"runtime"` // typical episode length (minutes)
 	Overview          string           `json:"overview,omitempty"`
 	PosterPath        string           `json:"posterPath,omitempty"`
 	BackdropPath      string           `json:"backdropPath,omitempty"`
-	Genres            []string         `json:"genres,omitempty"`
+	Genres            []string         `json:"genres,omitempty"`    // in the language of the interface
+	GenreIDs          []int            `json:"genreIds,omitempty"`  // of TMDB
 	Countries         []string         `json:"countries,omitempty"` // of origin, ISO 3166-1
 	Rating            float64          `json:"rating,omitempty"`
 	Network           string           `json:"network,omitempty"`
@@ -300,6 +303,53 @@ func (s *Series) AllEpisodes() iter.Seq[*Episode] {
 			}
 		}
 	}
+}
+
+// Genres of TMDB whose episodes are often named by their number since the
+// first one, without a season.
+const (
+	genreAnimation = 16
+	genreSoap      = 10766
+)
+
+// Anime reports whether the series is a Japanese animation.
+func (s *Series) Anime() bool {
+	return slices.Contains(s.GenreIDs, genreAnimation) && (s.OriginalLanguage == "ja" || slices.Contains(s.Countries, "JP"))
+}
+
+// Numbered reports whether the releases of the series may give the number
+// of the episode since the first one ("Title 2031") rather than its season:
+// the animes and the soaps.
+func (s *Series) Numbered() bool { return s.Anime() || slices.Contains(s.GenreIDs, genreSoap) }
+
+// EpisodeNumber is the number of an episode since the first one of the
+// series: the episodes of the seasons before it, then its own number. A
+// season whose numbers follow those of the season before is not counted
+// twice. It is 0 for a special and an unknown episode.
+func (s *Series) EpisodeNumber(k EpisodeKey) int {
+	if k.Season <= 0 || s.Episode(k.Season, k.Episode) == nil {
+		return 0
+	}
+	// before: what is added to the numbers of a season; total and last: the
+	// last episode of the season before, since the first one and in its season
+	before, total, last := 0, 0, 0
+	for _, se := range s.Seasons { // in order, as their episodes
+		if se.Number <= 0 || len(se.Episodes) == 0 {
+			continue
+		}
+		first, end := se.Episodes[0].Number, se.Episodes[len(se.Episodes)-1].Number
+		switch {
+		case first > total: // the numbers already count the seasons before
+			before = 0
+		case first <= last: // they start again
+			before = total
+		}
+		if se.Number == k.Season {
+			return before + k.Episode
+		}
+		total, last = before+end, end
+	}
+	return 0
 }
 
 // Episode returns a pointer to an episode of the series, or nil.

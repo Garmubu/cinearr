@@ -60,12 +60,16 @@ func seriesFromDetails(d *tmdb.TVDetails) model.Series {
 	}
 	for _, g := range d.Genres {
 		s.Genres = append(s.Genres, g.Name)
+		s.GenreIDs = append(s.GenreIDs, g.ID)
 	}
 	if len(d.Networks) > 0 {
 		s.Network = d.Networks[0].Name
 	}
 	s.AlternativeTitles = otherTitles(d.AllTitles(), d.Name, d.OriginalName)
 	s.Countries = d.Countries()
+	if s.Anime() {
+		s.RomajiTitle = d.RomajiTitle()
+	}
 	return s
 }
 
@@ -180,7 +184,9 @@ func (a *App) refreshStaleSeries(ctx context.Context) {
 	for _, s := range a.Store.AllSeries() {
 		ended := s.State == "Ended" || s.State == "Canceled"
 		age := time.Since(s.Refreshed)
-		if age < 24*time.Hour || (ended && age < 30*24*time.Hour) {
+		// added before the genres were recognised: read once more, whatever its age
+		unknown := len(s.Genres) > 0 && len(s.GenreIDs) == 0
+		if !unknown && (age < 24*time.Hour || (ended && age < 30*24*time.Hour)) {
 			continue
 		}
 		c, cancel := context.WithTimeout(ctx, 2*time.Minute)

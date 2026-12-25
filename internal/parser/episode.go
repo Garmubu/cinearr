@@ -28,7 +28,8 @@ type ParsedEpisode struct {
 // The expressions below cover the naming schemes Sonarr's ReportTitleRegex
 // handles for standard series (S01E05, 1x05, S01E01E02, S01E01-03, season
 // packs, multi-season packs, "Season 2 Episode 5" in the usual languages).
-// Daily and anime absolute numbering are not supported.
+// Daily series are not supported; for the numbers of the animes, see
+// numbered.go.
 var (
 	seasonWord = `(?:S|Seasons?|Saison|Staffel|Stagione|Temporada|Seizoen|Sezon)`
 	episodeRe  = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])` + seasonWord + `[ ._-]?(\d{1,2})[ ._-]?(?:E|Ep|Episode|[ÉE]pisode|Episodio|Folge|Afl)[ ._-]?(\d{1,3})(?:[^0-9]|$)`)
@@ -52,10 +53,7 @@ func ParseEpisodeTitle(title string) *ParsedEpisode {
 	if raw == "" {
 		return nil
 	}
-	name := RemoveFileExtension(raw)
-	name = websitePrefixRegex.ReplaceAllString(name, "")
-	name = cleanTorrentSuffixRegex.ReplaceAllString(name, "")
-	name = leadingTagRe.ReplaceAllString(name, "")
+	name := cleanEpisodeName(raw)
 
 	p := &ParsedEpisode{}
 	var cut int // where the series title ends
@@ -135,9 +133,25 @@ func ParseEpisodeTitle(title string) *ParsedEpisode {
 			return nil
 		}
 	}
+	return p.describe(raw, name[:cut])
+}
+
+// cleanEpisodeName removes from a name its extension, the site and the tags
+// before the title.
+func cleanEpisodeName(title string) string {
+	name := RemoveFileExtension(strings.TrimSpace(title))
+	name = websitePrefixRegex.ReplaceAllString(name, "")
+	name = cleanTorrentSuffixRegex.ReplaceAllString(name, "")
+	return leadingTagRe.ReplaceAllString(name, "")
+}
+
+// describe fills in what the name raw gives beside the episodes: the title
+// of the series, which stands before them, the quality, the languages and
+// the group. It returns nil without a title.
+func (p *ParsedEpisode) describe(raw, before string) *ParsedEpisode {
 	p.Special = p.Season == 0 && !p.CompleteSeries
 
-	t := strings.Trim(sepRe.ReplaceAllString(name[:cut], " "), " -–([")
+	t := strings.Trim(sepRe.ReplaceAllString(before, " "), " -–([")
 	if m := titleYearRe.FindStringSubmatch(t); m != nil && strings.TrimSpace(m[1]) != "" {
 		t = strings.TrimSpace(m[1])
 		p.Year, _ = strconv.Atoi(m[2])

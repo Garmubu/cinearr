@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"strings"
 
+	"cinearr/internal/decision"
 	"cinearr/internal/desktop"
 	"cinearr/internal/i18n"
 	"cinearr/internal/model"
-	"cinearr/internal/parser"
 	"cinearr/internal/player"
 	"cinearr/internal/quality"
 )
@@ -70,7 +70,8 @@ func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice, with str
 			return err
 		}
 		if r.isSeries() {
-			file = episodeFile(content, r.Season, r.Episode)
+			s, _ := a.Store.Series(r.Series)
+			file = episodeFile(content, s, model.EpisodeKey{Season: r.Season, Episode: r.Episode})
 		} else {
 			file = largestVideo(content)
 		}
@@ -227,9 +228,9 @@ func largestVideo(p string) string {
 
 // episodeFile finds the video of one episode in a download (the largest
 // video when no file is named after the episode).
-func episodeFile(p string, season, number int) string {
+func episodeFile(p string, s model.Series, k model.EpisodeKey) string {
 	for _, v := range videosIn(p) {
-		if pe := parser.ParseEpisodeTitle(filepath.Base(v.path)); pe != nil && pe.Covers(season, number) && !pe.FullSeason {
+		if pe := decision.ReadEpisode(filepath.Base(v.path), s, k); pe != nil && pe.Covers(k.Season, k.Episode) && !pe.FullSeason {
 			return v.path
 		}
 	}

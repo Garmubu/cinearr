@@ -3,6 +3,7 @@ package tmdb
 import (
 	"cmp"
 	"strings"
+	"unicode"
 )
 
 // The titles of a film or a series beside its own: alternative titles and
@@ -14,6 +15,7 @@ import (
 type altTitle struct {
 	Title   string `json:"title"`
 	Country string `json:"iso_3166_1"`
+	Type    string `json:"type"` // free text: "Romaji", "short title"…
 }
 
 // translation is a translation of a film (title) or of a series (name).
@@ -95,4 +97,35 @@ func englishTitle(original, language string, alts []altTitle, trs []translation)
 		}
 	}
 	return best
+}
+
+// romajiTitle returns the title used in Japan written in Latin letters: the
+// one marked so, else the first one.
+func romajiTitle(alts []altTitle) string {
+	best := ""
+	for _, t := range alts {
+		title := strings.TrimSpace(t.Title)
+		if t.Country != "JP" || !latin(title) {
+			continue
+		}
+		if kind := strings.ToLower(t.Type); strings.Contains(kind, "romaji") || strings.Contains(kind, "rōmaji") || strings.Contains(kind, "romani") {
+			return title
+		}
+		best = cmp.Or(best, title)
+	}
+	return best
+}
+
+// latin reports whether a title has letters, all of the Latin alphabet.
+func latin(s string) bool {
+	found := false
+	for _, r := range s {
+		if unicode.IsLetter(r) {
+			if !unicode.Is(unicode.Latin, r) {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
 }
