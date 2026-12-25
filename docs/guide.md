@@ -280,6 +280,7 @@ Most sites of the list are YAML definitions of the Prowlarr project, downloaded 
 | Site | Fields |
 |---|---|
 | Xthor | Passkey (profile page of the site). Options: audio language, VF2 search with VFF or VFQ, replacement of MULTI, VOSTFR and SUBFRENCH in the names, anime episodes searched as EXXX, number of pages. |
+| Anidex | None: public site of animes, series only. Options: authorised torrents only, languages. |
 | AvistaZ, PrivateHD, CinemaZ, ExoticaZ, AnimeZ | User name, password and PID (*My Account* or *My Profile* page of the site). The API of these sites is available from the Member rank. |
 | BeyondHD | API key and RSS key (profile of the site). Options: freeleech, Limited UL, Refund or Rewind releases only, types of releases. |
 | BroadcasTheNet | API key. Series only; the API allows 150 requests an hour. |
@@ -289,6 +290,7 @@ Most sites of the list are YAML definitions of the Prowlarr project, downloaded 
 | Knaben | None: a public search engine over many torrent sites, without an account. Its magnet links are used rather than the links to the other sites. |
 | PassThePopcorn | API user and API key (profile of the site). Films only. Options: freeleech only, Golden Popcorn only. |
 | RuTracker.org | User name and password of a free account; the address is `rutracker.org` or `rutracker.net`. Options: Russian letters removed from the titles, magnet links instead of the `.torrent` files, RUS added to the titles, first or all tags moved to the end of the title (see below). |
+| SubsPlease | None: public site of animes subtitled in English, the day they are broadcast. It does not give the number of seeds (1 is shown), nor always the size (then estimated from the resolution). |
 | TorrentDay | Session cookie of the browser (see below). Option: freeleech only. |
 
 For IPTorrents and TorrentDay, sign in to the site in your browser, open its developer tools (F12), reload the page and copy the value of the `Cookie` header of the request to the site; for IPTorrents, copy the `User-Agent` header too. When the session ends, the search says so and the cookie must be copied again.

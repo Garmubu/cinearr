@@ -237,7 +237,7 @@ func content(l language, all []language, base string, stable, beta *update.Relea
 	if beta != nil {
 		p.Credits = append(p.Credits, credit{Beta: true, Link: releasePage(beta), Role: t("In beta"),
 			Name: l.tf("Version %s", beta.Version()),
-			Text: t("A player installed with Cinearr, which puts late subtitles back in sync and finds others during the film. Also: a mark on what you have watched, and an optional cross-seed.")})
+			Text: t("A player installed with Cinearr, which puts late subtitles back in sync and finds others during the film. Also: animes found by their episode number, a mark on what you have watched, and an optional cross-seed.")})
 	}
 
 	get := func(label, asset string) file {
