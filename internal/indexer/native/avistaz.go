@@ -4,7 +4,7 @@ package native
 // ExoticaZ and AnimeZ share one API (api/v1/jackett).
 //
 // Ported from Prowlarr (src/NzbDrone.Core/Indexers/Definitions) at commit
-// 51c6aab6474b4c24578b015a620e46743ea5d78b: Avistaz/AvistazBase.cs,
+// 3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792: Avistaz/AvistazBase.cs,
 // Avistaz/AvistazRequestGenerator.cs, Avistaz/AvistazParserBase.cs,
 // Avistaz/AvistazApi.cs, Avistaz/AvistazSettings.cs, AvistaZ.cs,
 // PrivateHD.cs, CinemaZ.cs, ExoticaZ.cs and AnimeZ.cs.

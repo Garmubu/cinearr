@@ -140,7 +140,7 @@ func btnCall(ctx context.Context, ix *Indexer, p btnQuery, cats catMap) ([]model
 		return nil, err
 	}
 	fmt.Fprintf(&msg, `{"jsonrpc":"2.0","method":"getTorrents","params":%s,"id":%q}`, params, btnID())
-	resp, body, err := ix.doBody(ctx, http.MethodPost, ix.base(), "application/json", msg.Bytes(),
+	resp, body, err := ix.postJSON(ctx, ix.base(), msg.Bytes(),
 		http.Header{"Accept": {"application/json-rpc, application/json"}})
 	if err != nil {
 		return nil, err

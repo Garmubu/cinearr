@@ -285,6 +285,7 @@ Most sites of the list are YAML definitions of the Prowlarr project, downloaded 
 | FileList.io | User name and passkey. Option: freeleech only. |
 | HDBits | User name and passkey. Options: codecs, mediums, origins, freeleech only, file names of the torrents as titles. |
 | IPTorrents | Session cookie and user agent of the browser (see below). Options: freeleech only, order of the results. The *Torrents - Category column* option of the site must be set to *Icons*. |
+| Knaben | None: a public search engine over many torrent sites, without an account. Its magnet links are used rather than the links to the other sites. |
 | PassThePopcorn | API user and API key (profile of the site). Films only. Options: freeleech only, Golden Popcorn only. |
 | TorrentDay | Session cookie of the browser (see below). Option: freeleech only. |
 

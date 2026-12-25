@@ -268,6 +268,24 @@ func TestAvistazErrors(t *testing.T) {
 	}
 }
 
+// The Test button logs in once, and the searches that follow keep its
+// session (AvistazFixture.should_reuse_token_from_login_when_testing).
+func TestAvistazTestKeepsSession(t *testing.T) {
+	ix, f := newAvistaz(t, "avistaz", "avistaz.json", nil)
+	for i := range 2 {
+		q := ix.TestQuery()
+		if i == 1 {
+			q = cardigann.Query{Keywords: "Japan Sinks", Categories: []int{2000}}
+		}
+		if rels, err := ix.Search(context.Background(), q); err != nil || len(rels) != 3 {
+			t.Fatal(len(rels), err)
+		}
+		if f.logins != 1 || len(f.queries) != i+1 {
+			t.Fatalf("%d logins for %d searches", f.logins, len(f.queries))
+		}
+	}
+}
+
 func newXthor(t *testing.T, settings map[string]string) (*Indexer, *[]string) {
 	t.Helper()
 	var mu sync.Mutex
