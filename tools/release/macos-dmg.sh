@@ -22,6 +22,16 @@ sign() { # quiet, unless it fails
 	codesign --force --sign - --timestamp=none "$1" 2> "$work/sign.log" || { cat "$work/sign.log" >&2; exit 1; }
 }
 
+create() { # VOLUME FOLDER IMAGE: hdiutil sometimes fails with "Resource busy"
+	local i
+	for i in 1 2 3; do
+		hdiutil create -volname "$1" -srcfolder "$2" -ov -format UDZO "$3" >"$work/hdiutil.log" 2>&1 && return
+		cat "$work/hdiutil.log" >&2
+		sleep $((i * 5))
+	done
+	return 1
+}
+
 unmount() { # the image stays busy for a moment after the last program it ran
 	local i
 	for i in 1 2 3 4 5; do
@@ -55,7 +65,7 @@ for arch in "$@"; do
 
 	ln -s /Applications "$stage/Applications"
 	dmg="$out/Cinearr-$version-macos-$label.dmg"
-	hdiutil create -quiet -volname "Cinearr $version" -srcfolder "$stage" -ov -format UDZO "$dmg"
+	create "Cinearr $version" "$stage" "$dmg"
 	rm -rf "$stage"
 	ls -l "$dmg"
 
