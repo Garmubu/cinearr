@@ -187,8 +187,20 @@ func TestSearch(t *testing.T) {
 	state := all[50].State()
 	all[50].Close()
 	n.remove(netip.MustParseAddrPort(addrOf(51)))
-	for i := 12; i < 36; i++ { // these are gone
-		n.remove(netip.MustParseAddrPort(addrOf(i)))
+	// 24 others are gone, none of those that keep the announcement: without
+	// them, the peer cannot be found until it is announced again
+	gone := 0
+	for i, s := range all {
+		s.mu.Lock()
+		keeps := s.stored[hash] != nil
+		s.mu.Unlock()
+		if i != 10 && i != 50 && !keeps && gone < 24 {
+			n.remove(netip.MustParseAddrPort(addrOf(i + 1)))
+			gone++
+		}
+	}
+	if gone < 24 {
+		t.Fatalf("only %d nodes gone", gone)
 	}
 	again := n.start(t, addrOf(51), state)
 	waitFor(t, "joined from the saved nodes", func() bool { return again.Nodes() >= 3 })
