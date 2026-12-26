@@ -119,6 +119,11 @@ with sync_playwright() as p:
         out['switch to the series'] = series(pg)
         if not TIMES:
             assert out['switch to the series']['titles'] < 300 and out['switch to the series']['waiting'] <= 1, out
+            # a search that has not started yet is left with the page
+            pg.fill('#lookup', 'Film')
+            pg.click('[data-act=disc-kind][data-kind=movie]')
+            time.sleep(.6)
+            assert pg.query_selector('#disc .drow') and not pg.query_selector('#disc-grid'), 'search of the page left'
         pg.close()
         app.settle()
         app.stop()

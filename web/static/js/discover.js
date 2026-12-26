@@ -49,6 +49,7 @@ const disc = { q: '', page: 0, loading: false, done: false, seen: new Set(), tok
 const DISC_MAX_PAGES = 25;
 
 async function loadDiscover(q) {
+  clearTimeout(lookupTimer); // a search still to start is for the list being replaced
   const box = $('#disc');
   if (!box) return;
   if (!q) { loadRows(); return; }

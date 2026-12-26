@@ -193,7 +193,7 @@ with sync_playwright() as p:
             pg.click('[data-act=disc-kind][data-kind=%s]' % kind); pg.wait_for_selector('#disc .poster[data-kind=%s]' % kind); look('trending ' + kind)
             pg.click('[data-act=disc-mode][data-mode=popular]'); pg.wait_for_selector('#disc .drow'); look('popular ' + kind)
             pg.click('[data-act=disc-mode][data-mode=trending]'); pg.wait_for_selector('#disc .drow')
-            pg.fill('#lookup', 'marqu')
+            pg.fill('#lookup', 'marqu'); pg.wait_for_selector('#disc .drow', state='detached')
             wait_text(pg, '#disc', 'marqué' if show else 'Aucun'); look('search ' + kind)
             # nothing to show on the first page of results: the next one comes all the same
             pg.fill('#lookup', 'two pages')
