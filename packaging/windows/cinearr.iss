@@ -156,12 +156,14 @@ Source: "{#SourceDir}\player\*"; DestDir: "{app}\player"; Flags: ignoreversion r
 
 [Icons]
 ; AppUserModelID: the identity of the window of Cinearr (desktop.AppID), so
-; that the taskbar groups the window with these shortcuts and pins Cinearr,
-; not the browser that draws the window
+; that the taskbar groups the window with these shortcuts
 Name: "{autoprograms}\Cinearr"; Filename: "{app}\cinearr.exe"; Comment: "{cm:AppComment}"; AppUserModelID: "Garmubu.Cinearr"
 Name: "{autodesktop}\Cinearr"; Filename: "{app}\cinearr.exe"; Comment: "{cm:AppComment}"; Tasks: desktopicon; AppUserModelID: "Garmubu.Cinearr"
 
 [Run]
+; WebView2, which draws the window, when the computer does not have it: a
+; failure does not stop the installation (Cinearr tries again when it starts)
+Filename: "{app}\cinearr.exe"; Parameters: "-prepare-window"; Flags: waituntilterminated
 Filename: "{app}\cinearr.exe"; Description: "{cm:LaunchProgram,Cinearr}"; Flags: nowait postinstall skipifsilent
 ; after an update made by update.exe (silent), Cinearr is started again
 Filename: "{app}\cinearr.exe"; Flags: nowait; Check: IsUpdate
@@ -329,7 +331,14 @@ begin
   end;
   if (CurUninstallStep = usPostUninstall) and (DeleteData = 1) then
   begin
-    DelTree(ExpandConstant('{userappdata}\Cinearr'), True, True, True);
+    { the window may take a moment to release its files }
+    Code := 0;
+    while not DelTree(ExpandConstant('{userappdata}\Cinearr'), True, True, True)
+      and DirExists(ExpandConstant('{userappdata}\Cinearr')) and (Code < 20) do
+    begin
+      Sleep(250);
+      Code := Code + 1;
+    end;
     DelTree(ExpandConstant('{app}\data'), True, True, True);
     RemoveDir(ExpandConstant('{app}'));
   end;

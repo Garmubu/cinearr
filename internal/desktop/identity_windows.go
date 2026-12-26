@@ -3,27 +3,21 @@
 package desktop
 
 import (
-	"os"
 	"runtime"
 	"syscall"
-	"time"
 	"unsafe"
 )
 
-// The window of Cinearr is a window of the browser (Edge, Chrome, Brave…):
-// left as it is, the taskbar shows it as the browser, and pinning it pins
-// the browser. Each window of the profile of Cinearr gets its own
-// application identity instead (an AppUserModelID, the one of the shortcut
-// the installer creates), with the command that starts Cinearr again: the
-// taskbar shows it apart, and once pinned it starts Cinearr, as Chromium
-// does for the web applications it installs.
+// The window of Cinearr has an application identity (an AppUserModelID, the
+// one of the shortcut the installer creates), with the command that starts
+// Cinearr again: the taskbar groups them, and once pinned the window starts
+// Cinearr. The pins made when a browser drew the window have the same.
 
 var (
 	shell32                         = syscall.NewLazyDLL("shell32.dll")
 	ole32                           = syscall.NewLazyDLL("ole32.dll")
 	procSHGetPropertyStoreForWindow = shell32.NewProc("SHGetPropertyStoreForWindow")
 	procCoInitializeEx              = ole32.NewProc("CoInitializeEx")
-	procCoUninitialize              = ole32.NewProc("CoUninitialize")
 	procPropVariantClear            = ole32.NewProc("PropVariantClear")
 )
 
@@ -124,17 +118,6 @@ func utf16PtrToString(p unsafe.Pointer) string {
 	return syscall.UTF16ToString(unsafe.Slice((*uint16)(p), n))
 }
 
-// withCOM runs fn on a thread of its own where COM is initialised, as the
-// property stores of the windows want.
-func withCOM(fn func()) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	if hr, _, _ := procCoInitializeEx.Call(0, coinitApartmentThread); int32(hr) >= 0 {
-		defer procCoUninitialize.Call()
-	}
-	fn()
-}
-
 // setIdentity gives a window the identity of Cinearr: the command that
 // starts it again, its name and icon once pinned, and its AppUserModelID
 // (set last, once the others are there). It must run on a thread where
@@ -153,67 +136,4 @@ func setIdentity(hwnd uintptr, exe string) bool {
 		s.set(&pkeyRelaunchIcon, exe+",0") &&
 		s.set(&pkeyAppID, AppID)
 	return s.commit() && ok
-}
-
-// appWindows lists the windows of the browser of profileDir that can have a
-// taskbar button. The browser is found through its profile, never through
-// the process Cinearr started: that one may hand the window over and end,
-// and its number go to another program.
-func appWindows(profileDir string) []uintptr {
-	pid := profileBrowser(profileDir)
-	if pid == 0 {
-		return nil
-	}
-	var out []uintptr
-	for _, h := range topWindows() {
-		if windowPID(h) != pid || windowClass(h) != "Chrome_WidgetWin_1" {
-			continue
-		}
-		if o, _, _ := procGetWindow.Call(h, gwOwner); o != 0 {
-			continue // a menu, a popup
-		}
-		out = append(out, h)
-	}
-	return out
-}
-
-// keepIdentity gives the identity of Cinearr to the windows of its profile
-// as they appear, for as long as Cinearr runs: often while the window is
-// being created (the browser sets its own identity on it), then every few
-// seconds (a window the browser shows later).
-func keepIdentity(profileDir string) {
-	exe, err := os.Executable()
-	if err != nil {
-		return
-	}
-	go withCOM(func() {
-		start := time.Now()
-		for {
-			for _, h := range appWindows(profileDir) {
-				setIdentity(h, exe)
-			}
-			if time.Since(start) < 30*time.Second {
-				time.Sleep(300 * time.Millisecond)
-			} else {
-				time.Sleep(5 * time.Second)
-			}
-		}
-	})
-}
-
-// ShowProfileWindow brings forward the window of the browser that uses
-// profileDir (the window of a Cinearr already running) and reports whether
-// there was one: Cinearr started again from its shortcut shows it rather
-// than opening a second window.
-func ShowProfileWindow(profileDir string) bool {
-	pid := profileBrowser(profileDir)
-	if pid == 0 {
-		return false
-	}
-	h := mainWindow(map[uint32]bool{pid: true})
-	if h == 0 {
-		return false
-	}
-	foreground(h)
-	return true
 }

@@ -10,10 +10,9 @@ import (
 	"unsafe"
 )
 
-// Windows only lets the process the user is working in (here the browser
-// showing Cinearr) put a window in the foreground: a window opened by a
-// program Cinearr starts (the player, the Explorer, update.exe) would open
-// behind. Once the window appears, the input of the calling thread is
+// Windows only lets the process the user is working in put a window in the
+// foreground: a window opened by a program Cinearr starts (the player, the
+// Explorer, update.exe) would open behind. Once the window appears, the input of the calling thread is
 // attached to the one of the foreground window, which lets it hand the
 // foreground over; failing that, the window is at least raised above the
 // others.
@@ -83,7 +82,7 @@ func windowPID(h uintptr) uint32 {
 	return pid
 }
 
-func windowClass(h uintptr) string {
+func windowClassOf(h uintptr) string {
 	buf := make([]uint16, 256)
 	n, _, _ := procGetClassName.Call(h, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
 	return syscall.UTF16ToString(buf[:n])
@@ -193,7 +192,7 @@ func bringNewWindowToFront(class string, before map[uintptr]bool) {
 		deadline := time.Now().Add(10 * time.Second)
 		for time.Now().Before(deadline) {
 			for _, h := range topWindows() {
-				if !before[h] && windowClass(h) == class {
+				if !before[h] && windowClassOf(h) == class {
 					time.Sleep(150 * time.Millisecond)
 					foreground(h)
 					return
@@ -208,7 +207,7 @@ func bringNewWindowToFront(class string, before map[uintptr]bool) {
 func windowsOfClass(class string) map[uintptr]bool {
 	out := map[uintptr]bool{}
 	for _, h := range topWindows() {
-		if windowClass(h) == class {
+		if windowClassOf(h) == class {
 			out[h] = true
 		}
 	}

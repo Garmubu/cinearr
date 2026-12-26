@@ -100,7 +100,7 @@ func main() {
 	// every Cinearr goes, with its window, so that only the new version is
 	// open afterwards (the installer ends the ones that did not stop)
 	update.QuitRunning(data)
-	desktop.CloseProfileWindows(filepath.Join(data, "window"), 5*time.Second)
+	desktop.CloseWindows(data, 5*time.Second)
 	// silent update: progress window only, Cinearr is started again at the end
 	cmd := exec.Command(setup, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/UPDATE", "/DIR="+installDir)
 	if err := cmd.Start(); err != nil {

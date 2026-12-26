@@ -1,6 +1,7 @@
 # Tries the Windows installer (run by release.yml before the release is
 # published): a new installation, an update over each previous installer,
-# the return to it, and the removal. The player is started for real.
+# the return to it, and the removal. The window and the player are opened
+# for real.
 #
 #   test-setup.ps1 -Setup Cinearr-Setup-X.exe [-Previous a.exe, b.exe] [-Shots folder]
 param([Parameter(Mandatory)][string]$Setup, [string[]]$Previous = @(), [string]$Shots = '')
@@ -18,14 +19,22 @@ function Install($exe, [switch]$Update) {
   $a = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$dir`"")
   if ($Update) { $a += '/UPDATE' }
   Run $exe $a
-  Start-Sleep 3
-  Get-Process cinearr -ErrorAction SilentlyContinue | Stop-Process -Force # started again after an update
 }
+function Stop-Cinearr { Start-Sleep 3; Get-Process cinearr -ErrorAction SilentlyContinue | Stop-Process -Force }
 function Uninstall {
   Run (Join-Path $dir 'unins000.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DELETEDATA=no')
   Start-Sleep 5 # its copy removes the last files
   if (Test-Path $dir) { throw "left after the removal: $((Get-ChildItem $dir -Recurse).FullName -join ', ')" }
 }
+# the process of Cinearr whose window is open and drawn by WebView2
+function Window {
+  for ($i = 0; $i -lt 120; $i++) {
+    $p = Get-Process cinearr -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'Cinearr' | Select-Object -First 1
+    if ($p -and (Engines $p.Id)) { return $p }
+    Start-Sleep -Milliseconds 250
+  }
+}
+function Engines($id) { Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' AND ParentProcessId=$id" }
 function Check([bool]$ok, [string]$what) { if ($ok) { "ok    $what" } else { throw "FAILED  $what" } }
 function Files { (Get-ChildItem (Join-Path $dir 'player') -Recurse -File).Count }
 
@@ -38,15 +47,23 @@ $env:CINEARR_TEST_SHOTS = if ($Shots) { New-Item -ItemType Directory -Force $Sho
 go test -count=1 -v -run TestInstalledPlayer ./internal/player ./internal/app
 if ($LASTEXITCODE) { throw 'the installed player does not work' }
 Check ((Files) -eq $source) 'the player wrote nothing in its folder'
+Start-Process (Join-Path $dir 'cinearr.exe')
+$first = Window
+Check ($null -ne $first) 'the window opens'
+Install $Setup -Update
+$second = Window
+Check ($first.HasExited -and $second -and $second.Id -ne $first.Id) 'update: the window is closed, then opened again'
 Uninstall
-Check $true 'removal: nothing left'
+Check ($second.HasExited -and -not (Window)) 'removal: the window is closed, nothing left'
 foreach ($old in $Previous) {
   $name = Split-Path $old -Leaf
   Install $old
   Set-Content (New-Item -Force (Join-Path $dir 'player\config\old-file.lua')) 'x'
   Install $Setup -Update
   Check ((Files) -eq $source) "update over ${name}: $source files, none of an older player"
+  Check ($null -ne (Window)) "update over ${name}: the window opens"
   Install $old -Update
+  Stop-Cinearr
   Check (Test-Path (Join-Path $dir 'cinearr.exe')) "back to ${name}: installed"
   Uninstall
   Check $true "back to $name, then removal: nothing left"
