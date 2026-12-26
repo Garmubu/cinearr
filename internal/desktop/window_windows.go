@@ -36,6 +36,7 @@ const (
 	windowClass = "Cinearr"
 	markClass   = "CinearrMessageWindow"
 
+	startLimit = 60 * time.Second // that the user waits for the installation of WebView2
 	readyLimit = 30 * time.Second // for WebView2 to start
 	maxFailed  = 5                // stops of the engine in a minute
 
@@ -209,9 +210,6 @@ func (w *Window) prepare() bool {
 	return splash(end, w.quit, startLimit) && Engine() != ""
 }
 
-// startLimit is how long the user waits for the installation of WebView2.
-var startLimit = 60 * time.Second
-
 // install installs WebView2; only the log tells how it went.
 func install(limit time.Duration, logf func(format string, args ...any)) {
 	logf("window: WebView2 is missing, installing it")
@@ -254,6 +252,7 @@ func copyStorage(from, to string) error {
 		return err
 	}
 	part := to + ".new"
+	defer os.RemoveAll(part)
 	if err := os.MkdirAll(part, 0o755); err != nil {
 		return err
 	}
@@ -266,7 +265,6 @@ func copyStorage(from, to string) error {
 			err = os.WriteFile(filepath.Join(part, f.Name()), b, 0o644)
 		}
 		if err != nil {
-			_ = os.RemoveAll(part)
 			return err
 		}
 	}
@@ -277,16 +275,14 @@ func copyStorage(from, to string) error {
 func (w *Window) create() (uintptr, error) {
 	registerClasses()
 	p := w.place.fit(screens())
-	maximized, zoom := w.place.Maximized, w.place.Zoom
 	w.place, w.dpi = p, p.DPI
-	w.place.Maximized, w.place.Zoom = maximized, zoom
 	hwnd, _, err := procCreateWindowEx.Call(0, uintptr(unsafe.Pointer(text(windowClass))), uintptr(unsafe.Pointer(text("Cinearr"))), wsOverlappedWindow|wsClipChildren,
 		uintptr(p.Left), uintptr(p.Top), uintptr(p.Right-p.Left), uintptr(p.Bottom-p.Top), 0, 0, 0, 0)
 	if hwnd == 0 {
 		return 0, err
 	}
 	w.hwnd.Store(hwnd)
-	setIcons(w.hwnd.Load(), w.dpi)
+	setIcons(hwnd, w.dpi)
 	w.paint(true)
 	if exe, err := os.Executable(); err == nil {
 		setIdentity(hwnd, exe)
@@ -546,7 +542,7 @@ func (w *Window) message(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 		w.dpi = int32(wp & 0xffff)
 		r := *(**webview2.Rect)(unsafe.Pointer(&lp))
 		procSetWindowPos.Call(hwnd, 0, uintptr(r.Left), uintptr(r.Top), uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top), swpNoZOrder|swpNoActivate)
-		setIcons(w.hwnd.Load(), w.dpi)
+		setIcons(hwnd, w.dpi)
 	case wmSetFocus:
 		if w.view != nil {
 			w.view.Focus()
