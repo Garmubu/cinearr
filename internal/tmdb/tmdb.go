@@ -58,7 +58,6 @@ type Client struct {
 	http     *http.Client
 	mu       sync.Mutex
 	cache    map[string]cached
-	rows     map[string]rowsEntry // Discover rows (rows.go)
 }
 
 type cached struct {
@@ -124,24 +123,18 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 		return json.Unmarshal(e.data, out)
 	}
 	c.mu.Unlock()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return err
+	var status int
+	var data []byte
+	for try := 1; ; try++ {
+		var err error
+		if status, data, err = c.request(ctx, u, bearer); err != nil {
+			return err
+		}
+		if status != http.StatusTooManyRequests || try == maxTries {
+			break
+		}
 	}
-	req.Header.Set("Accept", "application/json")
-	if bearer {
-		req.Header.Set("Authorization", "Bearer "+c.key)
-	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return diag.Quiet(i18n.T("TMDB unreachable"), err) // the address holds the key
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if err != nil {
-		return err
-	}
-	switch resp.StatusCode {
+	switch status {
 	case http.StatusOK:
 		if c.builtin {
 			builtinRefused.Store(false)
@@ -156,7 +149,7 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 	case http.StatusNotFound:
 		return i18n.New("not found on TMDB")
 	default:
-		return fmt.Errorf("TMDB: HTTP %d", resp.StatusCode)
+		return fmt.Errorf("TMDB: HTTP %d", status)
 	}
 	c.mu.Lock()
 	if len(c.cache) > 500 {
@@ -165,6 +158,33 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 	c.cache[u] = cached{time.Now(), data}
 	c.mu.Unlock()
 	return json.Unmarshal(data, out)
+}
+
+// request sends one request, when the gate lets it through.
+func (c *Client) request(ctx context.Context, u string, bearer bool) (status int, data []byte, err error) {
+	leave, err := requests.enter(ctx)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer leave()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	if bearer {
+		req.Header.Set("Authorization", "Bearer "+c.key)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, nil, diag.Quiet(i18n.T("TMDB unreachable"), err) // the address holds the key
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		requests.hold(retryAfter(resp.Header))
+	}
+	data, err = io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	return resp.StatusCode, data, err
 }
 
 // Summary is a search result.

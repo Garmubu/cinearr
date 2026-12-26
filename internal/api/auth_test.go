@@ -52,7 +52,9 @@ func newServer(t *testing.T, serverMode bool) (*httptest.Server, *store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{App: app.New(st, log.New(io.Discard, "", 0)), ServerMode: serverMode, AllowAnyHost: serverMode,
+	a := app.New(st, log.New(io.Discard, "", 0))
+	t.Cleanup(a.Close) // before its folder is removed
+	s := &Server{App: a, ServerMode: serverMode, AllowAnyHost: serverMode,
 		UI: fstest.MapFS{"login.html": {Data: []byte("<html>login</html>")}, "index.html": {Data: []byte("<html>app</html>")}}}
 	if serverMode {
 		if s.Auth, err = auth.Open(dir); err != nil {

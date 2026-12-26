@@ -7,8 +7,10 @@ let lookupTimer = null;
 
 function summaryCard(s, rank) {
   const kind = s.kind || 'movie';
-  return `<div class="poster" data-act="preview" data-id="${s.id}" data-kind="${kind}">
-    <div class="img">${posterImg(s.poster_path, s.title)}${rank ? `<span class="rank" aria-hidden="true">${rank}</span>` : ''}
+  // a poster still to be asked (askPosters): its place stays empty until then
+  const wait = s.posterWait ? ` data-wait="${esc(s.poster_path || '')}" data-lang="${esc(s.original_language)}"` : '';
+  return `<div class="poster" data-act="preview" data-id="${s.id}" data-kind="${kind}"${wait}>
+    <div class="img">${wait ? '' : posterImg(s.poster_path, s.title)}${rank ? `<span class="rank" aria-hidden="true">${rank}</span>` : ''}
       ${s.inLibrary ? `<span class="badge lib">${esc((kind === 'movie' && STATUS()[s.status]) || t('In library'))}</span>` :
         `${s.upcoming ? `<span class="badge wanted">${esc(kind === 'tv' ? t('Not aired yet') : t('Not released yet'))}</span>` : ''}<button class="primary small add" data-act="add" data-id="${s.id}" data-kind="${kind}">${ICON.plus}${esc(t('Add'))}</button>`}
     </div>
@@ -47,6 +49,7 @@ const disc = { q: '', page: 0, loading: false, done: false, seen: new Set(), tok
 const DISC_MAX_PAGES = 25;
 
 async function loadDiscover(q) {
+  clearTimeout(lookupTimer); // a search still to start is for the list being replaced
   const box = $('#disc');
   if (!box) return;
   if (!q) { loadRows(); return; }
@@ -112,8 +115,8 @@ async function loadMoreDiscover() {
 
 // loadRows shows, when nothing is searched, the rows of the tab: the top 10
 // of the week (Trending) and the top 10 of each genre, numbered. The rows
-// come ready from the server (one search per genre); the posters load as
-// they come into view.
+// come ready from the server, which keeps them; the posters it does not know
+// yet are asked afterwards. The series are prepared behind the films.
 async function loadRows() {
   const box = $('#disc');
   if (!box) return;
@@ -122,9 +125,13 @@ async function loadRows() {
   disc.q = '';
   if (disc.observer) disc.observer.disconnect();
   $('#disc-title').textContent = '';
-  setLoading(box);
+  box.innerHTML = '';
+  // rows already known come at once: no spinner for them
+  const spinner = setTimeout(() => { if (token === disc.token) setLoading(box); }, 150);
+  const kind = discoverKind;
+  const mode = discoverMode;
   try {
-    const r = await api('GET', `/discover/rows?kind=${discoverKind}&type=${discoverMode}`);
+    const r = await api('GET', `/discover/rows?kind=${kind}&type=${mode}`).finally(() => clearTimeout(spinner));
     if (token !== disc.token || !$('#disc')) return;
     // a genre with nothing to show is left out
     const rows = (r.rows || []).filter((row) => row.error || row.items.length);
@@ -132,11 +139,61 @@ async function loadRows() {
       ${row.error ? `<div class="drow-error muted">${esc(cap(row.error))} <button class="small" data-act="disc-retry">${esc(t('Retry'))}</button></div>` :
         `<div class="drow-items">${row.items.map((x, i) => summaryCard(x, i + 1)).join('')}</div>`}
     </section>`).join('') : `<p class="muted">${esc(t('Nothing for now.'))}</p>`;
+    askPosters(box, kind, token);
+    if (kind === 'movie') prepareSeries(mode);
   } catch (e) {
     if (token !== disc.token) return;
     box.innerHTML = `<div class="empty">${ICON.film}<h2>${esc(t('Could not query TMDB'))}</h2><p>${esc(e.message)}</p><p><a href="#/settings/general">${esc(t('Check the TMDB key'))}</a></p>
       <p><button data-act="disc-retry">${esc(t('Retry'))}</button></p></div>`;
   }
+}
+
+// askPosters asks for the posters of the cards that wait for one, a row at a
+// time and those on screen first, until another list takes their place.
+function askPosters(box, kind, token) {
+  const rows = $$('.drow', box);
+  const asked = new Set();
+  const onScreen = (row) => {
+    const r = row.getBoundingClientRect();
+    const v = $('#view').getBoundingClientRect();
+    return r.bottom > v.top && r.top < v.bottom;
+  };
+  const next = async () => {
+    while (rows.length && token === disc.token && box.isConnected) {
+      const row = rows.splice(Math.max(rows.findIndex(onScreen), 0), 1)[0];
+      const cards = $$('.poster[data-wait]', row).filter((c) => !asked.has(c.dataset.id));
+      if (!cards.length) continue;
+      cards.forEach((c) => asked.add(c.dataset.id));
+      let found = {};
+      try {
+        found = (await api('GET', `/discover/posters?kind=${kind}&titles=${cards.map((c) => `${c.dataset.id}:${c.dataset.lang}`).join(',')}`)).posters;
+      } catch (e) { /* the translated posters are shown */ }
+      cards.forEach((c) => showPoster(box, c.dataset.id, found[c.dataset.id]));
+    }
+  };
+  next();
+  next();
+}
+
+// showPoster fills the cards of a title that wait for its poster: path, else
+// the one given with the list.
+function showPoster(box, id, path) {
+  $$(`.poster[data-wait][data-id="${id}"]`, box).forEach((c) => {
+    $('.img', c).insertAdjacentHTML('afterbegin', posterImg(path || c.dataset.wait, $('.t', c).textContent));
+    c.removeAttribute('data-wait');
+  });
+}
+
+// prepareSeries has the server load the same tab of the series, behind the
+// films, then puts the images of its first rows in the cache of the browser:
+// the switch to the series is immediate.
+async function prepareSeries(mode) {
+  try {
+    const r = await api('GET', `/discover/rows?kind=tv&type=${mode}&ahead=1`);
+    r.rows.slice(0, 3).forEach((row) => row.items.forEach((x) => {
+      if (x.poster_path && !x.posterWait) { const img = new Image(); img.fetchPriority = 'low'; img.src = IMG(x.poster_path); }
+    }));
+  } catch (e) { /* loaded when the tab opens */ }
 }
 
 // addMovie adds the film to the library; the search starts only when the

@@ -3,7 +3,8 @@
 #   1. series_api.py  - the series flow through the API
 #   2. drive_ui.py    - the whole interface with Playwright (setup wizard,
 #                       films, series, settings, reset)
-#   3. server_ui.py   - the server mode (CINEARR_SERVER=1): login, forced
+#   3. discover_ui.py - Discover with a slow TMDB, restarts included
+#   4. server_ui.py   - the server mode (CINEARR_SERVER=1): login, forced
 #                       change of the password, account, sign-out
 # Needs Python 3 and Playwright: pip install playwright && playwright install chromium
 set -e
@@ -33,5 +34,6 @@ stop
 start
 python3 tools/e2e/drive_ui.py
 stop
+python3 tools/e2e/discover_ui.py
 go build -o bin/cinearr-e2e ./cmd/cinearr
 python3 tools/e2e/server_ui.py

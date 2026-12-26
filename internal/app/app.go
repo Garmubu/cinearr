@@ -39,6 +39,7 @@ type App struct {
 	engine          *bt.Session // the integrated torrent client, once chosen
 	tm              *tmdb.Client
 	tmKey           string
+	discover        *tmdb.Discover
 	subProvs        []subtitles.Provider
 	subKey          string
 	busy            map[int]string       // movie id -> running task
@@ -85,6 +86,8 @@ func New(st *store.Store, logger *log.Logger) *App {
 		missing:    map[string]int{},
 		imported:   map[string]time.Time{},
 		playings:   map[*playing]bool{},
+		// in a folder of its own: the backups do not need it
+		discover: tmdb.NewDiscover(filepath.Join(st.Dir(), "cache", "discover.json"), logger.Printf),
 	}
 }
 
@@ -195,9 +198,10 @@ func (a *App) TestClient(ctx context.Context, s dlclient.Settings) (dlclient.Cli
 	return c, res, err
 }
 
-// Close stops the integrated client, if it runs: the trackers are told and
-// the state of its torrents is saved.
+// Close stops the work in progress and the integrated client, if it runs:
+// the trackers are told and the state of its torrents is saved.
 func (a *App) Close() {
+	a.discover.Close()
 	a.stopFollowing()
 	if e := a.Engine(); e != nil {
 		e.Close()
@@ -216,6 +220,9 @@ func (a *App) TMDB() *tmdb.Client {
 	}
 	return a.tm
 }
+
+// Discover gives the rows of the Discover page.
+func (a *App) Discover() *tmdb.Discover { return a.discover }
 
 // SubtitleProviders returns the configured providers.
 func (a *App) SubtitleProviders() []subtitles.Provider {

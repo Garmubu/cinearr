@@ -1,11 +1,13 @@
 package tmdb
 
 import (
+	"cmp"
 	"context"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Posters are shown in the original language of the film or series, not
@@ -23,30 +25,110 @@ type imageList struct {
 	} `json:"posters"`
 }
 
-// posterMemo remembers the poster chosen for each title for the life of
-// the process (posters rarely change), on top of the 30-minute cache.
-type posterMemo struct {
-	mu sync.Mutex
-	m  map[string]string
+// posterTTL is how long a poster is kept before TMDB is asked again: they
+// rarely change.
+const posterTTL = 7 * 24 * time.Hour
+
+// poster is the poster chosen for a title.
+type poster struct {
+	Path string    `json:"path"` // "": TMDB has none in the original language, nor without text
+	At   time.Time `json:"at"`
 }
 
-func (p *posterMemo) get(k string) (string, bool) {
+// posterMemo remembers the poster chosen for each title, on top of the
+// 30-minute cache. Those of the Discover page are also kept in its file
+// (discover.go).
+type posterMemo struct {
+	mu    sync.Mutex
+	m     map[string]poster
+	asked map[string]*posterCall // being asked to TMDB
+}
+
+// posterCall is a poster being asked: the others who want it wait for done.
+type posterCall struct {
+	done chan struct{}
+	err  error
+	left bool // the one who asked has gone away before the answer
+}
+
+// get returns the poster of a title, however old.
+func (p *posterMemo) get(k string) (poster, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	v, ok := p.m[k]
 	return v, ok
 }
 
-func (p *posterMemo) put(k, v string) {
+// put remembers a poster, unless a more recent one is known.
+func (p *posterMemo) put(k string, v poster) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.m == nil || len(p.m) > 5000 {
-		p.m = map[string]string{}
+		p.m = map[string]poster{}
 	}
-	p.m[k] = v
+	if !p.m[k].At.After(v.At) {
+		p.m[k] = v
+	}
+}
+
+// find returns the poster of a title, asked with ask when it is not known or
+// too old. Several requests for the same title at the same time make one.
+// When TMDB does not answer, an old poster is better than none.
+func (p *posterMemo) find(ctx context.Context, k string, ask func() (string, error)) (string, error) {
+	for {
+		p.mu.Lock()
+		known, ok := p.m[k]
+		if ok && time.Since(known.At) < posterTTL {
+			p.mu.Unlock()
+			return known.Path, nil
+		}
+		call := p.asked[k]
+		if call == nil {
+			call = &posterCall{done: make(chan struct{})}
+			if p.asked == nil {
+				p.asked = map[string]*posterCall{}
+			}
+			p.asked[k] = call
+			p.mu.Unlock()
+			path, err := ask()
+			if err == nil {
+				p.put(k, poster{path, time.Now()})
+			}
+			p.mu.Lock()
+			delete(p.asked, k)
+			p.mu.Unlock()
+			call.err, call.left = err, ctx.Err() != nil
+			close(call.done)
+			if err != nil && ok {
+				return known.Path, nil
+			}
+			return path, err
+		}
+		p.mu.Unlock()
+		select {
+		case <-call.done:
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+		if call.err != nil && !call.left {
+			if ok {
+				return known.Path, nil
+			}
+			return "", call.err
+		}
+	}
 }
 
 var posters posterMemo
+
+func posterKey(tv bool, id int) string { return kindOf(tv) + ":" + strconv.Itoa(id) }
+
+func kindOf(tv bool) string {
+	if tv {
+		return "tv"
+	}
+	return "movie"
+}
 
 // interfaceLanguage is the ISO 639-1 code of the language of the pages
 // ("fr" for "fr-FR").
@@ -60,13 +142,30 @@ func (c *Client) interfaceLanguage() string {
 // When the original language is the one of the pages, current is already
 // the right poster.
 func (c *Client) OriginalPoster(ctx context.Context, tv bool, id int, original, current string) string {
-	if original == "" || strings.EqualFold(original, c.interfaceLanguage()) {
+	if c.localPoster(original) {
 		return current
 	}
 	if p, err := c.LookupOriginalPoster(ctx, tv, id, original); err == nil && p != "" {
 		return p
 	}
 	return current
+}
+
+// localPoster reports whether the poster TMDB gives with the pages is
+// already the right one for a title of this original language.
+func (c *Client) localPoster(original string) bool {
+	return original == "" || strings.EqualFold(original, c.interfaceLanguage())
+}
+
+// Poster returns the poster to show for a title of a list, without any
+// request; known is false when TMDB must be asked first (OriginalPoster),
+// path being then the one to show if it cannot answer.
+func (c *Client) Poster(tv bool, s Summary) (path string, known bool) {
+	if c.localPoster(s.OriginalLanguage) {
+		return s.PosterPath, true
+	}
+	p, known := posters.get(posterKey(tv, s.ID))
+	return cmp.Or(p.Path, s.PosterPath), known
 }
 
 // LookupOriginalPoster returns the best poster of a title in its original
@@ -76,17 +175,13 @@ func (c *Client) LookupOriginalPoster(ctx context.Context, tv bool, id int, orig
 	if id == 0 || original == "" || !c.Configured() {
 		return "", nil
 	}
-	kind := "movie"
-	if tv {
-		kind = "tv"
-	}
-	key := kind + ":" + strconv.Itoa(id)
-	if p, ok := posters.get(key); ok {
-		return p, nil
-	}
+	return posters.find(ctx, posterKey(tv, id), func() (string, error) { return c.askPoster(ctx, tv, id, original) })
+}
+
+func (c *Client) askPoster(ctx context.Context, tv bool, id int, original string) (string, error) {
 	var imgs imageList
 	q := url.Values{"language": {original}, "include_image_language": {original + ",null"}}
-	if err := c.get(ctx, "/"+kind+"/"+strconv.Itoa(id)+"/images", q, &imgs); err != nil {
+	if err := c.get(ctx, "/"+kindOf(tv)+"/"+strconv.Itoa(id)+"/images", q, &imgs); err != nil {
 		return "", err // not remembered: tried again next time
 	}
 	best, bestScore := "", -1.0
@@ -104,7 +199,6 @@ func (c *Client) LookupOriginalPoster(ctx context.Context, tv bool, id int, orig
 			best, bestScore = p.FilePath, score
 		}
 	}
-	posters.put(key, best)
 	return best, nil
 }
 
@@ -115,7 +209,7 @@ func (c *Client) OriginalPosters(ctx context.Context, tv bool, list []Summary) {
 	var wg sync.WaitGroup
 	for i := range list {
 		s := &list[i]
-		if s.OriginalLanguage == "" || strings.EqualFold(s.OriginalLanguage, c.interfaceLanguage()) {
+		if c.localPoster(s.OriginalLanguage) {
 			continue
 		}
 		wg.Add(1)
