@@ -54,7 +54,7 @@ internal/
   dlclient/             torrent clients behind one interface; builtin.go is the integrated one; crossseed.go adds paused torrents over existing data (never used by Add)
   bt/                   integrated BitTorrent client: session.go (queue, one download at a time), runner.go (loop of a torrent), storage.go (files, single writer), udp.go (UDP port shared by the DHT and µTP, search in the DHT), pex.go (exchange of peers); dht/: our node of the DHT; mse/: encryption of the connections; utp/: connections over UDP (µTP)
   crossseed/            comparison of two torrents, records, reports and pace of the requests of the cross-seed
-  tmdb/, lists/         TMDB client; import lists (Radarr's and Sonarr's)
+  tmdb/, lists/         TMDB client (gate.go: pace of the requests; discover.go: rows of Discover kept in cache/discover.json, with the posters of posters.go); import lists (Radarr's and Sonarr's)
   subtitles/            Bazarr scores, provider catalog, providers, language of a file name or of a text
   mediainfo/            subtitle tracks inside a video (Matroska and MP4), no external tool
   player/               detection, launch and installation of the players; cinearr.go: the Cinearr player, engine*.go: what it needs of the system; mpvipc/: JSON interface of mpv
@@ -138,7 +138,7 @@ tools/                  e2e/ (end-to-end harness), release/ (package.sh, macos-d
 
 - `internal/parser/testdata/radarr_cases.json` holds 683 cases extracted from Radarr's NUnit fixtures: they must all pass.
 - `internal/app` and `internal/api` tests start from `testApp`, `useTMDB` and `fakeQBittorrent` (`helpers_test.go`), and `newServer` (`auth_test.go`).
-- `tools/e2e/main.go` starts the real application on `127.0.0.1:7980` with a fake TMDB, a fake Cardigann tracker (including a malicious release), fake qBittorrent and Transmission that “download” sparse files, and a real seed for the integrated client (`swarm.go`); `fakebin/vlc` is a fake player that records its arguments. `make e2e` runs `series_api.py` (series through the API), `drive_ui.py` (the whole interface, in French; any console error fails) and `server_ui.py` (server mode).
+- `tools/e2e/main.go` starts the real application on `127.0.0.1:7980` with a fake TMDB, a fake Cardigann tracker (including a malicious release), fake qBittorrent and Transmission that “download” sparse files, and a real seed for the integrated client (`swarm.go`); `fakebin/vlc` is a fake player that records its arguments. `make e2e` runs `series_api.py` (series through the API), `drive_ui.py` (the whole interface, in French; any console error fails), `discover_ui.py` (Discover with a slow TMDB, restarts included) and `server_ui.py` (server mode).
 - `CINEARR_TEST_LIBTORRENT=<Python with the module libtorrent> go test -run TestLibtorrent ./internal/bt` exchanges torrents with libtorrent, the engine of qBittorrent (`python3-libtorrent` on Debian). The tests set `dht.Bootstrap` to nil: they never use the real DHT.
 - The strict CSP forbids Playwright's `wait_for_function`: wait for a selector or a text.
 

@@ -33,8 +33,12 @@ import (
 func main() {
 	addr := flag.String("addr", "127.0.0.1:7980", "UI address")
 	root := flag.String("root", filepath.Join(os.TempDir(), "cinearr-e2e"), "work folder")
+	keep := flag.Bool("keep", false, "keep the data of the last run (a restart)")
+	slow := flag.Duration("slow-tmdb", 0, "use the TMDB of discover_ui.py, which answers after this time")
 	flag.Parse()
-	_ = os.RemoveAll(*root)
+	if !*keep {
+		_ = os.RemoveAll(*root)
+	}
 	dataDir := filepath.Join(*root, "data")
 	dlDir := filepath.Join(*root, "downloads")
 	_ = os.MkdirAll(filepath.Join(dataDir, "definitions", "custom"), 0o755)
@@ -44,6 +48,9 @@ func main() {
 	if os.Getenv("E2E_DEMO") != "" { // README screenshots: open films and public-domain classics
 		tmdbHandler = demoTMDB()
 		releases, tvReleases = demoReleases()
+	}
+	if *slow > 0 {
+		tmdbHandler = slowTMDB(*slow)
 	}
 	tmdbURL := serve(tmdbHandler)
 	trackerURL := serve(fakeTracker())
@@ -70,7 +77,7 @@ func main() {
 		log.Fatal(err)
 	}
 	info, _ := json.Marshal(map[string]string{"qbit": qbitURL, "transmission": trURL, "tracker": trackerURL, "library": filepath.Join(*root, "library"),
-		"series": filepath.Join(*root, "series"), "data": dataDir, "lists": listsURL,
+		"series": filepath.Join(*root, "series"), "data": dataDir, "lists": listsURL, "tmdb": tmdbURL,
 		"realTorrent": trackerURL + "/real.torrent", "btDownloads": filepath.Join(*root, "bt-downloads")})
 	fmt.Println("E2E", string(info))
 	log.Fatal(http.Serve(ln, srv.Handler()))

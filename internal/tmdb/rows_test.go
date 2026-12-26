@@ -126,8 +126,8 @@ func fakeDiscover(calls *[]string, mu *sync.Mutex) *httptest.Server {
 }
 
 // Every row is its own search and holds ten titles, completed with wider
-// searches when needed; the rows are kept six hours per language.
-func TestDiscoverRows(t *testing.T) {
+// searches when needed.
+func TestFetchRows(t *testing.T) {
 	var calls []string
 	var mu sync.Mutex
 	srv := fakeDiscover(&calls, &mu)
@@ -136,7 +136,7 @@ func TestDiscoverRows(t *testing.T) {
 	APIBase = srv.URL
 	defer func() { APIBase = old }()
 	c := New("key", "fr-FR")
-	rows := c.DiscoverRows(context.Background(), false, "trending", rowsNow)
+	rows := c.fetchRows(context.Background(), false, "trending", rowsNow)
 	if len(rows) != 7 || rows[0].Key != "top" || rows[1].Key != "action" || rows[2].Title != "Animation" || rows[3].Title != "Comédie" {
 		t.Fatalf("rows: %+v", rows)
 	}
@@ -171,25 +171,9 @@ func TestDiscoverRows(t *testing.T) {
 	if h := byKey["horror"]; h[2].ID != 27000+100+2 || h[3].ID != 550 {
 		t.Errorf("horror: %v", h)
 	}
-	mu.Lock()
-	n := len(calls)
-	mu.Unlock()
-	// kept: no new request; another language asks again
-	c.DiscoverRows(context.Background(), false, "trending", rowsNow.Add(time.Hour))
-	mu.Lock()
-	if len(calls) != n {
-		t.Errorf("cached rows asked again: %d requests", len(calls)-n)
-	}
-	mu.Unlock()
-	New("key", "en-US").DiscoverRows(context.Background(), false, "trending", rowsNow)
-	mu.Lock()
-	if len(calls) == n {
-		t.Error("another language served from the cache")
-	}
-	mu.Unlock()
-	// a failing TMDB: every row says so, nothing is kept
+	// a failing TMDB: every row says so
 	srv.Close()
-	rows = New("key", "de-DE").DiscoverRows(context.Background(), false, "popular", rowsNow)
+	rows = New("key", "de-DE").fetchRows(context.Background(), false, "popular", rowsNow)
 	if len(rows) != 6 || rows[0].Error == "" {
 		t.Fatalf("offline rows: %+v", rows)
 	}

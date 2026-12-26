@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"cinearr/internal/i18n"
 	"cinearr/internal/tmdb"
 )
 
@@ -16,6 +18,7 @@ import (
 func (s *Server) discoverRoutes(h handle) {
 	h("GET /api/discover", s.discover)
 	h("GET /api/discover/rows", s.discoverRows)
+	h("GET /api/discover/posters", s.discoverPosters)
 	h("GET /api/lookup", s.lookup)
 	h("GET /api/tmdb/tv/{id}", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
 		return s.App.TMDB().TV(ctx, id)
@@ -31,12 +34,20 @@ type summaryOut struct {
 	Status    string `json:"status,omitempty"`
 	Upcoming  bool   `json:"upcoming,omitempty"` // not released yet
 	Kind      string `json:"kind"`               // movie or tv
+	// PosterWait: the poster is still to be asked (GET /api/discover/posters);
+	// the one given here is only for when TMDB has no other
+	PosterWait bool `json:"posterWait,omitempty"`
 }
 
 // annotate marks the titles already in the library and shows the posters
 // in the original language of each title.
 func (s *Server) annotate(ctx context.Context, list []tmdb.Summary, tv bool) []summaryOut {
 	s.App.TMDB().OriginalPosters(ctx, tv, list)
+	return s.mark(list, tv)
+}
+
+// mark marks the titles already in the library and those not released yet.
+func (s *Server) mark(list []tmdb.Summary, tv bool) []summaryOut {
 	lib := map[int]string{}
 	if tv {
 		for _, x := range s.App.Store.AllSeries() {
@@ -57,7 +68,9 @@ func (s *Server) annotate(ctx context.Context, list []tmdb.Summary, tv bool) []s
 }
 
 // discoverRows returns the rows of a tab of Discover (top 10 per genre),
-// marked like the other lists; when TMDB gave no row at all, its error.
+// marked like the other lists, without waiting for the posters; when TMDB
+// gave no row at all, its error. With ahead=1, the tab is prepared, posters
+// included, behind what the user is waiting for.
 func (s *Server) discoverRows(w http.ResponseWriter, r *http.Request) (any, error) {
 	tv := r.URL.Query().Get("kind") == "tv"
 	mode := "popular"
@@ -70,7 +83,14 @@ func (s *Server) discoverRows(w http.ResponseWriter, r *http.Request) (any, erro
 		Items []summaryOut `json:"items"`
 		Error string       `json:"error,omitempty"`
 	}
-	rows := s.App.TMDB().DiscoverRows(r.Context(), tv, mode, time.Now())
+	c, read := s.App.TMDB(), s.App.Discover().Rows
+	if r.URL.Query().Get("ahead") == "1" {
+		read = s.App.Discover().Ahead
+	}
+	rows, err := read(r.Context(), c, tv, mode)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]rowOut, 0, len(rows))
 	var firstErr string
 	ok := false
@@ -81,13 +101,48 @@ func (s *Server) discoverRows(w http.ResponseWriter, r *http.Request) (any, erro
 		if row.Error == "" {
 			ok = true
 		}
-		out = append(out, rowOut{Key: row.Key, Title: row.Title, Items: s.annotate(r.Context(), row.Items, tv), Error: row.Error})
+		items := s.mark(row.Items, tv)
+		for i := range items {
+			path, known := c.Poster(tv, items[i].Summary)
+			items[i].PosterPath, items[i].PosterWait = path, !known
+		}
+		out = append(out, rowOut{Key: row.Key, Title: row.Title, Items: items, Error: row.Error})
 	}
 	if !ok && firstErr != "" {
 		return nil, errors.New(firstErr)
 	}
 	return map[string]any{"rows": out}, nil
 }
+
+// maxPosters is the most posters given at once (a row has ten titles).
+const maxPosters = 20
+
+// discoverPosters gives the posters, in the original language, of titles of
+// the rows (titles=129:ja,27205:en), by TMDB id. A title without such a
+// poster, or that TMDB could not give, is left out.
+func (s *Server) discoverPosters(w http.ResponseWriter, r *http.Request) (any, error) {
+	tv := r.URL.Query().Get("kind") == "tv"
+	var list []tmdb.Summary
+	for _, t := range strings.Split(r.URL.Query().Get("titles"), ",") {
+		id, language, _ := strings.Cut(t, ":")
+		n, err := strconv.Atoi(id)
+		if err != nil || n <= 0 || !languageCode.MatchString(language) || len(list) == maxPosters {
+			return nil, i18n.New("invalid identifier")
+		}
+		list = append(list, tmdb.Summary{ID: n, OriginalLanguage: language})
+	}
+	s.App.TMDB().OriginalPosters(r.Context(), tv, list)
+	out := map[string]string{}
+	for _, x := range list {
+		if x.PosterPath != "" {
+			out[strconv.Itoa(x.ID)] = x.PosterPath
+		}
+	}
+	return map[string]any{"posters": out}, nil
+}
+
+// languageCode is a language as TMDB gives it (ISO 639-1).
+var languageCode = regexp.MustCompile(`^[a-z]{2,3}$`)
 
 func (s *Server) discover(w http.ResponseWriter, r *http.Request) (any, error) {
 	c := s.App.TMDB()

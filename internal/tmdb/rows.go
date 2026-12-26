@@ -2,14 +2,11 @@ package tmdb
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"cinearr/internal/i18n"
 )
 
 // The Discover page shows, when nothing is searched, rows of ten titles:
@@ -23,11 +20,7 @@ import (
 // RowSize is the number of titles of a row.
 const RowSize = 10
 
-const (
-	rowMaxPages = 3             // pages read per search to fill a row
-	rowsTTL     = 6 * time.Hour // rows kept per tab, kind, language and choice of ShowAdult
-	rowsWorkers = 6             // rows asked to TMDB at the same time
-)
+const rowMaxPages = 3 // pages read per search to fill a row
 
 // rowDef is a row of the Discover page.
 type rowDef struct {
@@ -56,17 +49,12 @@ var tvRowDefs = []rowDef{
 	{key: "family", genres: []int{10751}, label: "Family"},
 }
 
-// Row is a row of the Discover page, ready to show.
+// Row is a row of the Discover page.
 type Row struct {
 	Key   string    `json:"key"`
-	Title string    `json:"title"`
+	Title string    `json:"title,omitempty"` // from TMDB, else the label of the row (labelled)
 	Items []Summary `json:"items"`
 	Error string    `json:"error,omitempty"`
-}
-
-type rowsEntry struct {
-	at   time.Time
-	rows []Row
 }
 
 // rowDefs returns the rows of a tab ("trending" or "popular").
@@ -140,10 +128,6 @@ func discoverSteps(def rowDef, tv bool, mode string, now time.Time) []url.Values
 
 // genreNames returns the names of the genres in the language of the pages.
 func (c *Client) genreNames(ctx context.Context, tv bool) map[int]string {
-	kind := "movie"
-	if tv {
-		kind = "tv"
-	}
 	var r struct {
 		Genres []struct {
 			ID   int    `json:"id"`
@@ -151,7 +135,7 @@ func (c *Client) genreNames(ctx context.Context, tv bool) map[int]string {
 		} `json:"genres"`
 	}
 	out := map[int]string{}
-	if err := c.get(ctx, "/genre/"+kind+"/list", nil, &r); err == nil {
+	if err := c.get(ctx, "/genre/"+kindOf(tv)+"/list", nil, &r); err == nil {
 		for _, g := range r.Genres {
 			out[g.ID] = g.Name
 		}
@@ -206,66 +190,38 @@ func (c *Client) fillRow(ctx context.Context, def rowDef, tv bool, mode string, 
 	return out, nil
 }
 
-// DiscoverRows returns the rows of a tab of the Discover page ("trending"
-// or "popular"), kept six hours. A row that TMDB could not give carries
-// its error; the others are shown anyway (and the tab is not kept).
-func (c *Client) DiscoverRows(ctx context.Context, tv bool, mode string, now time.Time) []Row {
-	key := fmt.Sprintf("%v|%s|%s|%v", tv, mode, c.language, c.adult)
-	c.mu.Lock()
-	if e, ok := c.rows[key]; ok && now.Sub(e.at) < rowsTTL {
-		c.mu.Unlock()
-		return copyRows(e.rows)
-	}
-	c.mu.Unlock()
-
+// fetchRows asks TMDB for the rows of a tab of the Discover page ("trending"
+// or "popular"). A row that TMDB could not give carries its error.
+func (c *Client) fetchRows(ctx context.Context, tv bool, mode string, now time.Time) []Row {
 	defs := rowDefs(tv, mode)
 	rows := make([]Row, len(defs))
-	names := c.genreNames(ctx, tv)
-	sem := make(chan struct{}, rowsWorkers)
+	var names map[int]string
 	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		names = c.genreNames(ctx, tv)
+	}()
 	for i, d := range defs {
-		// the name TMDB gives in the language of the pages, except for the
-		// composed labels (top 10, action and adventure)
-		rows[i] = Row{Key: d.key, Title: i18n.T(d.label)}
-		if len(d.genres) == 1 && d.key != "action" && names[d.genres[0]] != "" {
-			rows[i].Title = names[d.genres[0]]
-		}
+		rows[i].Key = d.key
 		wg.Add(1)
-		go func(i int, d rowDef) {
+		go func() {
 			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
 			items, err := c.fillRow(ctx, d, tv, mode, now)
 			if err != nil {
 				rows[i].Error = err.Error()
 				items = []Summary{}
 			}
 			rows[i].Items = items
-		}(i, d)
+		}()
 	}
 	wg.Wait()
-	failed := false
-	for _, r := range rows {
-		if r.Error != "" {
-			failed = true
+	for i, d := range defs {
+		// the name TMDB gives in the language of the pages, except for the
+		// composed labels (top 10, action and adventure)
+		if len(d.genres) == 1 && d.key != "action" {
+			rows[i].Title = names[d.genres[0]]
 		}
-	}
-	if !failed {
-		c.mu.Lock()
-		if c.rows == nil {
-			c.rows = map[string]rowsEntry{}
-		}
-		c.rows[key] = rowsEntry{now, copyRows(rows)}
-		c.mu.Unlock()
 	}
 	return rows
-}
-
-func copyRows(rows []Row) []Row {
-	out := make([]Row, len(rows))
-	for i, r := range rows {
-		out[i] = r
-		out[i].Items = append([]Summary(nil), r.Items...)
-	}
-	return out
 }
