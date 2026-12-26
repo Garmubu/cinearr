@@ -125,10 +125,7 @@ func TestCloseBrowserWindow(t *testing.T) {
 	if profileBrowser(profile+"-other") != 0 {
 		t.Error("another profile matched")
 	}
-	time.Sleep(2 * time.Second) // the window shows
-	if !ShowWindow(dir) {
-		t.Error("the window of the older version was not found")
-	}
+	until(t, "the window of the older version", func() bool { return ShowWindow(dir) })
 	if ShowWindow(dir + "-other") {
 		t.Error("a window found for another folder")
 	}
