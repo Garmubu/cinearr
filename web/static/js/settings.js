@@ -72,7 +72,7 @@ function generalTab(s) {
       ? t('Optional: Cinearr provides its own key. If it ever stops working, enter yours here (API v3 key or v4 read access token, free on <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>).')
       : t('API v3 key or v4 read access token, free on <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>. TMDB also provides the IMDb IDs.'), 'password')}
     ${select(s, 'language', t('Language of the film pages'), LANGS)}
-    ${check(s, 'includeAdult', t('Show adult content'), t('Also shows the films and series that TMDB marks as pornographic, in the search and in Discover.'))}
+    ${check(s, 'includeAdult', t('Show adult content'))}
     </div>
     <div class="card"><h2>${esc(t('Proxy (VPN)'))}</h2><p class="card-sub">${esc(t('Routes searches through a proxy to reach sites blocked in your country. Most VPN services provide a SOCKS5 or HTTP proxy; the address, port and credentials are listed in your account area. Host names are resolved by the proxy. Leave empty if your VPN already covers the whole computer.'))}</p>
     ${select(s, 'proxy.type', t('Proxy'), [['', t('None (direct connection)')], ['socks5', 'SOCKS5'], ['http', 'HTTP / HTTPS']])}
