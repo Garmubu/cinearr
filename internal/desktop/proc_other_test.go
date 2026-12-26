@@ -11,16 +11,17 @@ import (
 
 // A browser using a profile of its own (the window of Cinearr) is found
 // through its profile and closed.
-func TestCloseProfileWindows(t *testing.T) {
-	b := FindBrowser()
+func TestCloseWindows(t *testing.T) {
+	b := Engine()
 	if b == "" {
 		t.Skip("no Chromium browser here")
 	}
-	profile, err := os.MkdirTemp("", "cinearr-window-")
+	dir, err := os.MkdirTemp("", "cinearr-window-")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer os.RemoveAll(profile)
+	defer os.RemoveAll(dir)
+	profile := browserProfile(dir)
 	cmd := exec.Command(b, "--headless=new", "--no-sandbox", "--user-data-dir="+profile, "--no-first-run", "about:blank")
 	if err := cmd.Start(); err != nil {
 		t.Skipf("browser not started: %v", err)
@@ -38,7 +39,7 @@ func TestCloseProfileWindows(t *testing.T) {
 	if profileBrowser(profile+"-other") != 0 {
 		t.Error("another profile matched")
 	}
-	if !CloseProfileWindows(profile, 10*time.Second) {
+	if !CloseWindows(dir, 10*time.Second) {
 		t.Fatal("browser not found")
 	}
 	select {
@@ -49,7 +50,7 @@ func TestCloseProfileWindows(t *testing.T) {
 	if profileBrowser(profile) != 0 {
 		t.Error("the profile is still in use")
 	}
-	if CloseProfileWindows(profile, time.Second) {
+	if CloseWindows(dir, time.Second) {
 		t.Error("nothing should be left to close")
 	}
 }

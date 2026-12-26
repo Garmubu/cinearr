@@ -52,42 +52,70 @@ const (
 	wmClose     = 0x0010
 )
 
+// windowName reads the title of a window, of another process too.
+func windowName(h uintptr) string {
+	buf := make([]uint16, 1024)
+	n, _, _ := procGetWindowText.Call(h, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	return syscall.UTF16ToString(buf[:n])
+}
+
 // profileBrowser returns the process of the Chromium browser that uses
-// profileDir, or 0. Chromium keeps one process per profile and finds it
-// again through a hidden message window ("Chrome_MessageWindow") named
-// after the profile folder.
+// profileDir, or 0: up to 0.9.0_7, a browser drew the window of Cinearr.
+// Chromium keeps one process per profile and finds it again through a
+// hidden message window ("Chrome_MessageWindow") named after the profile
+// folder.
 func profileBrowser(profileDir string) uint32 {
 	want := filepath.Clean(profileDir)
-	class, _ := syscall.UTF16PtrFromString("Chrome_MessageWindow")
-	buf := make([]uint16, 1024)
 	var h uintptr
 	for {
-		h, _, _ = procFindWindowEx.Call(hwndMessage, h, uintptr(unsafe.Pointer(class)), 0)
+		h, _, _ = procFindWindowEx.Call(hwndMessage, h, uintptr(unsafe.Pointer(text("Chrome_MessageWindow"))), 0)
 		if h == 0 {
 			return 0
 		}
-		n, _, _ := procGetWindowText.Call(h, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
-		if name := syscall.UTF16ToString(buf[:n]); name != "" && strings.EqualFold(filepath.Clean(name), want) {
+		if name := windowName(h); name != "" && strings.EqualFold(filepath.Clean(name), want) {
 			return windowPID(h)
 		}
 	}
 }
 
-// CloseProfileWindows closes the windows of the browser that uses
-// profileDir (the windows of Cinearr have a profile of their own) and
-// waits up to timeout for it to end, ending it after that. It reports
-// whether such a browser was running.
-func CloseProfileWindows(profileDir string, timeout time.Duration) bool {
-	pid := profileBrowser(profileDir)
-	if pid == 0 {
-		return false
+// CloseWindows closes the window of the Cinearr of dataDir, whatever draws
+// it: this process, another one, or the browser of an older version. It
+// waits for it up to timeout, and reports whether there was one.
+func CloseWindows(dataDir string, timeout time.Duration) bool {
+	found := false
+	if w := own.Load(); w != nil {
+		w.close(timeout)
+		found = true
 	}
-	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE|syscall.PROCESS_TERMINATE, false, pid)
+	if pid := drawer(dataDir); pid != 0 {
+		found = true
+		closeWindowsOf(pid)
+		// that Cinearr stops by itself: it is not ended by force
+		for end := time.Now().Add(timeout); time.Now().Before(end) && drawer(dataDir) == pid; {
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	return closeBrowser(browserProfile(dataDir), timeout) || found
+}
+
+func closeWindowsOf(pid uint32) {
 	for _, w := range topWindows() {
 		if windowPID(w) == pid {
 			procPostMessage.Call(w, wmClose, 0, 0)
 		}
 	}
+}
+
+// closeBrowser closes the windows of the browser that uses profileDir and
+// waits up to timeout for it to end, ending it after that. It reports
+// whether such a browser was running.
+func closeBrowser(profileDir string, timeout time.Duration) bool {
+	pid := profileBrowser(profileDir)
+	if pid == 0 {
+		return false
+	}
+	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE|syscall.PROCESS_TERMINATE, false, pid)
+	closeWindowsOf(pid)
 	if err != nil {
 		return true
 	}
@@ -98,4 +126,22 @@ func CloseProfileWindows(profileDir string, timeout time.Duration) bool {
 		_, _ = syscall.WaitForSingleObject(h, 2000)
 	}
 	return true
+}
+
+// ShowWindow brings forward the window of a Cinearr already running and
+// reports whether there was one: Cinearr started again from its shortcut
+// shows it rather than opening a second window.
+func ShowWindow(dataDir string) bool {
+	pid := drawer(dataDir)
+	if pid == 0 {
+		pid = profileBrowser(browserProfile(dataDir))
+	}
+	if pid == 0 {
+		return false
+	}
+	if h := mainWindow(map[uint32]bool{pid: true}); h != 0 {
+		foreground(h)
+		return true
+	}
+	return drawer(dataDir) != 0 // about to show
 }

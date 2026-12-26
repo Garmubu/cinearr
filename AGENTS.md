@@ -4,7 +4,7 @@ This file describes Cinearr for AI assistants (Codex, Claude Code, Gemini CLI, C
 
 ## The project in one paragraph
 
-Cinearr is a single executable that does the job of Radarr (films), Sonarr (series), Prowlarr (indexers) and Bazarr (subtitles). It drives the user's own torrent client (qBittorrent, Transmission, Deluge, µTorrent) or downloads by itself with its integrated client (beta), and plays the videos in the Cinearr player (mpv and uosc) or in VLC, MPC-HC or mpv. It is a desktop application (Windows, macOS, Linux); in server mode, which the Docker image uses, it runs on a NAS or a server and is used from a browser, with a login. It is written in **Go with the standard library only**; the interface is a **vanilla JavaScript single-page app** embedded in the binary, shown on the desktop in a Chromium-based browser in application mode. Much of the logic is **ported** from the *arr projects and Bazarr (see `CREDITS.md`).
+Cinearr is a single executable that does the job of Radarr (films), Sonarr (series), Prowlarr (indexers) and Bazarr (subtitles). It drives the user's own torrent client (qBittorrent, Transmission, Deluge, µTorrent) or downloads by itself with its integrated client (beta), and plays the videos in the Cinearr player (mpv and uosc) or in VLC, MPC-HC or mpv. It is a desktop application (Windows, macOS, Linux); in server mode, which the Docker image uses, it runs on a NAS or a server and is used from a browser, with a login. It is written in **Go with the standard library only**; the interface is a **vanilla JavaScript single-page app** embedded in the binary, shown on the desktop in a window drawn by WebView2 (Windows) or by a Chromium-based browser in application mode (macOS, Linux). Much of the logic is **ported** from the *arr projects and Bazarr (see `CREDITS.md`).
 
 ## Commands
 
@@ -61,7 +61,8 @@ internal/
   store/                persistence as JSON files in the data folder, settings and their migrations, backups
   auth/                 server mode: account, sessions, API key, failed logins
   update/               latest release of a channel (stable or beta), version comparison, checked downloads
-  desktop/              application window, native dialogs, folder picker
+  desktop/              application window (window_windows.go: ours, drawn by WebView2; window_other.go: a browser), native dialogs, folder picker
+  webview2/             WebView2 through COM, without cgo nor DLL; its detection and its silent installation, signature checked
   model/, i18n/, diag/  shared types; translations; log, crash capture, redaction of the secrets
   proxy/, backoff/      HTTP/SOCKS5 proxy (local addresses direct); pause of the sources that keep failing
   rx/, dom/, yaml/, torrent/  .NET regular expressions; HTML and CSS selectors; YAML; bencode, magnets, safety inspection
@@ -140,6 +141,7 @@ tools/                  e2e/ (end-to-end harness), release/ (package.sh, macos-d
 - `internal/app` and `internal/api` tests start from `testApp`, `useTMDB` and `fakeQBittorrent` (`helpers_test.go`), and `newServer` (`auth_test.go`).
 - `tools/e2e/main.go` starts the real application on `127.0.0.1:7980` with a fake TMDB, a fake Cardigann tracker (including a malicious release), fake qBittorrent and Transmission that “download” sparse files, and a real seed for the integrated client (`swarm.go`); `fakebin/vlc` is a fake player that records its arguments. `make e2e` runs `series_api.py` (series through the API), `drive_ui.py` (the whole interface, in French; any console error fails), `discover_ui.py` (Discover with a slow TMDB, restarts included) and `server_ui.py` (server mode).
 - `CINEARR_TEST_LIBTORRENT=<Python with the module libtorrent> go test -run TestLibtorrent ./internal/bt` exchanges torrents with libtorrent, the engine of qBittorrent (`python3-libtorrent` on Debian). The tests set `dht.Bootstrap` to nil: they never use the real DHT.
+- The window of Windows is tested by `go test ./internal/desktop ./internal/webview2` on Windows (it opens for real), and by `tools/release/test-setup.ps1` before each release. The value `cinearr.exe` = `--remote-debugging-port=9333` in the key `HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments` lets Playwright drive its page.
 - The strict CSP forbids Playwright's `wait_for_function`: wait for a selector or a text.
 
 ## Style

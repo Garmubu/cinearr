@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -29,11 +30,11 @@ func TestFrontWindowOfProcess(t *testing.T) {
 	if h == 0 {
 		t.Skip("no window shown here")
 	}
-	if c := windowClass(h); c == "" {
+	if c := windowClassOf(h); c == "" {
 		t.Errorf("window without class")
 	}
 	t.Logf("foreground: %v", foreground(h))
-	if !windowsOfClass(windowClass(h))[h] {
+	if !windowsOfClass(windowClassOf(h))[h] {
 		t.Error("window not listed by its class")
 	}
 }
@@ -91,18 +92,19 @@ func TestProcessTree(t *testing.T) {
 	}
 }
 
-// The window of Cinearr (an app window with a profile of its own) is
-// found through its profile and closed, and its browser ends.
-func TestCloseProfileWindows(t *testing.T) {
-	b := FindBrowser()
-	if b == "" {
-		t.Skip("no Chromium browser here")
+// The window an older version left, drawn by a browser, is found through its
+// profile and closed, and its browser ends.
+func TestCloseBrowserWindow(t *testing.T) {
+	b := filepath.Join(os.Getenv("ProgramFiles(x86)"), `Microsoft\Edge\Application\msedge.exe`)
+	if _, err := os.Stat(b); err != nil {
+		t.Skip("no Edge here")
 	}
-	profile, err := os.MkdirTemp("", "cinearr-window-")
+	dir, err := os.MkdirTemp("", "cinearr-window-")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer os.RemoveAll(profile) // best effort: the browser may keep a file open a moment
+	defer os.RemoveAll(dir) // best effort: the browser may keep a file open a moment
+	profile := browserProfile(dir)
 	cmd := exec.Command(b, "--app=about:blank", "--user-data-dir="+profile, "--no-first-run", "--no-default-browser-check")
 	if err := cmd.Start(); err != nil {
 		t.Skipf("browser not started: %v", err)
@@ -123,8 +125,11 @@ func TestCloseProfileWindows(t *testing.T) {
 	if profileBrowser(profile+"-other") != 0 {
 		t.Error("another profile matched")
 	}
-	time.Sleep(2 * time.Second) // the window shows
-	if !CloseProfileWindows(profile, 10*time.Second) {
+	until(t, "the window of the older version", func() bool { return ShowWindow(dir) })
+	if ShowWindow(dir + "-other") {
+		t.Error("a window found for another folder")
+	}
+	if !CloseWindows(dir, 10*time.Second) {
 		t.Fatal("browser not found")
 	}
 	select {

@@ -37,6 +37,7 @@ func main() {
 	version := flag.Bool("version", false, "print the version and exit")
 	resetPassword := flag.Bool("reset-password", false, "server mode: put back the account admin / admin (to be changed at the next login) and exit")
 	healthcheck := flag.Bool("healthcheck", false, "check that the Cinearr listening on -listen (default 127.0.0.1:7979) answers, for the HEALTHCHECK of Docker; exit status 0 or 1")
+	prepareWindow := flag.Bool("prepare-window", false, "Windows: install what the window of Cinearr needs when it is missing, then exit (used by the installer)")
 	flag.Parse()
 	if *version {
 		fmt.Println(api.Version)
@@ -44,6 +45,9 @@ func main() {
 	}
 	if *healthcheck {
 		os.Exit(checkHealth(*listen))
+	}
+	if *prepareWindow && desktop.Engine() != "" {
+		return
 	}
 
 	dir := *dataDir
@@ -65,6 +69,10 @@ func main() {
 	}
 	logger, closeLog := diag.Setup(dir, *debugMode)
 	defer closeLog()
+	if *prepareWindow {
+		desktop.PrepareWindow(logger.Printf)
+		return
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			diag.ReportPanic("main", r)
@@ -86,10 +94,10 @@ func main() {
 	if settings.Debug && !*debugMode {
 		diag.SetDebug(true)
 	}
-	if b := desktop.FindBrowser(); b != "" {
-		logger.Printf("window: %s", b)
+	if e := desktop.Engine(); e != "" {
+		logger.Printf("window: %s", e)
 	} else {
-		logger.Printf("window: no Chromium browser found, the default browser will be used")
+		logger.Printf("window: nothing found to draw it")
 	}
 	addr := *listen
 	if addr == "" {
@@ -118,19 +126,21 @@ func main() {
 			return
 		}
 		// its window, when it shows one (Windows), or a new one
-		if !*browser && desktop.ShowProfileWindow(windowProfile(dir)) {
+		if !*browser && desktop.ShowWindow(dir) {
 			logger.Printf("Cinearr is already running, showing its window")
 			return
 		}
 		logger.Printf("Cinearr is already running, opening the window")
-		openUI(url, dir, *browser, logger)
+		if w := openUI(context.Background(), url, dir, *browser, logger); w != nil {
+			w.Stay()
+		}
 		return
 	}
 	// a window left open by a Cinearr that stopped (for an update, for
 	// instance) shows an interface that no longer answers: it is closed, so
 	// that only the new one is shown
 	ownWindow := !*noWindow && !*browser && !serverMode
-	if ownWindow && desktop.CloseProfileWindows(windowProfile(dir), 5*time.Second) {
+	if ownWindow && desktop.CloseWindows(dir, 5*time.Second) {
 		logger.Printf("window: closed a window left by a previous run")
 	}
 
@@ -169,22 +179,16 @@ func main() {
 	logger.Printf("Cinearr %s started on %s (data: %s)", api.Version, url, dir)
 
 	if !*noWindow {
-		if w := openUI(url, dir, *browser, logger); w != nil {
-			go func() {
-				started := time.Now()
-				w.Wait()
-				if time.Since(started) > 5*time.Second {
-					logger.Printf("window closed, stopping")
-					cancel()
-					return
-				}
-				// the browser handed the window to an already running
-				// process: follow the interface heartbeat instead
-				watchHeartbeat(ctx, apiServer, cancel, logger)
-			}()
-		} else {
-			go watchHeartbeat(ctx, apiServer, cancel, logger)
-		}
+		go func() {
+			if w := openUI(ctx, url, dir, *browser, logger); w != nil && w.Wait() {
+				logger.Printf("window closed, stopping")
+				cancel()
+				return
+			}
+			// a tab of the browser, or a window it handed to an already
+			// running process: follow the interface heartbeat instead
+			watchHeartbeat(ctx, apiServer, cancel, logger)
+		}()
 	}
 
 	sig := make(chan os.Signal, 1)
@@ -195,7 +199,7 @@ func main() {
 	}
 	// the window goes with the server (stopped by an update, for instance);
 	// the API keeps answering meanwhile, so the updater waits for both
-	if ownWindow && desktop.CloseProfileWindows(windowProfile(dir), 5*time.Second) {
+	if ownWindow && desktop.CloseWindows(dir, 5*time.Second) {
 		logger.Printf("window closed")
 	}
 	shutdown, done := context.WithTimeout(context.Background(), 5*time.Second)
@@ -276,17 +280,16 @@ func alreadyRunning(url string) bool {
 	return strings.Contains(string(b), `"cinearr"`)
 }
 
-// windowProfile is the browser profile of the window of Cinearr, which
-// belongs to it alone.
-func windowProfile(dir string) string { return filepath.Join(dir, "window") }
-
 // openUI opens the dedicated window, or the default browser as a fallback.
 // It returns the window when one was created.
-func openUI(url, dir string, useBrowser bool, logger *log.Logger) *desktop.Window {
+func openUI(ctx context.Context, url, dir string, useBrowser bool, logger *log.Logger) *desktop.Window {
 	if !useBrowser {
-		w, err := desktop.OpenWindow(url, windowProfile(dir))
+		w, err := desktop.OpenWindow(url, dir, logger.Printf)
 		if err == nil {
 			return w
+		}
+		if ctx.Err() != nil {
+			return nil // stopped meanwhile
 		}
 		logger.Printf("dedicated window unavailable (%v), opening the browser", err)
 	}

@@ -35,11 +35,12 @@ func profileBrowser(profileDir string) int {
 	return pid
 }
 
-// CloseProfileWindows closes the browser that uses profileDir (the windows
-// of Cinearr have a profile of their own) and waits up to timeout for it to
-// end, ending it after that. It reports whether such a browser was running.
-func CloseProfileWindows(profileDir string, timeout time.Duration) bool {
-	pid := profileBrowser(profileDir)
+// CloseWindows closes the browser that draws the windows of the Cinearr of
+// dataDir (they have a profile of their own) and waits up to timeout for it
+// to end, ending it after that. It reports whether such a browser was
+// running.
+func CloseWindows(dataDir string, timeout time.Duration) bool {
+	pid := profileBrowser(browserProfile(dataDir))
 	if pid == 0 {
 		return false
 	}

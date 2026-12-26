@@ -60,10 +60,10 @@ func (s *Server) diagnosticInfo() string {
 	} else {
 		fmt.Fprintf(&b, "Player: %v\n", err)
 	}
-	if br := desktop.FindBrowser(); br != "" {
-		fmt.Fprintf(&b, "Window: %s\n", br)
+	if e := desktop.Engine(); e != "" {
+		fmt.Fprintf(&b, "Window: %s\n", e)
 	} else {
-		b.WriteString("Window: no Chromium browser\n")
+		b.WriteString("Window: nothing to draw it\n")
 	}
 	last, syncErr := s.App.SyncStatus()
 	fmt.Fprintf(&b, "Torrent client: %s %s, last contact %s, error: %q\n", dlclient.Name(st.Client.Kind), diag.RedactURL(st.Client.URL), last.Format(time.RFC3339), syncErr)
