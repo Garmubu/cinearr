@@ -392,7 +392,7 @@ func Args(exe, file string, o Options) []string {
 	var args []string
 	switch Family(exe) {
 	case Cinearr:
-		return append(cinearrArgs(exe, o), "--", file)
+		return append(cinearrArgs(exe, file, o), "--", file)
 	case MPV:
 		args = mpvArgs(o)
 		args = append(args, strings.Fields(o.ExtraArgs)...)

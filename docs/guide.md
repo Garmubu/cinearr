@@ -416,6 +416,8 @@ Moving the pointer shows the controls; they go away with it.
 
 The keyboard shortcuts of mpv work (space: pause, arrows: seek, `f`: full screen, `z` and `Z`: subtitle delay, `q`: quit).
 
+The player opens the chosen file and its subtitles, nothing else: an MKV some of whose chapters are in other files plays its own only.
+
 **Choice of the player**: the Cinearr player is used by default, unless you chose another player. On macOS and Linux, this goes for the new installations: an existing one keeps the player it had, and the Cinearr player is one click away. *Settings › Player* changes it at any time. If it does not start, Cinearr offers another installed player. The *Extra player options* are not given to it. Its files are in the `player` folder of the installation folder (inside the application on macOS), with their licences; a personal mpv keeps its configuration, which the Cinearr player neither reads nor changes. Back to a version of Cinearr without this player, playback uses another installed player.
 
 ### Data folder
@@ -491,6 +493,7 @@ Torrent sites are a common way to spread malware (fake films as `.exe`, `.lnk` s
 - **Magnet links**: the same check runs as soon as the client receives the metadata; a dangerous torrent is deleted with its files.
 - **At import**: the downloaded files are inspected a second time, and the start of each video is read: a file that is not a video refuses the release like a dangerous one. A file that cannot be read (disk unplugged, permissions) refuses nothing: the import is tried again later.
 - **Before playback**, whatever the player, in the library as during the download: a file that is not a video is not opened. It is not deleted.
+- **Cinearr player**: it opens the chosen film and its subtitles only, never another file or an internet address that the video would name.
 - **Your own rules**: *Settings › Library › Import checks* adds file extensions to refuse in the downloads of films and series (for instance `.url`, `.iso`, `.wmv`), and sets the free space to keep on the library disk (100 MB by default, checked when choosing a release and before every copy).
 - **Subtitles**: every subtitle is checked before it is saved: a web page (captcha, login), an empty file or a file without any timed line is refused, and the extension follows the real format. The language code given by a provider is checked too, so a subtitle is always written in the folder of its video.
 - **Player installation**: VLC and MPC-HC are installed only when their published SHA-256 checksum matches; without a published checksum, the installation stops.
