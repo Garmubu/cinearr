@@ -37,6 +37,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - **TorrentsCSV** built-in indexer, ported from Prowlarr: a public search engine, without an account.
 - **UniOtaku**, **Toloka** and **Anidub** built-in indexers, ported from Prowlarr: a Brazilian, a Ukrainian and a Russian site, with a free account.
 - **SubsPlease** and **Anidex** built-in indexers, ported from Prowlarr: two public sites of animes, without an account.
+- Indexers: each site of the list *Add an indexer* has a **Test** button, which shows its result on the line. Several sites can be tried in a row without leaving the list, and nothing is added.
 - Indexers: the sites in windows-1251 (Kinozal, NoNaMe Club, PornoLab…) are read with their Russian characters, and searched with them.
 - Indexers: some sites gave names, dates or sizes cut short (Torrent9, Nyaa, AnimeTosho…), because the nested groups of their definitions were numbered in the wrong order.
 

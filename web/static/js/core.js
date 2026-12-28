@@ -75,9 +75,9 @@ async function setLanguage(code) {
   try { localStorage.setItem('cinearr.lang', code); } catch (e) { /* ignore */ }
 }
 
-async function api(method, path, body) {
+async function api(method, path, body, signal) {
   const r = await fetch('/api' + path, {
-    method,
+    method, signal,
     headers: { 'Content-Type': 'application/json', 'X-Cinearr': '1' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });

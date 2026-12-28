@@ -241,6 +241,17 @@ tr:hover td { background: rgba(255, 255, 255, .015); }
 .def .n { font-weight: 600; }
 .def .d { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .def .grow { flex: 1; min-width: 0; }
+.def .res { font-size: 12.5px; white-space: nowrap; }
+.def .res:empty { display: none; }
+.def .res .spinner { width: 14px; height: 14px; }
+/* the window of the list stays inside a narrow screen, where the tags, the
+   result and the button of a site go under its name */
+#modal-root .backdrop:has(.def-list) { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 760px) {
+  .def { flex-wrap: wrap; gap: 6px 12px; }
+  .def .grow { flex-basis: 100%; }
+  .def button { margin-left: auto; }
+}
 .qlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; }
 
 @media (max-width: 1100px) {
