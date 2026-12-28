@@ -173,6 +173,11 @@ var errFilesChanged error = userError("the files changed since this torrent was 
 func (r *runner) init(m *Meta) error {
 	r.meta = m
 	n := m.NumPieces()
+	r.have = newBitfield(n)
+	r.avail = make([]int, n)
+	if !r.place(m) {
+		return nil
+	}
 	r.s.mu.Lock()
 	dir, saved, checked, done := r.t.savePath, append(bitfield(nil), r.t.have...), r.t.checkedAt, r.t.done
 	r.s.mu.Unlock()
@@ -189,8 +194,6 @@ func (r *runner) init(m *Meta) error {
 		r.cancel()
 		return nil
 	}
-	r.have = newBitfield(n)
-	r.avail = make([]int, n)
 	if len(saved) == len(r.have) && !filesChanged(st, checked) {
 		copy(r.have, saved)
 	} else if anyFile(st) {

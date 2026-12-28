@@ -2,10 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -128,27 +124,8 @@ func TestPlayRightFile(t *testing.T) {
 // its files, not by those of its neighbours.
 func TestSharedDownloadFolder(t *testing.T) {
 	both(t, func(t *testing.T, d *checkedDownload, r Ref) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch r.URL.Path {
-			case "/api/v2/auth/login":
-				_, _ = io.WriteString(w, "Ok.")
-			case "/api/v2/app/webapiVersion":
-				_, _ = io.WriteString(w, "2.11.4")
-			case "/api/v2/torrents/info":
-				fmt.Fprintf(w, `[{"hash":%q,"state":"stalledUP","progress":1,"size":60000000,"content_path":%q,"save_path":%q}]`,
-					strings.ToLower(checkedHash), d.dir, d.dir+string(filepath.Separator))
-			case "/api/v2/torrents/files":
-				_, _ = io.WriteString(w, `[{"name":"Serie.S01E01.mkv","size":60000000},{"name":"Subs/fr.srt","size":500},{"name":"left out.txt","size":5},{"name":"../outside.exe","size":5}]`)
-			default:
-				t.Errorf("asked: %s", r.URL)
-			}
-		}))
-		defer srv.Close()
-		s := d.Store.Settings()
-		s.Client.URL = srv.URL
-		if err := d.Store.SaveSettings(s); err != nil {
-			t.Fatal(err)
-		}
+		d.shared = true
+		d.list = `[{"name":"Serie.S01E01.mkv","size":60000000},{"name":"Subs/fr.srt","size":500},{"name":"left out.txt","size":5},{"name":"../outside.exe","size":5}]`
 		touchSize(t, filepath.Join(d.dir, "Serie.S01E01.mkv"), 60_000_000)
 		write(t, filepath.Join(d.dir, "Subs", "fr.srt"), frenchText)
 		write(t, filepath.Join(d.dir, "Neighbour.mkv"), make([]byte, 1000)) // not complete
@@ -163,7 +140,6 @@ func TestSharedDownloadFolder(t *testing.T) {
 		if got := rel(t, d.dir, files); err != nil || !slices.Equal(got, []string{"Serie.S01E01.mkv", "Subs/fr.srt"}) {
 			t.Fatalf("%v %v", got, err)
 		}
-		d.shared = true
 		if file, status, message := d.importNow(r); file == nil || status != model.StatusAvailable {
 			t.Errorf("file %v, status %q, message %q", file, status, message)
 		}
@@ -176,6 +152,29 @@ func TestSharedDownloadFolder(t *testing.T) {
 			t.Error("no file, no error")
 		}
 	})
+}
+
+// TestNeighbourOfSameName: another torrent has a folder of the same name, where
+// its video is not complete yet: it does not refuse this release.
+func TestNeighbourOfSameName(t *testing.T) {
+	for _, mine := range []bool{false, true} {
+		both(t, func(t *testing.T, d *checkedDownload, r Ref) {
+			touchSize(t, filepath.Join(d.dir, "Serie.S01E01.mkv"), 1<<20)
+			write(t, filepath.Join(d.dir, "Serie.S01E02.mkv"), make([]byte, 2<<20))
+			d.list = `[{"name":"Release/Serie.S01E01.mkv","size":1048576}]`
+			if mine {
+				d.list = `[{"name":"Release/Serie.S01E01.mkv","size":1048576},{"name":"Release/Serie.S01E02.mkv","size":2097152}]`
+				d.refused(t, r, "this file is not a video: Serie.S01E02.mkv")
+				return
+			}
+			if file, status, message := d.importNow(r); file == nil || file.Size != 1<<20 || status != model.StatusAvailable {
+				t.Errorf("file %v, status %q, message %q", file, status, message)
+			}
+			if len(d.removed) > 0 {
+				t.Errorf("removed: %v", d.removed)
+			}
+		})
+	}
 }
 
 // TestScanKeepsDiscImage: the rules of the downloads do not apply to the

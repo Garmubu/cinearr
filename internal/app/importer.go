@@ -6,7 +6,9 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -71,13 +73,25 @@ func (a *App) downloadFiles(ctx context.Context, t dlclient.Torrent, content str
 	return files, err
 }
 
-// scanDownload checks the files of a download and lists its videos, samples
-// smaller than sampleMax left out. A dangerous or executable file, a file
-// whose extension the user refused, an archive, a video that is not one or
-// the absence of video refuses the release (problem is set); the other files
-// are ignored, as before the download (torrent.Inspect). A file that cannot
-// be read says nothing of the release: it is an error.
-func scanDownload(content string, files []string, sampleMax int64, rejected []string) (videos []video, problem string, err error) {
+// foreign reports that a file found in the folder of the download t is not one
+// of its torrent, whose client gives the list: another torrent has a folder of
+// the same name.
+func (a *App) foreign(ctx context.Context, t dlclient.Torrent, p string) bool {
+	list, err := a.Downloader().Files(ctx, t.Hash)
+	return err == nil && len(list) > 0 && !slices.ContainsFunc(list, func(f dlclient.File) bool {
+		return strings.EqualFold(path.Base(f.Path), filepath.Base(p))
+	})
+}
+
+// scanDownload checks the files of the download t, found at content, and lists
+// its videos, samples smaller than sampleMax left out. A dangerous or
+// executable file, a file whose extension the user refused, an archive, a
+// video that is not one or the absence of video refuses the release (problem
+// is set); the other files are ignored, as before the download
+// (torrent.Inspect). A file that cannot be read says nothing of the release:
+// it is an error.
+func (a *App) scanDownload(ctx context.Context, t dlclient.Torrent, content string, files []string, sampleMax int64) (videos []video, problem string, err error) {
+	rejected := a.Store.Settings().RejectedExtensions
 	archive := false
 	for _, f := range files { // the names first: they need no reading
 		rel, err := filepath.Rel(filepath.Dir(content), f) // the folder of the release included
@@ -104,15 +118,16 @@ func scanDownload(content string, files []string, sampleMax int64, rejected []st
 		if err != nil {
 			return nil, "", unreadable(err)
 		}
-		if !strings.Contains(strings.ToLower(base), "sample") || fi.Size() >= sampleMax {
-			videos = append(videos, video{f, fi.Size()})
+		if strings.Contains(strings.ToLower(base), "sample") && fi.Size() < sampleMax {
+			continue
 		}
-	}
-	for _, v := range videos {
-		if err := mediainfo.CheckVideo(v.path); errors.Is(err, mediainfo.ErrNotVideo) {
-			return nil, i18n.Tf("this file is not a video: %s", filepath.Base(v.path)), nil
-		} else if err != nil {
+		switch err := mediainfo.CheckVideo(f); {
+		case err == nil:
+			videos = append(videos, video{f, fi.Size()})
+		case !errors.Is(err, mediainfo.ErrNotVideo):
 			return nil, "", unreadable(err)
+		case !a.foreign(ctx, t, f): // else a download not complete, perhaps
+			return nil, i18n.Tf("this file is not a video: %s", base), nil
 		}
 	}
 	switch {

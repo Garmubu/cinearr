@@ -91,6 +91,7 @@ type Torrent struct {
 	hash        [20]byte
 	name        string
 	savePath    string
+	placed      bool // savePath is decided (place)
 	magnet      string
 	trackers    []string
 	meta        *Meta
@@ -173,6 +174,10 @@ var ErrIncomplete error = userError("the files in the folder are not those of th
 // at a time, the finished torrents seeding beside it) and the connections
 // from other peers.
 type Session struct {
+	// Protected reports a file that no torrent saved in dir may write in (the
+	// library). Set before Start.
+	Protected func(path, dir string) bool
+
 	dir    string // data folder of the client: state.json and the .torrent files
 	logf   func(format string, args ...any)
 	peerID [20]byte
@@ -622,7 +627,7 @@ func (s *Session) AddTorrent(data []byte, o AddOptions) (string, error) {
 			return "", i18n.New("no download folder")
 		}
 		// every piece checked before anything is added: nothing is written
-		if !complete(filepath.Clean(o.SavePath), m) {
+		if !complete(filepath.Clean(o.SavePath), m, func() bool { return false }) {
 			return "", ErrIncomplete
 		}
 	}
@@ -630,13 +635,13 @@ func (s *Session) AddTorrent(data []byte, o AddOptions) (string, error) {
 }
 
 // complete reports that all the pieces of m are in dir, reading the files
-// without ever creating or changing one.
-func complete(dir string, m *Meta) bool {
+// without ever creating or changing one, until stop.
+func complete(dir string, m *Meta, stop func() bool) bool {
 	st := newStorage(dir, m)
 	defer st.Close()
 	buf := make([]byte, m.PieceLength)
 	for i := 0; i < m.NumPieces(); i++ {
-		if !st.verify(i, buf) {
+		if stop() || !st.verify(i, buf) {
 			return false
 		}
 	}
@@ -714,10 +719,7 @@ func (s *Session) addTorrent(t *Torrent, o AddOptions) (string, error) {
 	t.savePath, t.sequential, t.paused, t.labels, t.private = filepath.Clean(o.SavePath), o.Sequential, o.Paused, o.Labels, o.Private
 	if o.SeedOnly && t.meta != nil { // checked by AddTorrent: complete, seeding
 		t.seedOnly, t.done, t.sequential = true, true, false
-		t.have = newBitfield(t.meta.NumPieces())
-		for i := 0; i < t.meta.NumPieces(); i++ {
-			t.have.set(i)
-		}
+		t.have = fullBitfield(t.meta.NumPieces())
 		t.checkedAt, t.completedAt = time.Now(), time.Now()
 	}
 	s.torrents[t.hash] = t
@@ -812,8 +814,8 @@ func (s *Session) MoveToTop(hash string) error {
 }
 
 // Remove deletes a torrent; with deleteData, its files too: only those of
-// the torrent, in its download folder, and never one that keep (given the
-// file and the download folder) protects.
+// the torrent, in its download folder, and never one of another download nor
+// one that keep (given the file and the download folder) protects.
 func (s *Session) Remove(hash string, deleteData bool, keep func(path, dir string) bool) error {
 	s.mu.Lock()
 	t, err := s.find(hash)
@@ -838,13 +840,15 @@ func (s *Session) Remove(hash string, deleteData bool, keep func(path, dir strin
 	s.save()
 	s.wakeUp()
 	if deleteData && t.meta != nil {
-		var k func(string) bool
-		if keep != nil {
-			k = func(p string) bool { return keep(p, t.savePath) }
-		}
-		return newStorage(t.savePath, t.meta).remove(k)
+		others := s.filesOfOthers(t)
+		err = newStorage(t.savePath, t.meta).remove(func(p string) bool {
+			return others[pathKey(p)] || keep != nil && keep(p, t.savePath)
+		})
 	}
-	return nil
+	if t.inOwnFolder() {
+		_ = os.Remove(t.savePath) // only when empty
+	}
+	return err
 }
 
 // Files lists the files of a torrent (none before the metadata of a
@@ -996,6 +1000,7 @@ type savedTorrent struct {
 	Hash        string    `json:"hash"`
 	Name        string    `json:"name"`
 	SavePath    string    `json:"savePath"`
+	Placed      bool      `json:"placed,omitempty"`
 	Magnet      string    `json:"magnet,omitempty"`
 	Trackers    []string  `json:"trackers,omitempty"`
 	Have        []byte    `json:"have,omitempty"`
@@ -1022,7 +1027,7 @@ func (s *Session) save() {
 	s.mu.Lock()
 	list := make([]savedTorrent, 0, len(s.torrents))
 	for _, t := range s.torrents {
-		list = append(list, savedTorrent{Hash: strings.ToUpper(hex.EncodeToString(t.hash[:])), Name: t.name, SavePath: t.savePath,
+		list = append(list, savedTorrent{Hash: strings.ToUpper(hex.EncodeToString(t.hash[:])), Name: t.name, SavePath: t.savePath, Placed: t.placed,
 			Magnet: t.magnet, Trackers: t.trackers, Have: append([]byte(nil), t.have...), CheckedAt: t.checkedAt, Added: t.added,
 			Completed: t.completedAt, Paused: t.paused, Done: t.done, SeedingDone: t.seedingDone, ManualSeed: t.manualSeed,
 			Sequential: t.sequential, SeedOnly: t.seedOnly, Order: t.order, Uploaded: t.uploaded, Downloaded: t.downloaded, SeedSeconds: t.seedSeconds, Error: t.err, Labels: t.labels,
@@ -1064,6 +1069,7 @@ func (s *Session) load() {
 			continue
 		}
 		t := &Torrent{hash: h, name: v.Name, savePath: v.SavePath, magnet: v.Magnet, trackers: v.Trackers, have: v.Have,
+			placed:    v.Placed || v.Done || len(v.Have) > 0, // started by an older version: never moved
 			checkedAt: v.CheckedAt, added: v.Added, completedAt: v.Completed, paused: v.Paused, done: v.Done,
 			seedingDone: v.SeedingDone, manualSeed: v.ManualSeed, sequential: v.Sequential, seedOnly: v.SeedOnly, order: v.Order,
 			uploaded: v.Uploaded, downloaded: v.Downloaded, seedSeconds: v.SeedSeconds, err: v.Error, labels: v.Labels,

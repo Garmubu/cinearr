@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -30,14 +31,16 @@ func TestMain(m *testing.M) {
 // the client of the test starts from. It returns the magnet link.
 func dhtSeeder(t *testing.T, files map[string]int64) string {
 	t.Helper()
-	dir := t.TempDir()
+	root := filepath.Join(t.TempDir(), "Heat.1995.1080p.BluRay-GRP")
 	for name, size := range files {
-		touchSize(t, filepath.Join(dir, "Heat.1995.1080p.BluRay-GRP", name), size)
+		touchSize(t, filepath.Join(root, name), size)
 	}
-	data, err := bt.MakeTorrent(filepath.Join(dir, "Heat.1995.1080p.BluRay-GRP"), 4<<20, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	return dhtSeeds(t, root)[0]
+}
+
+// dhtSeeds is dhtSeeder for folders already written, all shared by one client.
+func dhtSeeds(t *testing.T, roots ...string) (links []string) {
+	t.Helper()
 	s := bt.NewSession(t.TempDir(), t.Logf)
 	port := freePort()
 	s.Configure(bt.Config{Port: port, DHT: true, RatioLimit: -1})
@@ -45,13 +48,20 @@ func dhtSeeder(t *testing.T, files map[string]int64) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	hash, err := s.AddTorrent(data, bt.AddOptions{SavePath: dir})
-	if err != nil {
-		t.Fatal(err)
+	for _, root := range roots {
+		data, err := bt.MakeTorrent(root, 4<<20, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hash, err := s.AddTorrent(data, bt.AddOptions{SavePath: filepath.Dir(root)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		links = append(links, "magnet:?xt=urn:btih:"+hash)
 	}
 	dht.Bootstrap = []string{"127.0.0.1:" + strconv.Itoa(port)}
 	t.Cleanup(func() { dht.Bootstrap = nil })
-	return "magnet:?xt=urn:btih:" + hash
+	return links
 }
 
 func magnetApp(t *testing.T) *App {
@@ -120,5 +130,74 @@ func TestMagnetWithoutTrackerRefused(t *testing.T) {
 	list, err := a.TorrentTrackers(context.Background(), strings.Repeat("AB", 20))
 	if err != nil || len(list) != 1 || list[0].Site != "DHT" || list[0].Status != dlclient.TrackerUnused || list[0].Message == "" {
 		t.Errorf("trackers: %+v, %v", list, err)
+	}
+}
+
+// A better release whose files have the same names takes the place of the first
+// one in the library as usual: the first one goes to the recycle bin as it was,
+// and goes on seeding from its own files.
+func TestUpgradeSameNames(t *testing.T) {
+	const name = "Heat.1995.1080p.BluRay-GRP"
+	release := func(mark string) (root string, film []byte) {
+		root = filepath.Join(t.TempDir(), name)
+		film = append(append([]byte{}, videoStart...), bytes.Repeat([]byte(mark), 52<<20/len(mark))...)
+		write(t, filepath.Join(root, name+".mkv"), film)
+		return root, film
+	}
+	first, film1 := release("first release ")
+	second, film2 := release("a better release ")
+	links := dhtSeeds(t, first, second)
+	a := magnetApp(t)
+	s := a.Store.Settings()
+	s.MinFreeSpaceMB, s.Subtitles.Auto, s.RecycleDays = 0, false, 7
+	if err := a.Store.SaveSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	fetch := func(link string) model.Movie {
+		t.Helper()
+		dl, err := a.send(context.Background(), MovieRef(949), model.Release{Title: name, MagnetURL: link, Indexer: "Site", Size: 52 << 20})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Store.UpdateMovie(949, func(m *model.Movie) { m.Status, m.Download = model.StatusDownloading, dl })
+		waitUntil(t, "imported", func() bool {
+			a.syncDownloads(context.Background())
+			m, _ := a.Store.Movie(949)
+			if m.Status == model.StatusFailed {
+				t.Fatal(m.StatusMessage)
+			}
+			return m.Status == model.StatusAvailable && m.File != nil && m.File.TorrentHash == dl.Hash
+		})
+		m, _ := a.Store.Movie(949)
+		return m
+	}
+	same := func(p string, want []byte) {
+		t.Helper()
+		if got, err := os.ReadFile(p); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s changed: %v", p, err)
+		}
+	}
+	m := fetch(links[0])
+	same(m.File.Path, film1)
+	m = fetch(links[1])
+	same(m.File.Path, film2)
+	bin, _ := filepath.Glob(filepath.Join(s.LibraryPath, RecycleDir, "*", "*", "*.mkv"))
+	if len(bin) != 1 {
+		t.Fatalf("recycle bin: %v", bin)
+	}
+	same(bin[0], film1)
+	list := a.Engine().List()
+	if len(list) != 2 {
+		t.Fatalf("%+v", list)
+	}
+	for _, st := range list {
+		want := film1
+		if st.Hash == m.File.TorrentHash {
+			want = film2
+		}
+		if st.State != bt.StateSeeding {
+			t.Errorf("%+v", st)
+		}
+		same(filepath.Join(st.ContentPath, name+".mkv"), want)
 	}
 }

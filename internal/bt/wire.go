@@ -150,6 +150,15 @@ type bitfield []byte
 
 func newBitfield(n int) bitfield { return make(bitfield, (n+7)/8) }
 
+// fullBitfield is the set of all the n pieces.
+func fullBitfield(n int) bitfield {
+	b := newBitfield(n)
+	for i := range n {
+		b.set(i)
+	}
+	return b
+}
+
 func (b bitfield) has(i int) bool {
 	return i >= 0 && i/8 < len(b) && b[i/8]&(0x80>>(i%8)) != 0
 }

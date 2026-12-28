@@ -176,6 +176,7 @@ func engineConfig(st store.Settings) bt.Config {
 func (a *App) engineLocked() *bt.Session {
 	if a.engine == nil {
 		a.engine = bt.NewSession(filepath.Join(a.Store.Dir(), "torrents"), a.Log.Printf)
+		a.engine.Protected = a.keepFile
 	}
 	return a.engine
 }
