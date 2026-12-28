@@ -2,7 +2,7 @@
 # Run it through tools/e2e/run.sh, or start the harness first:
 #   PATH=$PWD/tools/e2e/fakebin:$PATH go run ./tools/e2e > /tmp/e2e.log
 # (tools/e2e/fakebin/vlc is a fake player that records its arguments).
-import json, os, re, sys, time
+import json, os, re, sys, time, urllib.request
 from playwright.sync_api import sync_playwright
 
 info = json.loads(open('/tmp/e2e.log').readline().split(' ', 1)[1])
@@ -801,6 +801,135 @@ with sync_playwright() as p:
     # the refused tests are answers of the API, and the only errors
     new = errors[seen:]; del errors[seen:]
     assert all('400 (Bad Request)' in e for e in new), new
+
+    # ---- manual search: the figures of the sites, the private indexers and the
+    # discarded results (other titles, unreadable names), while the sites answer
+    def sites(**kw):  # the fake sites of tools/e2e: late=off holds the late one, right=off leaves out the title
+        urllib.request.urlopen(info['tracker'] + '/other/set?' + '&'.join(f'{k}={v}' for k, v in kw.items())).read()
+    kept, added = indexers(), {}
+    add_site = lambda s: added.update({s: pg.evaluate("(i) => api('POST', '/indexers', i)", {'definitionId': s, 'kind': 'cardigann', 'name': {'wide': 'Wide Site', 'club': 'Club', 'late': 'Late Site', 'offline': 'Offline Site'}[s], 'enabled': True, 'priority': 25})['id']})
+    remove = lambda i: pg.evaluate("(id) => api('DELETE', '/indexers/' + id)", i)
+    for s in ('wide', 'club', 'late', 'offline'):
+        add_site(s)
+    figures = lambda: dict(x.split(' : ') for x in pg.locator('.dt-head .tag').all_inner_texts())
+    names = lambda: [x.strip() for x in pg.locator('.dt-body .rel-title').all_inner_texts()]
+    box = lambda what: pg.locator(f'.dt-head [data-act=search-{what}]')
+    number = lambda what: pg.inner_text(f'.dt-head [data-act=search-{what}] ~ .muted').strip('()')
+    def until(ok, why):
+        for _ in range(200):
+            if ok(): return
+            pg.wait_for_timeout(50)
+        raise AssertionError(f'{why}: {figures()} {names()}')
+    def done():
+        pg.wait_for_selector('.modal [data-done="1"]', state='attached', timeout=60000)
+    away = lambda: pg.mouse.move(5, 5)
+    def open_film():
+        pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('.hero [data-act=manual]')
+        pg.click('.hero [data-act=manual]'); away(); pg.wait_for_selector('.modal')
+    sites(late='off')
+    open_film(); until(lambda: len(figures()) == 4, 'three sites and an error')
+    assert figures() == {'Demo Tracker': '6', 'Wide Site': '2', 'Club · privé': '1', 'Offline Site': 'erreur'}, figures()
+    found = names()
+    assert len(found) == 8 and all(n.startswith('Inception.2010') and 'CLUB' not in n for n in found), found
+    assert not box('discarded').is_checked() and (number('discarded'), number('private')) == ('8', '1 résultat'), (number('discarded'), number('private'))
+    pg.screenshot(path=shots + '14b-manual-search-figures.png')
+    # ticked: after all the others, refused with the reason, and counted
+    box('discarded').click(); rows = names()
+    assert rows[:8] == found and len(rows) == 8 + 6 and not any(n.startswith('Inception.2010') for n in rows[8:]), rows
+    assert figures() == {'Demo Tracker': '7', 'Wide Site': '7', 'Club · privé': '3', 'Offline Site': 'erreur'} and number('private') == '3 résultats', figures()
+    line = lambda name: pg.locator('.dt-body tbody tr', has=pg.locator('.rel-title', has_text=name))
+    for name, why in (('Tenet.2020', 'Le titre ne correspond pas au film (Tenet 2020)'), ('Inception MULTi DVDRip', 'Titre de release illisible')):
+        r = line(name)
+        assert 'rejected' in r.get_attribute('class') and why in r.locator('.why').first.inner_text() and 'Télécharger quand même' in r.locator('button').inner_text(), (name, r.inner_text())
+    pg.locator('.dt-body .scroll').evaluate('(x) => { x.scrollTop = x.scrollHeight; }')
+    # the names of the columns stay above the refused rows that scroll
+    assert pg.evaluate("(() => { const r = document.querySelector('.dt-body th').getBoundingClientRect(); return document.elementFromPoint(r.left + 20, r.top + r.height / 2).tagName; })()") == 'TH'
+    pg.screenshot(path=shots + '14c-manual-search-discarded.png')
+    # with the keyboard, the box keeps the focus; the private indexers add theirs
+    pg.keyboard.press('Space'); assert names() == found and not box('discarded').is_checked(), names()
+    pg.keyboard.press('Space'); assert names() == rows, names()
+    box('private').click(); both = names()
+    assert len(both) == 9 + 8 and all(n.startswith('Inception.2010') for n in both[:9]) and sum('CLUB' in n for n in both) == 3, both
+    box('discarded').click(); assert len(names()) == 9 and figures()['Club · privé'] == '1', (names(), figures())
+    box('private').click(); assert names() == found, names()
+    # a site answers while the pointer is on the list: the rows stay where they
+    # are, box ticked or not, and the new ones come when it leaves
+    for ticked in (True, False):
+        if not ticked:
+            pg.keyboard.press('Escape'); sites(late='off'); open_film(); until(lambda: len(figures()) == 4, 'opened again')
+            assert not box('discarded').is_checked() and names() == found, 'box kept from the last search'
+        if ticked:
+            box('discarded').click()
+        shown = names(); r = pg.locator('.dt-body tbody tr').nth(3); r.hover()
+        place = r.bounding_box()['y']; pg.wait_for_timeout(200)
+        sites(late='on'); done(); pg.wait_for_timeout(200)
+        assert names() == shown and abs(r.bounding_box()['y'] - place) < 1, (ticked, place, r.bounding_box(), names())
+        assert figures()['Late Site'] == ('2' if ticked else '1') and number('discarded') == '9', (figures(), number('discarded'))
+        away(); until(lambda: len(names()) == len(shown) + (2 if ticked else 1), 'the new results')
+        rows = names(); n = 9 if ticked else len(rows)
+        assert all(x.startswith('Inception.2010') for x in rows[:n]) and not any(x.startswith('Inception.2010') for x in rows[n:]), rows
+        if ticked:  # ticked then unticked while the site searches
+            box('discarded').click(); assert len(names()) == 9, names()
+    # the button of a row sends the release of that row
+    sent = []
+    def take(r):
+        sent.append(r.request.post_data_json); r.fulfill(json=None)
+    pg.route('**/grab', take)
+    for name in ('Inception MULTi DVDRip', 'Dunkirk.2017', 'Inception.2010.1080p.WEB-DL.x264-WIDE'):
+        if not pg.query_selector('.modal'):
+            open_film(); done()
+        box('discarded').click(); line(name).locator('button').click(); pg.wait_for_selector('.modal', state='detached')
+        assert sent[-1]['title'].startswith(name), (name, sent[-1])
+    # an episode and a season
+    for season, good, left in ((False, 'S02E01', 6), (True, 'S02', 6)):
+        pg.goto(BASE + '#/series/1920'); pg.wait_for_selector('[data-act=season][data-n="2"]'); pg.click('[data-act=season][data-n="2"]')
+        pg.click('[data-act=season-manual]' if season else '[data-act=ep-manual][data-season="2"][data-episode="1"]'); away(); done()
+        found = names(); before_tick = figures()
+        assert (before_tick['Wide Site'], before_tick['Club · privé'], before_tick['Late Site']) == ('2', '1', '1') and all('Twin.Peaks.S02' in n for n in found), (before_tick, found)
+        assert len(found) == int(before_tick['Demo Tracker']) + 3 and number('discarded') == '7', (found, number('discarded'))
+        box('discarded').click(); rows = names()
+        assert rows[:len(found)] == found and len(rows) == len(found) + left and (figures()['Wide Site'], figures()['Club · privé'], figures()['Late Site']) == ('7', '2', '2'), (rows, figures())
+        assert 'Le titre ne correspond pas à la série (Fargo)' in line('Fargo.S02E01.1080p').locator('.why').first.inner_text()
+        assert 'Ce n’est pas une release d’épisode ou de saison' in line('Twin Peaks - Episode 8 VOSTFR').locator('.why').first.inner_text()
+        if season:
+            pg.screenshot(path=shots + '26e-season-discarded.png')
+        line('Twin Peaks - Episode 8 VOSTFR').locator('button').click(); pg.wait_for_selector('.modal', state='detached')
+        assert sent[-1]['release']['title'] == 'Twin Peaks - Episode 8 VOSTFR' and len(sent[-1]['episodes']) == (22 if season else 1), sent[-1]
+    pg.unroute('**/grab')
+    # nothing kept: the message, with the box; only private results; nothing discarded
+    for i in kept: remove(i['id'])
+    sites(right='off'); open_film(); done()
+    empty = lambda: pg.inner_text('.dt-body')
+    assert 'Vos sites n’ont renvoyé que des versions d’autres titres' in empty() and number('discarded') == '8' and figures()['Wide Site'] == '0', (empty(), figures())
+    pg.screenshot(path=shots + '14d-manual-search-only-discarded.png')
+    box('discarded').click(); assert len(names()) == 6 and figures()['Wide Site'] == '5', (names(), figures())
+    box('discarded').click(); assert 'Vos sites n’ont renvoyé que des versions d’autres titres' in empty(), empty()
+    pg.keyboard.press('Escape')
+    for s in ('wide', 'late', 'offline'): remove(added.pop(s))
+    open_film(); done(); assert 'Vos sites n’ont renvoyé que des versions d’autres titres' in empty(), empty()
+    box('discarded').click(); assert 'cochez « Indexeurs privés »' in empty() and number('private') == '2 résultats', empty()
+    box('private').click(); assert len(names()) == 2, names()
+    pg.keyboard.press('Escape'); remove(added.pop('club'))
+    for i in kept: pg.evaluate("(i) => api('POST', '/indexers', i)", i)
+    pg.goto(BASE + '#/series/1920'); pg.wait_for_selector('[data-act=season][data-n="2"]'); pg.click('[data-act=season][data-n="2"]')
+    pg.click('[data-act=season-manual]'); away(); done()
+    assert names() and box('discarded').count() == 0 and box('private').count() == 0, names()
+    pg.keyboard.press('Escape')
+    # readable in a narrow window
+    for s in ('wide', 'club', 'late', 'offline'): add_site(s)
+    sites(); pg.set_viewport_size({'width': 600, 'height': 800})
+    for lang in ('fr', 'de'):
+        pg.evaluate(f"setLanguage('{lang}')"); open_film(); done()
+        for what in ('discarded', 'private'): box(what).click()
+        assert len(names()) == 19, names()
+        pg.screenshot(path=shots + f'14e-manual-search-600-{lang}.png')
+        out = pg.evaluate("""() => { const m = document.querySelector('.modal').getBoundingClientRect(), parts = [...document.querySelectorAll('.dt-head .row > *')].filter((x) => x.offsetWidth && x.className !== 'spacer').map((x) => [x.innerText, x.getBoundingClientRect()]);
+          const over = parts.filter(([, p], i) => p.left < m.left || p.right > m.right || parts.some(([, q], j) => j > i && p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1)).map(([t]) => t);
+          return [m.left >= 0 && m.right <= innerWidth, over]; }""")
+        assert out == [True, []], (lang, out)
+        pg.keyboard.press('Escape')
+    pg.evaluate("setLanguage('fr')"); pg.set_viewport_size({'width': 1440, 'height': 900})
+    for i in added.values(): remove(i)
 
     # ---- reset empties the library lists, never the files
     files_before = [os.path.join(d, f) for d, _, fs in os.walk(info['library']) for f in fs]

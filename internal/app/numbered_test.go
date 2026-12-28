@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -62,31 +61,7 @@ func TestNumberedEpisode(t *testing.T) {
 	dir := t.TempDir()
 	video := filepath.Join(dir, "downloads", release+".mkv")
 	touch(t, video)
-	added := false
-	client := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		switch r.URL.Path {
-		case "/api/v2/app/webapiVersion":
-			io.WriteString(w, "2.11.4")
-		case "/api/v2/torrents/categories":
-			io.WriteString(w, "{}")
-		case "/api/v2/torrents/files":
-			io.WriteString(w, `[{"name":"`+release+`.mkv","size":1500000000}]`)
-		case "/api/v2/torrents/info":
-			list := []map[string]any{}
-			if added {
-				list = append(list, map[string]any{"hash": strings.ToLower(hash), "state": "stalledUP", "progress": 1, "size": 1500000000, "content_path": video, "save_path": filepath.Dir(video)})
-			}
-			_ = json.NewEncoder(w).Encode(list)
-		case "/api/v2/torrents/add":
-			added = true
-			io.WriteString(w, "Ok.")
-		default:
-			io.WriteString(w, "Ok.")
-		}
-	}))
-	defer client.Close()
+	client := downloadedAtOnce(t, hash, video)
 
 	a := testApp(t)
 	s := a.Store.Settings()

@@ -3,7 +3,8 @@
    indexers answer (a stream of JSON lines, /search/stream): each line holds
    every release found so far, evaluated and ranked as in the final list.
    Every indexer is queried; the releases of the private trackers are shown
-   on demand ("Private indexers"), ranked among the others. */
+   on demand ("Private indexers"), ranked among the others, and those of
+   other titles too ("Show discarded results"), after all the others. */
 
 // lastDecisions are the rows of the table on screen: the download buttons
 // point at them by index.
@@ -15,7 +16,7 @@ let currentSearch = null; // the manual search open, if any
 // episodes column.
 async function manualSearch(title, path, grabAttrs, series) {
   const ctrl = new AbortController();
-  const v = { ctrl, data: null, showPrivate: false, held: false, grabAttrs, series, error: '' };
+  const v = { ctrl, data: null, showPrivate: false, showDiscarded: false, held: false, shift: 0, grabAttrs, series, error: '' };
   const m = modal({ title, wide: true,
     body: `<div class="dt-head"></div><div class="dt-body"><div class="loading"><span class="spinner"></span>${esc(t('Querying the indexers… (up to a minute)'))}</div></div><div class="dt-foot"></div>`,
     // closing the window stops the search on the server
@@ -65,11 +66,20 @@ async function readLines(url, signal, onLine) {
   if (buf.trim()) onLine(JSON.parse(buf));
 }
 
-// the releases of the search: those of other titles left out, those of the
-// private trackers unless asked for
+// searchFound returns the releases of the search, private ones included:
+// those of the title, then, when asked for, the discarded ones (another
+// title, or a name that cannot be read).
+function searchFound(v) {
+  const all = v.data?.decisions || [];
+  const found = all.filter((d) => d.titleMatched);
+  return v.showDiscarded ? found.concat(all.filter((d) => !d.titleMatched)) : found;
+}
+
+// searchRows returns the rows of the table: the releases of the private
+// trackers are left out unless asked for.
 function searchRows(v) {
-  const all = (v.data?.decisions || []).filter((d) => d.titleMatched !== false);
-  return v.showPrivate ? all : all.filter((d) => !d.release.private);
+  const found = searchFound(v);
+  return v.showPrivate ? found : found.filter((d) => !d.release.private);
 }
 
 // searchUpdate takes a new line of the search. The table is not redrawn
@@ -79,17 +89,34 @@ function searchUpdate(v, p) {
   v.data = p;
   v.box.dataset.done = p.done ? '1' : '';
   const sc = $('.dt-body .scroll', v.box);
+  const around = () => { drawSearchHead(v); drawSearchFoot(v); };
   if (sc && (sc.matches(':hover') || sc.contains(document.activeElement))) {
     // nothing to wait for when the rows are the same, in the same order
     v.held = rowsKey(searchRows(v)) !== rowsKey(lastDecisions);
-  } else drawSearchBody(v);
-  drawSearchHead(v);
-  drawSearchFoot(v);
+    keepPlace(v, sc, around);
+  } else {
+    drawSearchBody(v);
+    around();
+  }
+}
+
+// keepPlace redraws what is around the list sc, whose height may change (one
+// more line of sites, the results that wait), and leaves the list where it is
+// on the screen: the window scrolls, or moves when it has nothing to scroll.
+function keepPlace(v, sc, draw) {
+  const top = sc.getBoundingClientRect().top;
+  const moved = () => sc.getBoundingClientRect().top - top;
+  draw();
+  v.box.scrollTop += moved();
+  v.shift -= Math.round(moved());
+  v.box.parentNode.style.transform = v.shift ? `translateY(${v.shift}px)` : '';
 }
 
 const rowsKey = (rows) => rows.map((d) => `${d.release.indexerId}|${d.release.guid}|${d.release.title}`).join('\n');
 
 function releaseSearch(v) {
+  v.shift = 0;
+  v.box.parentNode.style.transform = '';
   if (!v.held) return;
   v.held = false;
   drawSearchBody(v);
@@ -100,19 +127,26 @@ function drawSearchHead(v) {
   const head = $('.dt-head', v.box);
   if (!head || !v.data) return;
   const p = v.data;
-  const all = (p.decisions || []).filter((d) => d.titleMatched !== false);
-  const left = (p.decisions || []).length - all.length;
-  const priv = all.filter((d) => d.release.private).length;
+  const found = searchFound(v);
+  const discarded = (p.decisions || []).filter((d) => !d.titleMatched).length;
+  const priv = found.filter((d) => d.release.private).length;
+  // the figure of a site: its releases in the list, those of a private tracker
+  // whether they are shown or not
+  const bySite = {};
+  found.forEach((d) => { bySite[d.release.indexerId] = (bySite[d.release.indexerId] || 0) + 1; });
   const shown = searchRows(v);
   const ok = shown.filter((d) => d.approved).length;
   const hasPrivate = (p.indexers || []).some((i) => i.private) || priv > 0;
   const fresh = v.held ? shown.length - lastDecisions.length : 0;
+  const focused = head.contains(document.activeElement) ? document.activeElement.dataset.act : ''; // a box keeps the focus
   head.innerHTML = `<div class="row" style="flex-wrap:wrap;margin-bottom:12px">
-    ${(p.indexers || []).map((i) => `<span class="tag ${i.error ? 'r' : 'g'}" title="${esc(i.error || '')}">${esc(i.name)}${i.private ? ` · ${esc(t('private'))}` : ''} : ${i.error ? esc(t('error')) : i.count}</span>`).join('')}
+    ${(p.indexers || []).map((i) => `<span class="tag ${i.error ? 'r' : 'g'}" title="${esc(i.error || '')}">${esc(i.name)}${i.private ? ` · ${esc(t('private'))}` : ''} : ${i.error ? esc(t('error')) : bySite[i.id] || 0}</span>`).join('')}
     <span class="spacer"></span>
-    ${hasPrivate ? `<label class="check dt-private"><input type="checkbox" data-act="search-private" ${v.showPrivate ? 'checked' : ''}>${esc(t('Private indexers'))}<span class="muted">${esc(plural(priv, '{n} result', '{n} results'))}</span></label>` : ''}
-    <span class="muted">${esc(plural(shown.length, '{n} result', '{n} results'))} · <b class="ok-text">${esc(plural(ok, '{n} accepted', '{n} accepted'))}</b>${left ? ` · ${esc(plural(left, '{n} result for another title hidden', '{n} results for other titles hidden'))}` : ''}</span></div>
+    ${hasPrivate ? `<label class="check dt-switch"><input type="checkbox" data-act="search-private" ${v.showPrivate ? 'checked' : ''}>${esc(t('Private indexers'))}<span class="muted">${esc(plural(priv, '{n} result', '{n} results'))}</span></label>` : ''}
+    ${discarded ? `<label class="check dt-switch"><input type="checkbox" data-act="search-discarded" ${v.showDiscarded ? 'checked' : ''}>${esc(t('Show discarded results'))}<span class="muted">(${discarded})</span></label>` : ''}
+    <span class="muted">${esc(plural(shown.length, '{n} result', '{n} results'))} · <b class="ok-text">${esc(plural(ok, '{n} accepted', '{n} accepted'))}</b></span></div>
     ${v.held ? `<div class="dt-held muted">${esc(fresh > 0 ? plural(fresh, '{n} new result: it appears when the pointer leaves the list', '{n} new results: they appear when the pointer leaves the list') : t('The list is updated when the pointer leaves it'))}</div>` : ''}`;
+  if (focused) $(`[data-act="${focused}"]`, head)?.focus();
 }
 
 function drawSearchFoot(v) {
@@ -133,16 +167,14 @@ function drawSearchBody(v) {
   const scroll = old ? old.scrollTop : 0;
   const pageScroll = v.box.scrollTop;
   lastDecisions = rows;
-  const all = (p.decisions || []).filter((d) => d.titleMatched !== false);
-  const left = (p.decisions || []).length - all.length;
   const series = v.series;
   if (!rows.length) {
     if (!p.done) {
       body.innerHTML = `<div class="loading"><span class="spinner"></span>${esc(t('Querying the indexers… (up to a minute)'))}</div>`;
-    } else if (all.length) {
+    } else if (searchFound(v).length) {
       body.innerHTML = `<div class="empty"><h2>${esc(t('No release found'))}</h2><p>${esc(t('Only private indexers have results: tick “Private indexers” to see them.'))}</p></div>`;
     } else {
-      body.innerHTML = `<div class="empty"><h2>${esc(t('No release found'))}</h2><p>${esc(left ? (series ? t('Your sites only returned releases of other titles: this series is probably not on them.') : t('Your sites only returned releases of other titles: this film is probably not on them.')) :
+      body.innerHTML = `<div class="empty"><h2>${esc(t('No release found'))}</h2><p>${esc((p.decisions || []).length ? (series ? t('Your sites only returned releases of other titles: this series is probably not on them.') : t('Your sites only returned releases of other titles: this film is probably not on them.')) :
         (series ? t('Check your indexers, or the series title on the sites.') : t('Check your indexers, or the film title on the sites.')))}</p></div>`;
     }
     return;
@@ -164,13 +196,17 @@ function drawSearchBody(v) {
   sc.addEventListener('focusout', (e) => { if (!sc.contains(e.relatedTarget)) releaseSearch(v); });
 }
 
+// searchSwitch applies a box of the head.
+function searchSwitch(el, option) {
+  const v = currentSearch;
+  if (!v) return;
+  v[option] = el.checked;
+  v.held = false;
+  drawSearchBody(v);
+  drawSearchHead(v);
+}
+
 Object.assign(actions, {
-  'search-private': (el) => {
-    const v = currentSearch;
-    if (!v) return;
-    v.showPrivate = el.checked;
-    v.held = false;
-    drawSearchBody(v);
-    drawSearchHead(v);
-  },
+  'search-private': (el) => searchSwitch(el, 'showPrivate'),
+  'search-discarded': (el) => searchSwitch(el, 'showDiscarded'),
 });

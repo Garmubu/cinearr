@@ -1,11 +1,14 @@
 package app
 
 import (
+	"encoding/json"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"cinearr/internal/store"
@@ -41,6 +44,36 @@ func fakeQBittorrent(t *testing.T, torrents, files string) *httptest.Server {
 			return
 		}
 		_, _ = io.WriteString(w, answer)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// downloadedAtOnce is a qBittorrent where the torrent added is at once
+// complete: hash, whose content is the file video.
+func downloadedAtOnce(t *testing.T, hash, video string) *httptest.Server {
+	const size = 1500000000
+	var added atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/app/webapiVersion":
+			_, _ = io.WriteString(w, "2.11.4")
+		case "/api/v2/torrents/categories":
+			_, _ = io.WriteString(w, "{}")
+		case "/api/v2/torrents/files":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"name": filepath.Base(video), "size": size}})
+		case "/api/v2/torrents/info":
+			list := []map[string]any{}
+			if added.Load() {
+				list = append(list, map[string]any{"hash": strings.ToLower(hash), "state": "stalledUP", "progress": 1, "size": size, "content_path": video, "save_path": filepath.Dir(video)})
+			}
+			_ = json.NewEncoder(w).Encode(list)
+		case "/api/v2/torrents/add":
+			added.Store(true)
+			_, _ = io.WriteString(w, "Ok.")
+		default:
+			_, _ = io.WriteString(w, "Ok.")
+		}
 	}))
 	t.Cleanup(srv.Close)
 	return srv
