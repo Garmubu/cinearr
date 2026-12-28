@@ -39,9 +39,56 @@ async function drawIndexers() {
      <p><button class="primary" data-act="add-indexer">${ICON.plus}${esc(t('Add an indexer'))}</button></p></div>`;
 }
 
+// newIndexer is a site just chosen in the list; testMark the result of a test.
+const newIndexer = (id, kind) => ({ definitionId: id, kind, enabled: true, priority: 25 });
+const testMark = (error) => error ? `<span class="bad-text" title="${esc(error)}">${esc(cap(t('failed')))}</span>` : `<span class="ok-text">✓ ${esc(cap(t('site reachable')))}</span>`;
+const loadDefinition = (id, kind, signal) => api('GET', '/indexers/definitions/' + encodeURIComponent(id) + (kind === 'native' ? '?kind=native' : ''), undefined, signal);
+
+// siteTests runs the tests asked in the list of sites, three at a time, each
+// one as the card of the site would do with nothing changed in it. The
+// results stay until stop, which gives up the tests in progress.
+function siteTests(redraw) {
+  const results = new Map(), waiting = [], abort = new AbortController();
+  let running = 0;
+  const key = (id, kind) => kind + ':' + id;
+  const next = async () => {
+    if (running >= 3 || !waiting.length || abort.signal.aborted) return;
+    const { id, kind } = waiting.shift();
+    let error = '';
+    running++;
+    try {
+      const def = await loadDefinition(id, kind, abort.signal);
+      const form = document.createElement('div');
+      form.innerHTML = (def.settings || []).map((f) => settingField(f)).join('');
+      await api('POST', '/indexers/test', { ...newIndexer(id, kind), name: def.name, baseUrl: '', noProxy: false, settings: readSettingFields(form) }, abort.signal);
+    } catch (e) { error = e.message || t('failed'); }
+    running--;
+    if (abort.signal.aborted) return;
+    results.set(key(id, kind), testMark(error));
+    redraw(id, kind);
+    next();
+  };
+  const busy = () => `<span class="spinner"></span> ${esc(t('Testing…'))}`;
+  return {
+    result: (id, kind) => results.has(key(id, kind)) ? results.get(key(id, kind)) || busy() : '',
+    start(id, kind) {
+      if (results.get(key(id, kind)) === '') return; // already asked
+      results.set(key(id, kind), '');
+      waiting.push({ id, kind });
+      redraw(id, kind);
+      next();
+    },
+    stop: () => abort.abort(),
+  };
+}
+
 let defsCache = null;
 async function addIndexerModal() {
-  const m = modal({ title: t('Add an indexer'), wide: true, body: `<div class="loading"><span class="spinner"></span>${esc(t('Fetching the list of sites…'))}</div>` });
+  const tests = siteTests((id, kind) => {
+    const row = $$('#def-list .def').find((x) => x.dataset.id === id && x.dataset.kind === kind);
+    if (row) row.querySelector('.res').innerHTML = tests.result(id, kind); // else left out by the filters
+  });
+  const m = modal({ title: t('Add an indexer'), wide: true, onClose: tests.stop, body: `<div class="loading"><span class="spinner"></span>${esc(t('Fetching the list of sites…'))}</div>` });
   try {
     if (!defsCache) defsCache = await api('GET', '/indexers/definitions');
     const defs = defsCache.definitions || [];
@@ -62,9 +109,12 @@ async function addIndexerModal() {
       const list = defs.filter((d) => (!q || (d.name + ' ' + d.description + ' ' + d.id).toLowerCase().includes(q)) && (!ty || d.type === ty) &&
         (!l || (d.language || '').toLowerCase().startsWith(l)));
       const showTorznab = !ty && !l && (!q || 'torznab jackett prowlarr'.includes(q) || q.includes('torznab'));
-      $('#def-list').innerHTML = (showTorznab ? torznab : '') + (list.slice(0, 300).map((d) => `<div class="def" data-act="pick-def" data-id="${esc(d.id)}" data-kind="${d.native ? 'native' : 'cardigann'}">
+      const kind = (d) => d.native ? 'native' : 'cardigann';
+      $('#def-list').innerHTML = (showTorznab ? torznab : '') + (list.slice(0, 300).map((d) => `<div class="def" data-act="pick-def" data-id="${esc(d.id)}" data-kind="${kind(d)}">
         <div class="grow"><div class="n">${esc(d.name)}</div><div class="d">${esc(d.description || '')}</div></div>
-        ${d.native ? `<span class="tag" title="${esc(t('Indexer built into Cinearr, ported from Prowlarr'))}">${esc(cap(t('built-in')))}</span>` : ''}<span class="tag">${esc(d.language || '')}</span><span class="tag ${d.type === 'public' ? 'g' : d.type === 'private' ? 'r' : ''}">${esc(d.type)}</span></div>`).join('') ||
+        <span class="res muted" aria-live="polite">${tests.result(d.id, kind(d))}</span>
+        ${d.native ? `<span class="tag" title="${esc(t('Indexer built into Cinearr, ported from Prowlarr'))}">${esc(cap(t('built-in')))}</span>` : ''}<span class="tag">${esc(d.language || '')}</span><span class="tag ${d.type === 'public' ? 'g' : d.type === 'private' ? 'r' : ''}">${esc(d.type)}</span>
+        <button class="small" data-act="def-test" aria-label="${esc(t('Test') + ' ' + d.name)}">${esc(t('Test'))}</button></div>`).join('') ||
         (showTorznab ? '' : `<div class="empty">${esc(t('No site matches.'))}</div>`));
     };
     ['input', 'change'].forEach((ev) => m.body.addEventListener(ev, (e) => { if (e.target.closest('#def-q,#def-type,#def-lang')) draw(); }));
@@ -72,7 +122,11 @@ async function addIndexerModal() {
     $('#def-q').focus();
     m.body.addEventListener('click', (e) => {
       const d = e.target.closest('[data-act="pick-def"]');
-      if (d) { e.stopPropagation(); m.close(); indexerConfigModal({ definitionId: d.dataset.id, kind: d.dataset.kind, enabled: true, priority: 25 }); }
+      if (d) {
+        e.stopPropagation();
+        if (e.target.closest('[data-act="def-test"]')) { tests.start(d.dataset.id, d.dataset.kind); return; }
+        m.close(); indexerConfigModal(newIndexer(d.dataset.id, d.dataset.kind));
+      }
       if (e.target.closest('[data-act="pick-torznab"]')) { e.stopPropagation(); m.close(); indexerConfigModal({ kind: 'torznab', enabled: true, priority: 25 }); }
     });
   } catch (e) { m.body.innerHTML = `<p class="bad-text">${esc(e.message)}</p>`; }
@@ -127,7 +181,7 @@ async function indexerConfigModal(cfg) {
         <label class="check"><input type="checkbox" id="cfg-private" ${cfg.private ? 'checked' : ''}>${esc(t('Private tracker'))}</label><div class="hint check-hint muted">${esc(t('Its results appear in the manual search only when “Private indexers” is ticked. The automatic search uses it like the other indexers.'))}</div>
         <label class="check"><input type="checkbox" id="cfg-noproxy" ${cfg.noProxy ? 'checked' : ''}>${esc(t('Connect directly, without the proxy'))}</label><div class="hint check-hint muted">${esc(t('For a site that refuses VPN addresses (some private trackers). Only useful when a proxy is set in Settings › General.'))}</div>`;
     } else {
-      def = await api('GET', '/indexers/definitions/' + encodeURIComponent(cfg.definitionId) + (cfg.kind === 'native' ? '?kind=native' : ''));
+      def = await loadDefinition(cfg.definitionId, cfg.kind);
       m.el.querySelector('h2').textContent = def.name;
       const links = def.links || [];
       m.body.innerHTML = `<p class="muted" style="margin-top:0">${esc(def.description || '')}</p>
@@ -183,8 +237,8 @@ Object.assign(actions, {
     const c = (state.settings.indexers || []).find((x) => x.id === el.dataset.id);
     const out = document.getElementById('test-' + el.dataset.id);
     out.innerHTML = '<span class="spinner"></span>';
-    try { await api('POST', '/indexers/test', c); out.innerHTML = `<span class="ok-text">✓ ${esc(cap(t('site reachable')))}</span>`; el.closest('.item')?.querySelectorAll('[data-act=resume-source], .tag.warn').forEach((x) => x.remove()); }
-    catch (e) { out.innerHTML = `<span class="bad-text" title="${esc(e.message)}">${esc(cap(t('failed')))}</span>`; toast(e.message, 'bad'); }
+    try { await api('POST', '/indexers/test', c); out.innerHTML = testMark(''); el.closest('.item')?.querySelectorAll('[data-act=resume-source], .tag.warn').forEach((x) => x.remove()); }
+    catch (e) { out.innerHTML = testMark(e.message); toast(e.message, 'bad'); }
   },
   'idx-toggle': async (el) => {
     const c = (state.settings.indexers || []).find((x) => x.id === el.dataset.id);

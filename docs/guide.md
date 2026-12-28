@@ -278,7 +278,7 @@ Some torrent sites are blocked in some countries (in France, by the DNS of the i
 
 ### Built-in indexers
 
-Most sites of the list are YAML definitions of the Prowlarr project, downloaded and updated automatically. A few sites have no such definition because Prowlarr handles them in its own code: Cinearr includes them, ported from Prowlarr, with a *Built-in* tag in the list of sites.
+Most sites of the list are YAML definitions of the Prowlarr project, downloaded and updated automatically. A few sites have no such definition because Prowlarr handles them in its own code: Cinearr includes them, ported from Prowlarr, with a *Built-in* tag in the list of sites. The **Test** button of each site of the list tries it with its default settings, without adding it nor leaving the list: a site that needs an account or a key fails until they are entered in its settings.
 
 | Site | Fields |
 |---|---|

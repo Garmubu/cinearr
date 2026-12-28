@@ -700,6 +700,108 @@ with sync_playwright() as p:
     print('cross-seed:', pg.inner_text('#act').replace(chr(10), ' | ')[:400])
     cross_seed(False)
 
+    # ---- list of the sites: each one is tested from its line, the list stays
+    indexers = lambda: pg.evaluate("fetch('/api/indexers').then(r => r.json())")
+    before, seen = indexers(), len(errors)
+    row = lambda site: pg.locator(f'#def-list .def[data-id="{site}"]')
+    result = lambda site: row(site).locator('.res').inner_text().strip()
+    def wait_result(site, text):
+        for _ in range(200):
+            if result(site) == text:
+                return
+            time.sleep(.1)
+        raise AssertionError(f'{site}: {result(site)!r}, not {text!r}')
+    def open_list():
+        pg.click('.page-head [data-act=add-indexer]'); pg.wait_for_selector('#def-list .def'); pg.wait_for_timeout(300)  # its animation
+    sent = []
+    note = lambda r: sent.append(r.post_data_json) if r.url.endswith('/api/indexers/test') else None
+    pg.on('request', note)
+    pg.goto(BASE + '#/indexers'); pg.wait_for_selector('#idx .item'); open_list()
+    assert not pg.query_selector('[data-act=pick-torznab] button'), 'button of the generic Torznab'
+    lines = pg.locator('#def-list [data-act=pick-def]').count()
+    assert lines > 15 and pg.locator('#def-list [data-act=def-test]').count() == lines, lines
+    # three in a row, without waiting
+    for site in ('demotracker', 'offline', 'members'):
+        row(site).locator('button').click()
+    wait_result('demotracker', '✓ Site joignable'); wait_result('offline', 'Échec'); wait_result('members', 'Échec')
+    why = lambda site: row(site).locator('.bad-text').get_attribute('title')
+    assert '503' in why('offline') and 'Unknown account' in why('members'), (why('offline'), why('members'))
+    assert not pg.query_selector('#toasts .toast'), pg.inner_text('#toasts')
+    pg.screenshot(path=shots + '29h-indexer-list-tests.png')
+    # the results survive the filters
+    pg.fill('#def-q', 'offline'); assert pg.locator('#def-list .def').count() == 1 and result('offline') == 'Échec'
+    pg.fill('#def-q', 'nothing like that'); pg.fill('#def-q', '')
+    assert [result(x) for x in ('demotracker', 'offline', 'members', 'knaben')] == ['✓ Site joignable', 'Échec', 'Échec', ''], 'results lost by the filter'
+    # with the keyboard; the line itself still opens the card, whose test
+    # sends the same thing
+    pg.fill('#def-q', 'members'); pg.focus('#def-lang'); pg.keyboard.press('Tab'); pg.keyboard.press('Enter')
+    for _ in range(100):
+        if len(sent) == 4: break
+        time.sleep(.1)
+    wait_result('members', 'Échec')
+    assert len(sent) == 4 and pg.query_selector('#def-list'), (len(sent), 'the button opened the card')
+    row('members').locator('.n').click(); pg.wait_for_selector('#cfg-name')
+    pg.click('[data-test]'); pg.wait_for_selector('#cfg-result .bad-text')
+    assert sent[-1] == sent[2] == sent[3] and sent[2]['settings'] == {'username': '', 'password': '', 'freeleech': 'true', 'sort': 'created'}, sent
+    pg.click('.modal [data-close]')
+    # three at a time; the list closed, those that wait are given up
+    held, open_now, most = [], 0, 0
+    def hold(r):
+        global open_now, most
+        open_now += 1; most = max(most, open_now); held.append(r)
+    def free():
+        global open_now
+        while held:
+            open_now -= 1; held.pop(0).fulfill(json={'results': 1})
+    pg.route('**/api/indexers/test', hold)
+    open_list()
+    sites = pg.evaluate("[...document.querySelectorAll('#def-list [data-act=pick-def]')].slice(0, 8).map((x) => x.dataset.id)")
+    for site in sites:
+        row(site).locator('button').click(); row(site).locator('button').click()  # the second click does nothing
+    pg.wait_for_timeout(500)
+    assert len(held) == 3 and [result(x) for x in sites] == ['Test en cours…'] * 8, (len(held), [result(x) for x in sites])
+    for _ in range(100):
+        free(); pg.wait_for_timeout(50)
+        if all(result(x) == '✓ Site joignable' for x in sites): break
+    assert all(result(x) == '✓ Site joignable' for x in sites) and most == 3 and len(sent) == 5 + 8, (most, len(sent), [result(x) for x in sites])
+    for site in sites[:5]:
+        row(site).locator('button').click()
+    pg.wait_for_timeout(300); assert len(held) == 3 and len(sent) == 16
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(500)
+    for r in held:
+        r.abort()
+    assert not pg.query_selector('.modal') and len(sent) == 16, 'tests started after the list was closed'
+    held.clear(); open_now = 0
+    open_list(); assert result(sites[0]) == '', 'results kept after the window'
+    # the list keeps its place
+    last = pg.evaluate("(() => { const l = document.getElementById('def-list'); l.scrollTop = 1e6; return l.querySelector('.def:last-child').dataset.id; })()")
+    place = lambda: pg.evaluate("document.getElementById('def-list').scrollTop")
+    top = place(); row(last).locator('button').click(); wait_result(last, 'Test en cours…')
+    pg.wait_for_timeout(300); free(); wait_result(last, '✓ Site joignable'); assert top > 0 and place() == top, (top, place())
+    pg.unroute('**/api/indexers/test')
+    pg.click('.modal [data-close]')
+    # readable in a narrow window
+    pg.set_viewport_size({'width': 600, 'height': 800})
+    for lang, ok, ko in (('fr', '✓ Site joignable', 'Échec'), ('de', None, None)):
+        pg.evaluate(f"setLanguage('{lang}')"); pg.evaluate('addIndexerModal()'); pg.wait_for_selector('#def-list .def')
+        for site in ('demotracker', 'members'):
+            row(site).locator('button').click(); row(site).locator('.ok-text, .bad-text').wait_for()
+        assert ok is None or (result('demotracker'), result('members')) == (ok, ko)
+        row('members').scroll_into_view_if_needed()
+        pg.screenshot(path=shots + f'29i-indexer-list-600-{lang}.png')
+        out = pg.evaluate("""() => { const list = document.getElementById('def-list'), box = list.getBoundingClientRect(); const bad = [];
+          for (const r of list.querySelectorAll('.def')) { const parts = [...r.children].filter((x) => x.offsetWidth).map((x) => x.getBoundingClientRect());
+            if (parts.some((p) => p.left < box.left || p.right > box.right) || parts.some((p, i) => parts.some((q, j) => j > i && p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1))) bad.push(r.innerText); }
+          return [bad, list.scrollWidth > list.clientWidth]; }""")
+        assert out == [[], False], (lang, out)
+        pg.click('.modal [data-close]')
+    pg.evaluate("setLanguage('fr')"); pg.set_viewport_size({'width': 1440, 'height': 900})
+    pg.remove_listener('request', note)
+    assert indexers() == before, 'an indexer was added by a test'
+    # the refused tests are answers of the API, and the only errors
+    new = errors[seen:]; del errors[seen:]
+    assert all('400 (Bad Request)' in e for e in new), new
+
     # ---- reset empties the library lists, never the files
     files_before = [os.path.join(d, f) for d, _, fs in os.walk(info['library']) for f in fs]
     assert files_before, 'no film file before the reset'

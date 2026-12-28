@@ -60,8 +60,10 @@ func main() {
 	fakeSwarm(*root)
 	tmdb.APIBase = tmdbURL
 
-	def := strings.ReplaceAll(definition, "TRACKER", trackerURL)
-	_ = os.WriteFile(filepath.Join(dataDir, "definitions", "custom", "demotracker.yml"), []byte(def), 0o644)
+	for id, def := range map[string]string{"demotracker": definition, "offline": offlineDefinition, "members": membersDefinition} {
+		def = strings.ReplaceAll(def, "TRACKER", trackerURL)
+		_ = os.WriteFile(filepath.Join(dataDir, "definitions", "custom", id+".yml"), []byte(def), 0o644)
+	}
 
 	st, err := store.Open(dataDir)
 	if err != nil {
@@ -322,6 +324,81 @@ search:
       selector: td.date
 `
 
+// two sites that fail the test of the list: one that is down, one that wants
+// an account
+const offlineDefinition = `---
+id: offline
+name: Offline Site
+description: "A site that is down"
+language: fr-FR
+type: public
+encoding: UTF-8
+links:
+  - TRACKER/offline/
+caps:
+  categorymappings:
+    - {id: 1, cat: Movies/HD, desc: "Films HD"}
+  modes:
+    search: [q]
+    movie-search: [q]
+settings: []
+search:
+  paths:
+    - path: "search"
+  rows:
+    selector: table.results > tbody > tr
+  fields:
+    title:
+      selector: td.title a
+    download:
+      selector: td.dl a
+      attribute: href
+`
+
+const membersDefinition = `---
+id: members
+name: Members Only
+description: "A site read with an account, with a long description that does not fit in a narrow window"
+language: de-DE
+type: semi-private
+encoding: UTF-8
+links:
+  - TRACKER/members/
+  - TRACKER/mirror/
+caps:
+  categorymappings:
+    - {id: 1, cat: Movies/HD, desc: "Films HD"}
+  modes:
+    search: [q]
+    movie-search: [q]
+settings:
+  - {name: username, type: text, label: Username}
+  - {name: password, type: password, label: Password}
+  - {name: freeleech, type: checkbox, label: Freeleech only, default: true}
+  - {name: sort, type: select, label: Sort, default: created, options: {seeders: Seeders, created: Created}}
+login:
+  path: login
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: .error
+  test:
+    path: home
+search:
+  paths:
+    - path: "search"
+  rows:
+    selector: table.results > tbody > tr
+  fields:
+    title:
+      selector: td.title a
+    download:
+      selector: td.dl a
+      attribute: href
+`
+
 type fakeRelease struct {
 	title, size, seed string
 	files             []torrent.File
@@ -404,6 +481,10 @@ func fakeTracker() http.Handler {
 		}
 		b.WriteString(`</table></body></html>`)
 		io.WriteString(w, b.String())
+	})
+	mux.HandleFunc("/offline/", func(w http.ResponseWriter, r *http.Request) { http.Error(w, "down", http.StatusServiceUnavailable) })
+	mux.HandleFunc("/members/", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `<html><body><p class="error">Unknown <b>account</b></p></body></html>`)
 	})
 	mux.HandleFunc("/real.torrent", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/x-bittorrent")
