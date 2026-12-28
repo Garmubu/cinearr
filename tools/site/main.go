@@ -225,19 +225,19 @@ func content(l language, all []language, base string, stable, beta *update.Relea
 	}
 	p.Credits = []credit{
 		{Role: t("Discover"), Name: t("Films and series"), Text: t("See what is trending or popular, then add a film, whole seasons or single episodes. The information comes from TMDB.")},
-		{Role: t("Search"), Name: t("Hundreds of torrent sites"), Text: t("Public and private sites, or your own Torznab feeds. Each one can go through the proxy of your VPN.")},
+		{Role: t("Search"), Name: t("Hundreds of torrent sites"), Text: t("Public and private sites, or your own Torznab feeds. Each one can go through the proxy of your VPN. Animes are also searched by their episode number.")},
 		{Role: t("Choice"), Name: t("Your quality profile"), Text: t("Quality, size, language and seeds decide which release is downloaded.")},
-		{Role: t("Download"), Name: t("Your torrent client"), Text: t("qBittorrent, Transmission, Deluge or µTorrent. Without any of them, the integrated client (beta) downloads by itself.")},
+		{Role: t("Download"), Name: t("Your torrent client"), Text: t("qBittorrent, Transmission, Deluge or µTorrent. Without any of them, the integrated client (beta) downloads by itself. An optional cross-seed also shares your downloads on your other trackers.")},
 		{Role: t("Safety"), Name: t("Checked before and after"), Text: t("Fake releases, executables, scripts and password traps are refused.")},
 		{Role: t("Subtitles"), Name: t("In your languages"), Text: t("Found on many providers and saved next to the video.")},
-		{Role: t("Library"), Name: t("Tidy folders"), Text: t("Files you add by hand are picked up, better versions replace the old ones and removed files go to a recycle bin.")},
-		{Role: t("Playback"), Name: t("VLC, MPC-HC or mpv"), Text: t("Cinearr can install one for you. The films stay ordinary video files, which any player opens.")},
+		{Role: t("Library"), Name: t("Tidy folders"), Text: t("Files you add by hand are picked up, better versions replace the old ones and removed files go to a recycle bin. A mark shows what you have watched.")},
+		{Role: t("Playback"), Name: t("Its own player, or yours"), Text: t("The Cinearr player puts late subtitles back in sync and finds others during the film. VLC, MPC-HC and mpv work too: the films stay ordinary video files.")},
 		{Role: t("At home"), Name: t("No account, no telemetry"), Text: t("Cinearr runs on your computer. With Docker, it runs on a NAS or a home server and opens in a browser, with a login.")},
 	}
 	if beta != nil {
 		p.Credits = append(p.Credits, credit{Beta: true, Link: releasePage(beta), Role: t("In beta"),
 			Name: l.tf("Version %s", beta.Version()),
-			Text: t("A player installed with Cinearr, which puts late subtitles back in sync and finds others during the film. Also: animes found by their episode number, a mark on what you have watched, and an optional cross-seed.")})
+			Text: t("Files checked more closely: a fake video is refused, and only the film and its subtitles enter the library. The downloads page also shows how much you have shared, and which site each torrent comes from.")})
 	}
 
 	get := func(label, asset string) file {
