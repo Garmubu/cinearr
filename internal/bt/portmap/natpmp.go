@@ -31,7 +31,7 @@ func ask(ctx context.Context, n Network, at link, message []byte, valid func([]b
 	}
 	defer conn.Close()
 	defer context.AfterFunc(ctx, func() { _ = conn.SetReadDeadline(time.Now()) })()
-	buf := make([]byte, 1100)
+	buf := make([]byte, 64<<10) // Windows gives an error for a packet longer than that
 	for wait := 250 * time.Millisecond; wait <= 2*time.Second; wait *= 2 {
 		if _, err := conn.Write(message); err != nil {
 			return nil, errSilent
