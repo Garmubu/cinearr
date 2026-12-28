@@ -195,7 +195,11 @@ func (r *runner) block(p *peer, b []byte) {
 // writer checks the pieces and writes them, one after the other: the only
 // goroutine that writes the files of the torrent.
 func (r *runner) writer() {
+	defer close(r.written)
 	for part := range r.writes {
+		if r.ctx.Err() != nil {
+			return
+		}
 		res := pieceResult{part: part, ok: sha1.Sum(part.buf) == r.meta.Pieces[part.index]}
 		if res.ok {
 			res.err = r.storage().WriteAt(part.buf, int64(part.index)*r.meta.PieceLength)

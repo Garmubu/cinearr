@@ -517,3 +517,40 @@ func TestFastMagnet(t *testing.T) {
 	waitFor(t, "a piece while choked", func() bool { st, _ := s.Get(hash); return st.Progress > 0 })
 	_ = os.Remove(src)
 }
+
+// A torrent removed with its files while it downloads leaves nothing: the
+// piece being written ends before the files are deleted.
+func TestRemoveWhileDownloading(t *testing.T) {
+	a := newSession(t, Config{})
+	dir := t.TempDir()
+	tr := newTracker(t)
+	data, err := MakeTorrent(content(t, dir, 60_000_000), 256<<10, []string{tr.url()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.AddTorrent(data, AddOptions{SavePath: dir}); err != nil {
+		t.Fatal(err)
+	}
+	b := newSession(t, Config{})
+	for i := range 15 {
+		dest := t.TempDir()
+		hash, err := b.AddTorrent(data, AddOptions{SavePath: dest})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for end := time.Now().Add(20 * time.Second); ; time.Sleep(time.Millisecond) {
+			if st, _ := b.Get(hash); st.Downloaded > 0 || st.Progress > 0 || st.DownRate > 0 {
+				break
+			} else if time.Now().After(end) {
+				t.Fatal("no download")
+			}
+		}
+		if err := b.Remove(hash, true, nil); err != nil {
+			t.Error(err)
+		}
+		time.Sleep(50 * time.Millisecond)
+		if left, _ := filepath.Glob(filepath.Join(dest, "*")); len(left) != 0 {
+			t.Fatalf("time %d: %v left", i, left)
+		}
+	}
+}

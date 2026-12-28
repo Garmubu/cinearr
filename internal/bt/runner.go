@@ -58,6 +58,7 @@ type runner struct {
 	events  chan event
 	results chan pieceResult
 	writes  chan *partial
+	written chan struct{} // closed when the writer has stopped
 	tracked chan trackerResult
 	found   chan foundPeers
 	kicks   []chan string
@@ -133,6 +134,7 @@ func (r *runner) run() {
 		}
 		trackers = mergeTrackers(meta.Trackers, trackers)
 	}
+	r.written = make(chan struct{})
 	go r.writer()
 	for _, u := range trackers {
 		k := make(chan string, 1)
@@ -283,6 +285,9 @@ func (r *runner) stop() {
 		p.close()
 	}
 	close(r.writes)
+	if r.written != nil {
+		<-r.written // nothing is written any more: the files may be removed
+	}
 	if st := r.storage(); st != nil {
 		st.Close()
 	}
