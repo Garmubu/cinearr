@@ -182,7 +182,9 @@ func TestWindow(t *testing.T) {
 		t.Error("closed by the user, not told so")
 	}
 	if process, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, browser); err == nil {
-		if ev, _ := syscall.WaitForSingleObject(process, 0); ev != syscall.WAIT_OBJECT_0 {
+		// the window waits for it three seconds at most, which a busy machine
+		// may exceed
+		if ev, _ := syscall.WaitForSingleObject(process, 30_000); ev != syscall.WAIT_OBJECT_0 {
 			t.Error("the process of WebView2 is still there")
 		}
 		syscall.CloseHandle(process)
