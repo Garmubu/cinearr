@@ -6,14 +6,49 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"cinearr/internal/quality"
 	"cinearr/internal/store"
 	"cinearr/internal/tmdb"
 )
+
+// videoStart begins a Matroska file: what is read to recognise a video.
+var videoStart = []byte("\x1A\x45\xDF\xA3\x8B\x42\x82\x88matroska")
+
+// touch writes a small file: a video, or anything when the name is not that of
+// a video.
+func touch(t *testing.T, p string) {
+	t.Helper()
+	b := []byte("x")
+	if quality.IsMediaExtension(filepath.Ext(p)) {
+		b = videoStart
+	}
+	writeFile(t, p, b)
+}
+
+func writeFile(t *testing.T, p string, b []byte) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// touchSize is touch for a file of size bytes, empty after its start.
+func touchSize(t *testing.T, p string, size int64) {
+	t.Helper()
+	touch(t, p)
+	if err := os.Truncate(p, size); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // testApp is an App on an empty data folder.
 func testApp(t *testing.T) *App {

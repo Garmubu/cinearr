@@ -7,6 +7,7 @@ from playwright.sync_api import sync_playwright
 
 info = json.loads(open('/tmp/e2e.log').readline().split(' ', 1)[1])
 BASE = 'http://127.0.0.1:7980/'
+ARGS = os.environ.get('CINEARR_PLAYER_LOG', '/tmp/cinearr-player-args.txt')  # what the player received
 shots = os.environ.get('E2E_SHOTS', 'e2e-shots/')
 os.makedirs(shots, exist_ok=True)
 errors = []
@@ -138,6 +139,20 @@ with sync_playwright() as p:
     pg.screenshot(path=shots + '14-manual-search.png')
     pg.keyboard.press('Escape')
     pg.click('[data-act=play]'); time.sleep(1)
+    # what is not a video is not opened: it stays in the library
+    film = pg.evaluate("fetch('/api/movies').then(r => r.json()).then(l => l.find(m => m.tmdbId === 27205).file.path)")
+    os.remove(ARGS)
+    seen = len(errors)
+    with open(film, 'r+b') as f:
+        start = f.read(64); f.seek(0); f.write(b'<!DOCTYPE html>'.ljust(64))
+    pg.click('[data-act=play]'); wait_text(pg, '#toasts', 'Ce fichier n’est pas une vidéo.')
+    pg.screenshot(path=shots + '14b-not-a-video.png')
+    assert not os.path.exists(ARGS), 'the player was opened'
+    del errors[seen:]  # the answer of the API
+    with open(film, 'r+b') as f:
+        f.write(start)
+    pg.click('[data-act=play]'); time.sleep(1)
+    assert os.path.exists(ARGS), 'the player was not opened'
     pg.goto(BASE + '#/settings'); pg.wait_for_selector('.tabs'); time.sleep(.5)
     pg.screenshot(path=shots + '15-settings-general.png')
     for tab in ['client', 'quality', 'subtitles', 'player']:
@@ -301,18 +316,17 @@ with sync_playwright() as p:
     wait_text(pg, '.ep-detail', 'ajouté depuis un fichier', 15)
     pg.screenshot(path=shots + '26c-subtitle-imported.png')
     # subtitle chosen before the launch: the French file, then none
-    log = os.environ.get('CINEARR_PLAYER_LOG', '/tmp/cinearr-player-args.txt')
     pg.wait_for_selector('#ep-sub-2-1')
     assert pg.input_value('#ep-sub-2-1') == '0', pg.input_value('#ep-sub-2-1')  # French first (preferred)
     pg.click('.ep-detail [data-act=ep-play]'); time.sleep(1)
-    played = open(log).read()
+    played = open(ARGS).read()
     # the chosen file is shown first, VLC keeps the others of the folder
     assert '.fr.srt' in played and '--sub-file=' in played and '--no-sub-autodetect-file' not in played, played
     pg.select_option('#ep-sub-2-1', 'none')
     time.sleep(3.5)  # a periodic redraw keeps the choice
     assert pg.input_value('#ep-sub-2-1') == 'none', 'choice lost on redraw'
     pg.click('.ep-detail [data-act=ep-play]'); time.sleep(1)
-    played = open(log).read()
+    played = open(ARGS).read()
     assert '--sub-language=none' in played and '--sub-file=' not in played, played
     pg.screenshot(path=shots + '26d-subtitle-choice.png')
     # the page does not jump back up while the user reads the episodes
@@ -972,6 +986,5 @@ with sync_playwright() as p:
     b.close()
 bad = [e for e in errors if 'image.tmdb.org' not in e and 'ERR_' not in e]
 assert not bad, f'console errors: {bad}'
-args = os.environ.get('CINEARR_PLAYER_LOG', '/tmp/cinearr-player-args.txt')
-print('player args:', open(args).read().split('\n') if os.path.exists(args) else None)
+print('player args:', open(ARGS).read().split('\n') if os.path.exists(ARGS) else None)
 print('INTERFACE OK')

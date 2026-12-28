@@ -32,14 +32,7 @@ func dhtSeeder(t *testing.T, files map[string]int64) string {
 	t.Helper()
 	dir := t.TempDir()
 	for name, size := range files {
-		p := filepath.Join(dir, "Heat.1995.1080p.BluRay-GRP", name)
-		_ = os.MkdirAll(filepath.Dir(p), 0o755)
-		f, err := os.Create(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = f.Truncate(size)
-		f.Close()
+		touchSize(t, filepath.Join(dir, "Heat.1995.1080p.BluRay-GRP", name), size)
 	}
 	data, err := bt.MakeTorrent(filepath.Join(dir, "Heat.1995.1080p.BluRay-GRP"), 4<<20, nil)
 	if err != nil {

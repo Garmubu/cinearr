@@ -489,7 +489,8 @@ Torrent sites are a common way to spread malware (fake films as `.exe`, `.lnk` s
 
 - **Before the download**: the `.torrent` file list is decoded and inspected. Executables (`.exe`, `.bat`, `.cmd`, `.sh`…), dangerous files (`.lnk`, `.scr`, `.vbs`, `.ps1`, `.msi`, `.js`…), misleading double extensions (`film.mkv.exe`), the absence of video or a tiny main video refuse the release and blocklist it.
 - **Magnet links**: the same check runs as soon as the client receives the metadata; a dangerous torrent is deleted with its files.
-- **At import**: the downloaded files are inspected a second time.
+- **At import**: the downloaded files are inspected a second time, and the start of each video is read: a file that is not a video refuses the release like a dangerous one. A file that cannot be read (disk unplugged, permissions) refuses nothing: the import is tried again later.
+- **Before playback**, whatever the player, in the library as during the download: a file that is not a video is not opened. It is not deleted.
 - **Your own rules**: *Settings › Library › Import checks* adds file extensions to refuse in the downloads of films and series (for instance `.url`, `.iso`, `.wmv`), and sets the free space to keep on the library disk (100 MB by default, checked when choosing a release and before every copy).
 - **Subtitles**: every subtitle is checked before it is saved: a web page (captcha, login), an empty file or a file without any timed line is refused, and the extension follows the real format. The language code given by a provider is checked too, so a subtitle is always written in the folder of its video.
 - **Player installation**: VLC and MPC-HC are installed only when their published SHA-256 checksum matches; without a published checksum, the installation stops.

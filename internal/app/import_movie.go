@@ -46,7 +46,11 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 		fail(msg, false)
 		return
 	}
-	videos, problem := scanDownload(content, 400<<20, s.RejectedExtensions)
+	videos, problem, err := scanDownload(content, 400<<20, s.RejectedExtensions)
+	if err != nil {
+		fail(err.Error(), false)
+		return
+	}
 	if problem != "" {
 		fail(problem, true)
 		return

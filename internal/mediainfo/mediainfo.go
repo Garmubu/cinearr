@@ -1,6 +1,7 @@
-// Package mediainfo reads the subtitle tracks stored inside a video file
-// (Matroska/WebM and MP4/MOV), with the standard library only: their
-// language, name and flags, as the players list them.
+// Package mediainfo reads video files with the standard library only: whether
+// a file is one (video.go), and the subtitle tracks stored inside it
+// (Matroska/WebM and MP4/MOV), with their language, name and flags, as the
+// players list them.
 package mediainfo
 
 import (
@@ -82,6 +83,7 @@ func containsWord(s string, words ...string) bool {
 
 // Element ids of Matroska (https://www.matroska.org/technical/elements.html).
 const (
+	mkvDocType       = 0x4282
 	mkvSegment       = 0x18538067
 	mkvSeekHead      = 0x114D9B74
 	mkvSeek          = 0x4DBB
