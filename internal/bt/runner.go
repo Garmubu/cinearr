@@ -367,6 +367,12 @@ func (r *runner) connected(ev event) {
 	p.utp = ev.utp
 	r.peers[p] = true
 	p.start(r.ctx, r.events)
+	if r.meta != nil {
+		p.have = newBitfield(r.meta.NumPieces()) // a peer without any piece may not say it
+	}
+	if p.fast {
+		r.tellPieces(p) // has to be the first message
+	}
 	if p.ext {
 		m := map[string]any{"ut_metadata": extMetadata}
 		if r.open() {
@@ -381,8 +387,8 @@ func (r *runner) connected(ev event) {
 		}
 		p.write(frame(msgExtended, []byte{0}, torrent.Encode(hs)))
 	}
-	if r.meta != nil && r.haveN > 0 {
-		p.write(frame(msgBitfield, r.have))
+	if !p.fast {
+		r.tellPieces(p)
 	}
 	if port := r.s.dhtNumber(); ev.dht && port > 0 && r.open() {
 		p.write(frame(msgPort, binary.BigEndian.AppendUint16(nil, uint16(port))))
@@ -424,9 +430,12 @@ func (r *runner) message(p *peer, m message) {
 	switch m.id {
 	case msgChoke:
 		p.peerChoking = true
-		r.release(p)
+		if !p.fast { // else each request is answered
+			r.release(p)
+		}
 	case msgUnchoke:
 		p.peerChoking = false
+		clear(p.f.refused)
 		r.fill(p)
 	case msgInterested:
 		p.peerInterested = true
@@ -471,16 +480,8 @@ func (r *runner) message(p *peer, m message) {
 		}
 		r.setBitfield(p, m.payload)
 	case msgRequest:
-		if len(m.payload) != 12 || r.meta == nil {
-			return
-		}
-		i, begin, length := int(binary.BigEndian.Uint32(m.payload)), int(binary.BigEndian.Uint32(m.payload[4:])), int(binary.BigEndian.Uint32(m.payload[8:]))
-		if p.choking.Load() || !r.have.has(i) || length <= 0 || length > 128<<10 || int64(begin+length) > r.meta.PieceSize(i) {
-			return
-		}
-		select {
-		case p.serve <- blockReq{i, begin, length}:
-		default:
+		if len(m.payload) == 12 {
+			r.request(p, m.payload)
 		}
 	case msgPiece:
 		r.block(p, m.payload)
@@ -489,6 +490,10 @@ func (r *runner) message(p *peer, m message) {
 	case msgPort:
 		if len(m.payload) == 2 {
 			r.peerPort(p, binary.BigEndian.Uint16(m.payload))
+		}
+	case msgSuggest, msgHaveAll, msgHaveNone, msgReject, msgAllowedFast:
+		if !r.fastMessage(p, m) {
+			r.faulty(p)
 		}
 	}
 }
@@ -518,6 +523,8 @@ func (r *runner) setBitfield(p *peer, b []byte) {
 		}
 	}
 	r.interested(p, r.interesting(p))
+	r.allowFast(p)
+	r.fill(p)
 	r.dropIfBothSeeds(p)
 }
 
@@ -567,8 +574,15 @@ func (r *runner) tick() {
 				if part := r.pieces[k.piece]; part != nil {
 					part.asked[k.begin/blockSize]--
 				}
-				p.snubbed = true
+				if p.peerChoking { // a piece it allowed, and does not give
+					p.f.allowed = nil
+				} else {
+					p.snubbed = true
+				}
 			}
+		}
+		if !p.fastTick(now) {
+			r.drop(p)
 		}
 		if !p.peerChoking && len(p.pending) > 0 && now.Sub(p.lastBlock) > requestTimeout {
 			p.snubbed = true

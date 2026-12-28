@@ -4,6 +4,7 @@ import (
 	"crypto/sha1"
 	"encoding/binary"
 	"math/rand/v2"
+	"slices"
 	"sort"
 	"time"
 )
@@ -34,7 +35,7 @@ func (r *runner) blockLen(i, b int) int {
 
 // fill asks p for blocks, up to the number of requests in flight.
 func (r *runner) fill(p *peer) {
-	if r.meta == nil || r.seed || r.seedOnly || r.check || p.peerChoking || !p.amInterested || p.snubbed {
+	if r.meta == nil || r.seed || r.seedOnly || r.check || p.peerChoking && len(p.f.allowed) == 0 || !p.amInterested || p.snubbed {
 		return
 	}
 	want := maxPending
@@ -48,6 +49,7 @@ func (r *runner) fill(p *peer) {
 		}
 		k := blockKey{part.index, b * blockSize}
 		p.pending[k] = time.Now()
+		p.asked(k)
 		part.asked[b]++
 		p.write(frame(msgRequest, u32(uint32(part.index), uint32(k.begin), uint32(r.blockLen(part.index, b)))))
 	}
@@ -58,11 +60,11 @@ func (r *runner) fill(p *peer) {
 // sequential), else, at the very end, a block already asked to another.
 func (r *runner) nextBlock(p *peer) (*partial, int) {
 	for _, part := range r.sortedPieces() {
-		if !p.have.has(part.index) {
+		if !p.gives(part.index) {
 			continue
 		}
 		for b := range part.got {
-			if !part.got[b] && part.asked[b] == 0 {
+			if !part.got[b] && part.asked[b] == 0 && !p.refuses(blockKey{part.index, b * blockSize}) {
 				return part, b
 			}
 		}
@@ -71,12 +73,13 @@ func (r *runner) nextBlock(p *peer) (*partial, int) {
 		return part, 0
 	}
 	for _, part := range r.sortedPieces() {
-		if !p.have.has(part.index) {
+		if !p.gives(part.index) {
 			continue
 		}
 		for b := range part.got {
 			if !part.got[b] && part.asked[b] < 2 {
-				if _, mine := p.pending[blockKey{part.index, b * blockSize}]; !mine {
+				k := blockKey{part.index, b * blockSize}
+				if _, mine := p.pending[k]; !mine && !p.refuses(k) {
 					return part, b
 				}
 			}
@@ -113,10 +116,10 @@ func (r *runner) newPiece(p *peer) *partial {
 	}
 	for k := 0; k < n; k++ {
 		i := (start + k) % n
-		if r.have.has(i) || !p.have.has(i) || r.pieces[i] != nil || r.verifying[i] {
+		if r.have.has(i) || !p.gives(i) || r.pieces[i] != nil || r.verifying[i] {
 			continue
 		}
-		if sequential {
+		if sequential || slices.Contains(p.f.suggested, i) {
 			best = i
 			break
 		}
@@ -142,6 +145,9 @@ func (r *runner) block(p *peer, b []byte) {
 	}
 	i, begin, data := int(binary.BigEndian.Uint32(b)), int(binary.BigEndian.Uint32(b[4:])), b[8:]
 	k := blockKey{i, begin}
+	if p.fast && p.answered(k) {
+		p.f.refusals = 0
+	}
 	if _, ok := p.pending[k]; ok {
 		delete(p.pending, k)
 		if part := r.pieces[i]; part != nil {

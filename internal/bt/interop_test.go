@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -81,6 +82,50 @@ func TestLibtorrent(t *testing.T) {
 		waitFor(t, "download from the seeder", func() bool { st, _ := c.Get(hash); return st.Done })
 		if lt.last().Seeding {
 			t.Fatal("libtorrent finished first: the test proves nothing")
+		}
+	})
+	// the Fast Extension: pieces taken while choked, both ways
+	t.Run("fast extension, we download", func(t *testing.T) {
+		tr := newTracker(t)
+		dir, port := t.TempDir(), freePort(t)
+		src := content(t, dir, 6_000_000)
+		hash := hashOf(t, src)
+		lt := libtorrent(t, python, map[string]any{"port": port, "dir": dir, "torrent": torrentFile(t, src, nil), "enable_outgoing_utp": false, "fast": true})
+		waitFor(t, "libtorrent ready", func() bool { return lt.last().Seeding })
+		h, _ := parseHash(hash)
+		tr.mu.Lock()
+		tr.peers[string(h[:])] = map[string]bool{"127.0.0.1:" + strconv.Itoa(port): true}
+		tr.mu.Unlock()
+		s := newSession(t, Config{DownLimit: 2_000_000})
+		data, _ := os.ReadFile(torrentFile(t, src, []string{tr.url()}))
+		dest := t.TempDir()
+		if _, err := s.AddTorrent(data, AddOptions{SavePath: dest}); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "download", func() bool { st, _ := s.Get(hash); return st.Done })
+		sameFiles(t, src, filepath.Join(dest, "Film (2001)"))
+		// its set is not the one of the norm: it takes the whole address
+		if f := lt.last().Fast; len(f["received HAVE_NONE"]) != 1 || len(f["sent HAVE_ALL"]) != 1 || len(f["sent ALLOWED_FAST"]) == 0 {
+			t.Errorf("%v", f)
+		}
+	})
+	t.Run("fast extension, libtorrent downloads", func(t *testing.T) {
+		a := newSession(t, Config{})
+		dir := t.TempDir()
+		src := content(t, dir, 6_000_000)
+		h, _ := parseHash(hashOf(t, src))
+		data, _ := os.ReadFile(torrentFile(t, src, []string{newTracker(t).url()}))
+		if _, err := a.AddTorrent(data, AddOptions{SavePath: dir}); err != nil {
+			t.Fatal(err)
+		}
+		dest := t.TempDir()
+		lt := libtorrent(t, python, map[string]any{"port": freePort(t), "dir": dest, "torrent": torrentFile(t, src, nil), "fast": true,
+			"peers": []any{[]any{"127.0.0.1", a.Port()}}, "enable_outgoing_utp": false, "limit": 2_000_000})
+		waitFor(t, "download by libtorrent", func() bool { return lt.last().Seeding })
+		sameFiles(t, src, filepath.Join(dest, "Film (2001)"))
+		want := allowedFast(netip.MustParseAddr("127.0.0.1"), h, 184, allowedFastSet)
+		if f := lt.last().Fast; len(f["sent HAVE_NONE"]) != 1 || len(f["received HAVE_ALL"]) != 1 || !slices.Equal(f["received ALLOWED_FAST"], want) {
+			t.Errorf("%v, want %v", f, want)
 		}
 	})
 	// µTP, alone on both sides or beside TCP on ours
@@ -233,7 +278,8 @@ type ltState struct {
 	Peers    int
 	Nodes    int
 	Seeding  bool
-	Kinds    []string // of its connections: "tcp", "utp", with "+rc4"
+	Kinds    []string         // of its connections: "tcp", "utp", with "+rc4"
+	Fast     map[string][]int // messages of the Fast Extension, as "received HAVE_ALL", and their pieces
 }
 
 type ltPeer struct {

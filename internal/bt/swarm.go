@@ -207,8 +207,9 @@ func (r *runner) unchoke(p *peer) {
 }
 
 func (r *runner) choke(p *peer) {
-	if !p.choking.Swap(true) {
-		p.write(frame(msgChoke))
+	if !p.choking.Load() {
+		p.write(frame(msgChoke)) // before the refusals (peer.flush)
+		p.choking.Store(true)
 	}
 }
 
