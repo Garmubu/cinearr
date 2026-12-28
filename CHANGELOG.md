@@ -7,6 +7,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - **The videos are checked by their content**: at import, the start of each video is read, and a release whose video is not one is refused like a dangerous one (removed with its files, blocklisted, the reason in the history). Before playback, with any player, a file that is not a video is not opened; it stays where it is.
 - **Only the videos and their subtitles are taken from a download**, by the same rules before it and at import. The other files (links to a site, web pages, images, playlists, disc images, unknown types) are ignored and do not refuse the release; programs, scripts and shortcuts still do, with a longer list. A disc image or a playlist is not a film: alone, it refuses the release. Nothing changes for the files already in the library.
 - qBittorrent set not to create a folder for each torrent: the import looks at the files of the torrent only, not at those of the others in the same folder.
+- Cinearr player: it opens the chosen film and its subtitles only, never another file or an internet address that the video would name. An MKV some of whose chapters are in other files plays its own only.
 - Import: a download that cannot be read (disk unplugged, permissions) is an import error, tried again later: it is neither removed nor blocklisted.
 
 ## [0.9.0]

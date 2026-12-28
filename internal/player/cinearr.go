@@ -158,10 +158,10 @@ func controls() string {
 	}, ",")
 }
 
-// cinearrArgs is the command line of the Cinearr player, without the file.
-// The extra options of the settings are left out: they belong to the player
-// they were written for, and one that mpv does not know stops it.
-func cinearrArgs(exe string, o Options) []string {
+// cinearrArgs is the command line of the Cinearr player, without the file at
+// its end. The extra options of the settings are left out: they belong to the
+// player they were written for, and one that mpv does not know stops it.
+func cinearrArgs(exe, file string, o Options) []string {
 	ui := i18n.Current()
 	o.AudioLang, o.SubLang = allCodes(o.AudioLang), allCodes(o.SubLang)
 	texts, _ := json.Marshal(labels(ui))
@@ -187,6 +187,11 @@ func cinearrArgs(exe string, o Options) []string {
 	}
 	args = append(args, mpvArgs(o)...)
 	return append(args,
+		// only the film opens: neither another file nor an address of the
+		// internet that it would name
+		"--access-references=no", "--ytdl=no",
+		// the screenshots go beside it, wherever the player is started from
+		"--screenshot-directory="+filepath.Dir(file),
 		// the delay belongs to a subtitle, not to the position in the film
 		"--watch-later-options-remove=sub-delay",
 		"--script-opts-append=cinearr_ui-tracks="+string(tracks),
@@ -207,8 +212,17 @@ var startLimit = 15 * time.Second
 // JSON interface, which proves that it runs.
 func playCinearr(exe, file string, o Options) (*Playing, string, error) {
 	o.IPC = mpvipc.RandomAddress()
+	// started from a folder that holds nothing downloaded: every path given
+	// has to be absolute
+	for _, p := range []*string{&file, &o.DataDir} {
+		if abs, err := filepath.Abs(*p); err == nil && *p != "" {
+			*p = abs
+		}
+	}
 	cmd := exec.Command(exe, Args(exe, file, o)...)
-	cmd.Dir = filepath.Dir(file)
+	if cmd.Dir = o.DataDir; cmd.Dir == "" {
+		cmd.Dir = filepath.Dir(exe)
+	}
 	desktop.HideConsole(cmd)
 	if err := cmd.Start(); err != nil {
 		return nil, "", errors.Join(ErrNotStarted, err)

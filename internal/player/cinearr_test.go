@@ -2,6 +2,7 @@ package player
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -48,10 +49,15 @@ func fakeEngine() {
 					return
 				}
 				var q struct {
-					ID int64 `json:"request_id"`
+					ID      int64    `json:"request_id"`
+					Command []string `json:"command"`
 				}
 				_ = json.Unmarshal(line, &q)
-				b, _ := json.Marshal(map[string]any{"request_id": q.ID, "error": "success", "data": "mpv fake"})
+				data := "mpv fake"
+				if slices.Contains(q.Command, "working-directory") {
+					data, _ = os.Getwd()
+				}
+				b, _ := json.Marshal(map[string]any{"request_id": q.ID, "error": "success", "data": data})
 				_, _ = c.Write(append(b, '\n'))
 			}
 		}
@@ -171,7 +177,7 @@ func TestCinearrArgs(t *testing.T) {
 		IPC: "pipe", ExtraArgs: "--qt-minimal-view", Subtitles: []string{"/m/Film.fr.srt"}, ChooseSubtitle: true, Subtitle: "/m/Film.fr.srt"})
 	for _, want := range []string{"--config-dir=" + filepath.Join("app", "player", "config"), "--input-ipc-server=pipe", "--title=Film (2010)",
 		"--alang=eng,en", "--hwdec=auto-safe", "--sub-file=/m/Film.fr.srt", "--script-opts-append=cinearr-sub=/m/Film.fr.srt",
-		"--script-opts-append=uosc-languages=fr,en"} {
+		"--script-opts-append=uosc-languages=fr,en", "--access-references=no", "--ytdl=no", "--screenshot-directory=" + filepath.FromSlash("/m")} {
 		if !slices.Contains(args, want) {
 			t.Errorf("%q lack %q", args, want)
 		}
@@ -239,8 +245,33 @@ func TestCinearrPlayerStart(t *testing.T) {
 		return // the fake engine listens on a Unix socket; TestLive covers the pipe
 	}
 	t.Setenv("CINEARR_FAKE_PLAYER", "mpv")
-	p, version, err := playCinearr(exe, file, Options{Title: "Film"})
-	if err != nil || version != "mpv fake" || p.Pid == 0 || <-p.Link == nil {
-		t.Fatal(version, err)
+	// it starts from a folder that holds nothing downloaded
+	data := t.TempDir()
+	for folder, o := range map[string]Options{data: {Title: "Film", DataDir: data}, filepath.Dir(exe): {Title: "Film"}} {
+		p, version, err := playCinearr(exe, file, o)
+		if err != nil || version != "mpv fake" || p.Pid == 0 {
+			t.Fatal(version, err)
+		}
+		link := <-p.Link
+		if link == nil {
+			t.Fatal("no link")
+		}
+		got := ""
+		if err := link.Get(context.Background(), "working-directory", &got); err != nil {
+			t.Fatal(err)
+		}
+		if a, _ := os.Stat(got); a == nil || !os.SameFile(a, stat(t, folder)) {
+			t.Errorf("started from %s, not %s", got, folder)
+		}
+		link.Close()
 	}
+}
+
+func stat(t *testing.T, p string) os.FileInfo {
+	t.Helper()
+	st, err := os.Stat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
 }
