@@ -131,9 +131,7 @@ func newCSFixture(t *testing.T, indexers []indexer.Config, cs *store.CrossSeedSe
 	film := filepath.Join(content, "Film.mkv")
 	// the size of a real film (the safety check refuses a small video),
 	// sparse: written in no time
-	vf, _ := os.Create(film)
-	vf.Truncate(filmSize)
-	vf.Close()
+	touchSize(t, film, filmSize)
 	os.WriteFile(filepath.Join(content, "Subs", "fr.srt"), []byte(strings.Repeat("sous-titre ", 300)), 0o644)
 	data, err := bt.MakeTorrent(content, 1<<20, []string{csTracker(t)})
 	if err != nil {
@@ -206,9 +204,7 @@ func renamed(t *testing.T, f *csFixture, name string) []byte {
 	dst := filepath.Join(dir, name)
 	src := filepath.Join(f.dl, "Film.2010.1080p.BluRay-GRP")
 	os.MkdirAll(filepath.Join(dst, "Subs"), 0o755)
-	vf, _ := os.Create(filepath.Join(dst, "Film.mkv"))
-	vf.Truncate(filmSize)
-	vf.Close()
+	touchSize(t, filepath.Join(dst, "Film.mkv"), filmSize)
 	b, _ := os.ReadFile(filepath.Join(src, "Subs", "fr.srt"))
 	os.WriteFile(filepath.Join(dst, "Subs", "fr.srt"), b, 0o644)
 	data, err := bt.MakeTorrent(dst, 1<<20, []string{csTracker(t)})

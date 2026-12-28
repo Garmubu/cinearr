@@ -62,16 +62,6 @@ func fakeTMDB() *httptest.Server {
 
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
 
-func touch(t *testing.T, p string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // The scan finds films in folders and at the root, files moved by hand,
 // subtitles added next to the videos, deleted files, and series episodes.
 func TestScanLibrary(t *testing.T) {

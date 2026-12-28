@@ -20,6 +20,7 @@ type media struct {
 	file      *model.MovieFile
 	subtitles []model.SubtitleFile
 	hash      string          // download in progress
+	checked   bool            // the list of its files was checked
 	video     subtitles.Video // the title, for the providers (no file yet)
 	links     subtitles.LinkParams
 	player    string // window title of the player
@@ -44,7 +45,7 @@ func (a *App) media(r Ref) (media, error) {
 			md.video.Title = m.OriginalTitle
 		}
 		if m.Download != nil {
-			md.hash = m.Download.Hash
+			md.hash, md.checked = m.Download.Hash, m.Download.Checked
 		}
 		return md, nil
 	}
@@ -63,6 +64,9 @@ func (a *App) media(r Ref) (media, error) {
 			Season: e.Season, Episode: e.Number, TvdbID: s.TvdbID},
 		links: subtitles.LinkParams{Title: s.Title, Original: s.OriginalTitle, Query: fmt.Sprintf("%s S%02dE%02d", s.Title, e.Season, e.Number),
 			Year: s.Year, ImdbID: s.ImdbID, TmdbID: s.TmdbID, TvdbID: s.TvdbID, Season: e.Season, Episode: e.Number}}
+	if d := s.DownloadByHash(e.DownloadHash); d != nil {
+		md.checked = d.Checked
+	}
 	if e.Title != "" {
 		md.player += " - " + e.Title
 	}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"cinearr/internal/diag"
 	"cinearr/internal/dlclient"
 	"cinearr/internal/i18n"
+	"cinearr/internal/mediainfo"
 	"cinearr/internal/model"
 	"cinearr/internal/quality"
 )
@@ -41,51 +43,67 @@ func (a *App) locate(t dlclient.Torrent) (string, string) {
 
 // scanDownload checks every file of a download and lists its videos,
 // samples smaller than sampleMax left out. A dangerous or executable file,
-// a file whose extension the user refused, an archive or the absence of
-// video refuses the release (problem is set).
-func scanDownload(content string, sampleMax int64, rejected []string) ([]video, string) {
+// a file whose extension the user refused, an archive, a video that is not
+// one or the absence of video refuses the release (problem is set). A file
+// that cannot be read says nothing of the release: it is an error.
+func scanDownload(content string, sampleMax int64, rejected []string) (videos []video, problem string, err error) {
 	var files []string
-	if st, err := os.Stat(content); err == nil && st.IsDir() {
-		_ = filepath.WalkDir(content, func(p string, d os.DirEntry, err error) error {
-			if err == nil && !d.IsDir() {
-				files = append(files, p)
-			}
-			return nil
-		})
-	} else {
-		files = []string{content}
+	err = filepath.WalkDir(content, func(p string, d os.DirEntry, err error) error {
+		switch {
+		case err != nil && d != nil && p != content && strings.ContainsAny(d.Name()[:1], "@."):
+			return filepath.SkipDir // added by the system of a NAS (@eaDir)
+		case err == nil && !d.IsDir():
+			files = append(files, p)
+		}
+		return err
+	})
+	if err != nil {
+		return nil, "", unreadable(err)
 	}
-	var videos []video
 	archive := false
-	for _, f := range files {
+	for _, f := range files { // the names first: they need no reading
 		switch quality.FileRisk(f, rejected) {
 		case "dangerous":
-			return nil, i18n.Tf("potentially dangerous file: %s", filepath.Base(f))
+			return nil, i18n.Tf("potentially dangerous file: %s", filepath.Base(f)), nil
 		case "executable":
-			return nil, i18n.Tf("executable file: %s", filepath.Base(f))
+			return nil, i18n.Tf("executable file: %s", filepath.Base(f)), nil
 		case "rejected":
-			return nil, i18n.Tf("file with an extension refused in the settings: %s", filepath.Base(f))
+			return nil, i18n.Tf("file with an extension refused in the settings: %s", filepath.Base(f)), nil
 		case "archive":
 			archive = true
 		}
+	}
+	for _, f := range files {
 		base := strings.ToLower(filepath.Base(f))
 		if strings.HasPrefix(base, "._") || !quality.IsMediaExtension(filepath.Ext(base)) {
 			continue
 		}
 		fi, err := os.Stat(f)
-		if err != nil || (strings.Contains(base, "sample") && fi.Size() < sampleMax) {
-			continue
+		if err != nil {
+			return nil, "", unreadable(err)
 		}
-		videos = append(videos, video{f, fi.Size()})
+		if !strings.Contains(base, "sample") || fi.Size() >= sampleMax {
+			videos = append(videos, video{f, fi.Size()})
+		}
+	}
+	for _, v := range videos {
+		if err := mediainfo.CheckVideo(v.path); errors.Is(err, mediainfo.ErrNotVideo) {
+			return nil, i18n.Tf("this file is not a video: %s", filepath.Base(v.path)), nil
+		} else if err != nil {
+			return nil, "", unreadable(err)
+		}
 	}
 	switch {
 	case len(videos) > 0:
-		return videos, ""
+		return videos, "", nil
 	case archive:
-		return nil, i18n.T("the content is an archive to extract (not supported)")
+		return nil, i18n.T("the content is an archive to extract (not supported)"), nil
 	}
-	return nil, i18n.T("no video file found")
+	return nil, i18n.T("no video file found"), nil
 }
+
+// unreadable: a disk unplugged, no right to read a file.
+func unreadable(err error) error { return i18n.Errorf("the file cannot be read: %w", err) }
 
 // replaceFile carries the subtitles of the previous file of a film or an
 // episode over to the new one, then sends the previous file to the

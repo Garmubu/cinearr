@@ -11,6 +11,7 @@ import (
 	"cinearr/internal/decision"
 	"cinearr/internal/desktop"
 	"cinearr/internal/i18n"
+	"cinearr/internal/mediainfo"
 	"cinearr/internal/model"
 	"cinearr/internal/player"
 	"cinearr/internal/quality"
@@ -64,6 +65,9 @@ func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice, with str
 	case md.file != nil && !whileDownloading:
 		file = md.file.Path
 	case md.hash != "":
+		if !md.checked { // the files may still be refused
+			return errNotReady()
+		}
 		live = true
 		content, err := a.liveContent(md.hash)
 		if err != nil {
@@ -75,6 +79,9 @@ func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice, with str
 		} else {
 			file = largestVideo(content)
 		}
+		if file == "" {
+			return errNotReady()
+		}
 	}
 	if err := a.launch(md, file, live, choice, with); err != nil {
 		return err
@@ -82,6 +89,9 @@ func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice, with str
 	a.recordFor(r, "played", "Playing %s", md.name)
 	return nil
 }
+
+// errNotReady: too little of a download has arrived to play it.
+func errNotReady() error { return i18n.New("the download is not ready to be played yet") }
 
 // MediaFile is the path of the video of a film or an episode in the library.
 func (a *App) MediaFile(r Ref) (string, error) {
@@ -140,7 +150,13 @@ func (a *App) launch(md media, file string, live bool, choice SubtitleChoice, wi
 		return i18n.New("no file to play")
 	}
 	if _, err := os.Stat(file); err != nil {
+		if live {
+			return errNotReady()
+		}
 		return i18n.Errorf("file not found: %s", file)
+	}
+	if err := playable(file, live); err != nil {
+		return err
 	}
 	st := a.Store.Settings()
 	exe, err := a.Player()
@@ -191,6 +207,22 @@ func (a *App) launch(md media, file string, live bool, choice SubtitleChoice, wi
 		a.follow(&playing{a: a, ref: md.ref, video: file, live: live, subs: named, delays: map[string]float64{}}, started.Link)
 	}
 	return nil
+}
+
+// playable checks that a file is a video before any player opens it: a player
+// reads what a file holds, whatever its name. The disc images of the library
+// are left to the players that open them.
+func playable(file string, live bool) error {
+	err := mediainfo.CheckVideo(file)
+	switch {
+	case err == nil || !live && mediainfo.IsDisc(file):
+		return nil
+	case live && errors.Is(err, mediainfo.ErrNoStart):
+		return errNotReady()
+	case errors.Is(err, mediainfo.ErrNotVideo):
+		return i18n.New("This file is not a video.")
+	}
+	return unreadable(err)
 }
 
 // videosIn lists the videos of a file or folder.

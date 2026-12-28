@@ -270,7 +270,7 @@ func TestSubtitleSearchRefused(t *testing.T) {
 	}
 	p := opened()
 	better := filepath.Join(filepath.Dir(video), "better.mkv")
-	_ = os.WriteFile(better, []byte("x"), 0o644)
+	touch(t, better)
 	a.Store.UpdateMovie(7, func(m *model.Movie) { m.File = &model.MovieFile{Path: better} })
 	p.say("search")
 	if m := p.state("results"); m.Error == "" || site.searches.Load() > 0 {

@@ -588,6 +588,19 @@ type fakeQbit struct {
 	ts  map[string]*fakeTorrent
 }
 
+// sparseFile creates a file of a torrent: the start of a real video, what
+// Cinearr reads of it, then nothing.
+func sparseFile(p string, size int64) {
+	_ = os.MkdirAll(filepath.Dir(p), 0o755)
+	f, err := os.Create(p)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer f.Close()
+	_, _ = f.WriteString("\x1A\x45\xDF\xA3\x8B\x42\x82\x88matroska")
+	_ = f.Truncate(size)
+}
+
 func newFakeQbit(dir string) *fakeQbit { return &fakeQbit{dir: dir, ts: map[string]*fakeTorrent{}} }
 
 func (q *fakeQbit) handler() http.Handler {
@@ -633,11 +646,7 @@ func (q *fakeQbit) handler() http.Handler {
 		content := filepath.Join(q.dir, info.Name)
 		_ = os.MkdirAll(content, 0o755)
 		for _, tf := range info.Files {
-			p := filepath.Join(q.dir, filepath.FromSlash(tf.Path))
-			_ = os.MkdirAll(filepath.Dir(p), 0o755)
-			fh, _ := os.Create(p)
-			fh.Truncate(tf.Size) // sparse
-			fh.Close()
+			sparseFile(filepath.Join(q.dir, filepath.FromSlash(tf.Path)), tf.Size)
 		}
 		q.mu.Lock()
 		q.ts[h] = &fakeTorrent{Hash: h, Name: info.Name, Category: r.FormValue("category"), Tags: r.FormValue("tags"), State: "downloading",
@@ -738,11 +747,7 @@ func (f *fakeTransmission) handler() http.Handler {
 			}
 			h := strings.ToLower(info.InfoHash)
 			for _, tf := range info.Files {
-				p := filepath.Join(f.dir, filepath.FromSlash(tf.Path))
-				_ = os.MkdirAll(filepath.Dir(p), 0o755)
-				fh, _ := os.Create(p)
-				fh.Truncate(tf.Size)
-				fh.Close()
+				sparseFile(filepath.Join(f.dir, filepath.FromSlash(tf.Path)), tf.Size)
 			}
 			f.ts[h] = &fakeTorrent{Hash: h, Name: info.Name, Size: info.Size, files: info.Files, SavePath: f.dir}
 			reply(map[string]any{"torrent-added": map[string]any{"hashString": h, "id": len(f.ts), "name": info.Name}})

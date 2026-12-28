@@ -4,6 +4,9 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+- **The videos are checked by their content**: at import, the start of each video is read, and a release whose video is not one is refused like a dangerous one (removed with its files, blocklisted, the reason in the history). Before playback, with any player, a file that is not a video is not opened; it stays where it is.
+- Import: a download that cannot be read (disk unplugged, permissions) is an import error, tried again later: it is neither removed nor blocklisted.
+
 ## [0.9.0]
 
 - **Beta update channel**: test versions are chosen in *Settings › Data and diagnostics › Version* (**Switch to the beta version**, **Back to the stable version**); nothing changes for users of the stable version, who are never offered a beta. Betas are numbered after the coming version (`0.9.0_1`, `0.9.0_2`…), offer only newer betas, and show a *beta* tag next to the version. The data files are copied into `backups/` in the data folder before a first beta and before going back to an older version. Docker: tag `beta`.
