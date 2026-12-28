@@ -315,7 +315,8 @@ func (c *qbittorrent) Torrents(ctx context.Context, hashes []string) ([]Torrent,
 			Seeds: t.NumSeeds, Peers: known(t.NumLeechs), SwarmSeeds: known(t.NumComplete), SwarmPeers: known(t.NumIncomplete),
 			UpSpeed: t.UpSpeed, Status: status, Completed: completed,
 			SeedingDone: t.State == "pausedUP" || t.State == "stoppedUP",
-			ContentPath: content, State: t.State, Ratio: known(t.Ratio),
+			ContentPath: content, Shared: strings.TrimRight(content, `/\`) == strings.TrimRight(t.SavePath, `/\`),
+			State: t.State, Ratio: known(t.Ratio),
 		})
 	}
 	return out, nil

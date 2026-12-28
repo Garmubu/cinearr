@@ -4,13 +4,8 @@
 package quality
 
 import (
-	"path/filepath"
-	"regexp"
-	"slices"
 	"sort"
 	"strings"
-
-	"cinearr/internal/i18n"
 )
 
 // Source of a release (QualitySource).
@@ -208,61 +203,4 @@ func ForExtension(ext string) Quality {
 		return q
 	}
 	return Unknown
-}
-
-// File-type safety lists from Radarr's FileExtensions.
-var (
-	DangerousExtensions  = set(".arj", ".lnk", ".lzh", ".ps1", ".scr", ".vbs", ".zipx")
-	ExecutableExtensions = set(".bat", ".cmd", ".exe", ".sh")
-	ArchiveExtensions    = set(".7z", ".bz2", ".gz", ".r00", ".rar", ".tar.bz2", ".tar.gz", ".tar", ".tb2", ".tbz2", ".tgz", ".zip")
-)
-
-// Extra extensions treated as unsafe in addition to Radarr's lists: they are
-// never part of a film release and are commonly used to deliver malware.
-var ExtraUnsafeExtensions = set(".com", ".pif", ".msi", ".js", ".jse", ".wsf", ".hta", ".cpl", ".jar", ".dll", ".apk", ".dmg", ".app", ".ps2", ".reg")
-
-func set(v ...string) map[string]bool {
-	m := map[string]bool{}
-	for _, s := range v {
-		m[s] = true
-	}
-	return m
-}
-
-// FileRisk classifies a file name: "dangerous", "executable", "archive" or "".
-func FileRisk(name string, rejected []string) string {
-	ext := strings.ToLower(filepath.Ext(name))
-	switch {
-	case DangerousExtensions[ext] || ExtraUnsafeExtensions[ext]:
-		return "dangerous"
-	case ExecutableExtensions[ext]:
-		return "executable"
-	case slices.Contains(rejected, ext):
-		return "rejected"
-	case ArchiveExtensions[ext]:
-		return "archive"
-	}
-	return ""
-}
-
-var extensionSyntax = regexp.MustCompile(`^\.[a-z0-9][a-z0-9_-]{0,15}$`)
-
-// NormalizeExtensions cleans a list of extensions typed by the user
-// ("ISO", "*.img", ".wmv") into ".iso", ".img", ".wmv".
-func NormalizeExtensions(list []string) ([]string, error) {
-	out := []string{}
-	for _, e := range list {
-		e = strings.ToLower(strings.TrimSpace(e))
-		e = "." + strings.TrimLeft(e, "*.")
-		if e == "." {
-			continue
-		}
-		if !extensionSyntax.MatchString(e) {
-			return nil, i18n.Errorf("invalid file extension: %s", e)
-		}
-		if !slices.Contains(out, e) {
-			out = append(out, e)
-		}
-	}
-	return out, nil
 }

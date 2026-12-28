@@ -68,32 +68,22 @@ func readSmall(p string) []byte {
 // subsFolders are the folders where releases keep their subtitles.
 var subsFolders = map[string]bool{"subs": true, "sub": true, "subtitles": true, "subtitle": true, "sous-titres": true, "subtitulos": true}
 
-// releaseSubtitles lists the subtitle files of a download that belong to
-// the video src: next to it with its name, in a "Subs" folder (for a season
-// pack, the files or the folder named after the episode), or anywhere in
-// the download when it holds one video (episode < 1 for a film).
-func releaseSubtitles(content, src string, season, episode int, single bool) []string {
-	st, err := os.Stat(content)
-	if err != nil || !st.IsDir() {
-		return nil
-	}
+// releaseSubtitles lists, among the files of the download content, the
+// subtitles that belong to the video src: next to it with its name, in a
+// "Subs" folder (for a season pack, the files or the folder named after the
+// episode), or anywhere when the download holds one video (episode < 1 for a
+// film).
+func releaseSubtitles(content string, files []string, src string, season, episode int, single bool) []string {
 	base := strings.ToLower(strings.TrimSuffix(filepath.Base(src), filepath.Ext(src)))
 	var out []string
-	_ = filepath.WalkDir(content, func(p string, d os.DirEntry, err error) error {
-		if err != nil {
-			return nil
+	for _, p := range files {
+		name := strings.ToLower(filepath.Base(p))
+		if rel, err := filepath.Rel(content, p); err != nil || strings.Count(rel, string(filepath.Separator)) > 4 {
+			continue
 		}
-		if d.IsDir() {
-			if rel, _ := filepath.Rel(content, p); strings.Count(rel, string(filepath.Separator)) > 3 {
-				return filepath.SkipDir
-			}
-			return nil
+		if !subtitleExts[filepath.Ext(name)] || strings.Contains(name, "sample") {
+			continue
 		}
-		name := strings.ToLower(d.Name())
-		if !subtitleExts[strings.ToLower(filepath.Ext(name))] || strings.Contains(name, "sample") {
-			return nil
-		}
-		dir := filepath.Dir(p)
 		switch {
 		case strings.HasPrefix(name, base+"."):
 			out = append(out, p) // named after the video
@@ -101,15 +91,14 @@ func releaseSubtitles(content, src string, season, episode int, single bool) []s
 			out = append(out, p) // the only video of the download
 		case episode > 0:
 			// a season pack: "Subs/<episode>/2_English.srt" or "Show.S01E02.fr.srt"
-			for _, n := range []string{d.Name(), filepath.Base(dir)} {
+			for _, n := range []string{filepath.Base(p), filepath.Base(filepath.Dir(p))} {
 				if pe := parser.ParseEpisodeTitle(n); pe != nil && pe.Covers(season, episode) && !pe.FullSeason {
 					out = append(out, p)
 					break
 				}
 			}
 		}
-		return nil
-	})
+	}
 	return out
 }
 

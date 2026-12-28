@@ -487,7 +487,7 @@ Then open `http://SERVER:7979` and sign in with `admin` / `admin`; a new passwor
 
 Torrent sites are a common way to spread malware (fake films as `.exe`, `.lnk` shortcuts, password-protected archives). Cinearr applies several barriers:
 
-- **Before the download**: the `.torrent` file list is decoded and inspected. Executables (`.exe`, `.bat`, `.cmd`, `.sh`…), dangerous files (`.lnk`, `.scr`, `.vbs`, `.ps1`, `.msi`, `.js`…), misleading double extensions (`film.mkv.exe`), the absence of video or a tiny main video refuse the release and blocklist it.
+- **Before the download**: the `.torrent` file list is decoded and inspected. A file that can run (see below), a misleading double extension (`film.mkv.exe`), the absence of video or a tiny main video refuse the release and blocklist it.
 - **Magnet links**: the same check runs as soon as the client receives the metadata; a dangerous torrent is deleted with its files.
 - **At import**: the downloaded files are inspected a second time, and the start of each video is read: a file that is not a video refuses the release like a dangerous one. A file that cannot be read (disk unplugged, permissions) refuses nothing: the import is tried again later.
 - **Before playback**, whatever the player, in the library as during the download: a file that is not a video is not opened. It is not deleted.
@@ -497,6 +497,19 @@ Torrent sites are a common way to spread malware (fake films as `.exe`, `.lnk` s
 - **Links from the sites**: only `http` and `https` links of indexers and providers are shown.
 - **Anti-fake**: a “1080p” release of 300 MB for a two-hour film is refused; suspicious names (executable, codec pack, keygen, password) too.
 - **Local application**: the interface only listens on `127.0.0.1` (on the network, the [server mode](#server-mode) asks for a login), checks the host, requires a custom header against cross-site requests and applies a strict content security policy.
+
+What becomes of each file of a download, before it as at import, and with every torrent client:
+
+| In the download | Decision |
+|---|---|
+| Videos: `.mkv`, `.webm`, `.mp4`, `.mov`, `.avi`, `.ts`, `.m2ts`, `.mpg`, `.vob`, `.wmv`, `.flv`, `.ogv`, `.rm`… | imported |
+| Subtitles: `.srt`, `.ass`, `.ssa`, `.vtt`, `.sub` | imported, once their content is checked |
+| Programs, installers, scripts, shortcuts of Windows, documents with macros: `.exe`, `.msi`, `.bat`, `.ps1`, `.js`, `.lnk`, `.dmg`, `.apk`, `.docm`… | the release is refused |
+| The extensions you refuse in *Settings › Library › Import checks* | the release is refused |
+| Archives: `.rar`, `.zip`, `.7z`… | ignored beside a video; the release is refused without one |
+| Everything else: links to a site (`.url`), web pages, images, texts, playlists, disc images (`.iso`, `.img`), unknown types | ignored |
+
+A file that is ignored is never imported, opened nor taken for the film: a release with only a disc image or a playlist is refused. It stays in the download folder, so that the sharing goes on. These rules only apply to the downloads: the files already in your library stay as they are.
 
 Cinearr never runs a downloaded file; only the video is opened, in your player.
 

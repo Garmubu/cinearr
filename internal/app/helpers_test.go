@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log"
@@ -12,6 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"cinearr/internal/dlclient"
 	"cinearr/internal/quality"
 	"cinearr/internal/store"
 	"cinearr/internal/tmdb"
@@ -28,17 +30,27 @@ func touch(t *testing.T, p string) {
 	if quality.IsMediaExtension(filepath.Ext(p)) {
 		b = videoStart
 	}
-	writeFile(t, p, b)
+	write(t, p, b)
 }
 
-func writeFile(t *testing.T, p string, b []byte) {
+func write(t *testing.T, p string, data []byte) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(p, b, 0o644); err != nil {
+	if err := os.WriteFile(p, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// filesOf lists the files of a download that has a file or a folder of its own.
+func filesOf(t *testing.T, content string) []string {
+	t.Helper()
+	files, err := (*App)(nil).downloadFiles(context.Background(), dlclient.Torrent{}, content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }
 
 // touchSize is touch for a file of size bytes, empty after its start.

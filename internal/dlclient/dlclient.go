@@ -141,8 +141,11 @@ type Torrent struct {
 	// ContentPath is the file or folder of the content, as seen by the
 	// client (path mappings are applied by the caller).
 	ContentPath string
-	Message     string // error reported by the client
-	State       string // raw state, for the log
+	// Shared: ContentPath is the download folder itself, where other torrents
+	// have their files too (qBittorrent set not to create a folder for each).
+	Shared  bool
+	Message string // error reported by the client
+	State   string // raw state, for the log
 }
 
 // Unknown is a value the client does not give (Torrent, Tracker).

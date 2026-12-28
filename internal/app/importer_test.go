@@ -43,10 +43,11 @@ func TestScanDownloadRejected(t *testing.T) {
 	dir := t.TempDir()
 	touch(t, filepath.Join(dir, "Film", "Film.mkv"))
 	touch(t, filepath.Join(dir, "Film", "Visit.url"))
-	if vs, problem, err := scanDownload(filepath.Join(dir, "Film"), 0, nil); err != nil || problem != "" || len(vs) != 1 {
+	content := filepath.Join(dir, "Film")
+	if vs, problem, err := scanDownload(content, filesOf(t, content), 0, nil); err != nil || problem != "" || len(vs) != 1 {
 		t.Fatalf("without the setting: %v %q %v", vs, problem, err)
 	}
-	if _, problem, err := scanDownload(filepath.Join(dir, "Film"), 0, []string{".url"}); err != nil || !strings.Contains(problem, "Visit.url") {
+	if _, problem, err := scanDownload(content, filesOf(t, content), 0, []string{".url"}); err != nil || !strings.Contains(problem, "Visit.url") {
 		t.Fatalf("refused extension imported: %q %v", problem, err)
 	}
 }

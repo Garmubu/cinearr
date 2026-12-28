@@ -161,7 +161,7 @@ func TestNumberedFiles(t *testing.T) {
 	for _, n := range []string{"Shingeki no Kyojin S2 - 04.mkv", "Shingeki no Kyojin S2 - 05.mkv"} {
 		touch(t, filepath.Join(dir, n))
 	}
-	if got := episodeFile(dir, anime, key(2, 5)); filepath.Base(got) != "Shingeki no Kyojin S2 - 05.mkv" {
+	if got := episodeFile(videosIn(dir, filesOf(t, dir)), anime, key(2, 5)); filepath.Base(got) != "Shingeki no Kyojin S2 - 05.mkv" {
 		t.Error(got)
 	}
 }

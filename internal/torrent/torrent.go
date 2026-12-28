@@ -11,6 +11,7 @@ import (
 	"errors"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -154,9 +155,9 @@ func Parse(data []byte) (*Info, error) {
 	}
 	sum := sha1.Sum(raw)
 	ti := &Info{InfoHash: strings.ToUpper(hex.EncodeToString(sum[:]))}
-	ti.Name = str(info["name.utf-8"])
+	ti.Name = segment(str(info["name.utf-8"]))
 	if ti.Name == "" {
-		ti.Name = str(info["name"])
+		ti.Name = segment(str(info["name"]))
 	}
 	if p, ok := info["private"].(int64); ok && p == 1 {
 		ti.Private = true
@@ -173,7 +174,7 @@ func Parse(data []byte) (*Info, error) {
 				pl, _ = fm["path"].([]any)
 			}
 			for _, p := range pl {
-				parts = append(parts, str(p))
+				parts = append(parts, segment(str(p)))
 			}
 			size, _ := fm["length"].(int64)
 			ti.Files = append(ti.Files, File{Path: path.Join(append([]string{ti.Name}, parts...)...), Size: size})
@@ -209,11 +210,11 @@ func walkTree(tree map[string]any, prefix string, ti *Info) {
 		}
 		if leaf, ok := m[""].(map[string]any); ok {
 			size, _ := leaf["length"].(int64)
-			ti.Files = append(ti.Files, File{Path: path.Join(prefix, name), Size: size})
+			ti.Files = append(ti.Files, File{Path: path.Join(prefix, segment(name)), Size: size})
 			ti.Size += size
 			continue
 		}
-		walkTree(m, path.Join(prefix, name), ti)
+		walkTree(m, path.Join(prefix, segment(name)), ti)
 	}
 }
 
@@ -223,6 +224,10 @@ func str(v any) string {
 	}
 	return ""
 }
+
+// segment is a name in the path of a file: a slash in it separates nothing,
+// the torrent clients leave it out.
+func segment(name string) string { return strings.ReplaceAll(name, "/", "") }
 
 // ---------------------------------------------------------------------------
 // Magnet links
@@ -332,39 +337,44 @@ type Report struct {
 	LargestFile string   `json:"largestFile"`
 }
 
-// Inspect applies Radarr's dangerous/executable/archive rules to a file list
-// and adds checks against common fakes (no video, tiny video, video
-// "sample" only, double extensions such as movie.mkv.exe). rejected are
-// the extensions refused by the user (".iso").
+// Inspect applies the rules of quality.FileRisk to a file list and adds
+// checks against common fakes (no video, tiny video, video "sample" only,
+// double extensions such as movie.mkv.exe). rejected are the extensions
+// refused by the user (".iso"). The files that are neither videos nor risks
+// are ignored, as at import (app.scanDownload).
 func Inspect(files []File, rejected []string) Report {
 	r := Report{OK: true}
 	var largest int64
 	var videoBytes, total int64
 	hasArchive := false
+	refuse := func(msg string) {
+		if !slices.Contains(r.Problems, msg) { // a folder is named once
+			r.Problems = append(r.Problems, msg)
+		}
+	}
 	for _, f := range files {
 		total += f.Size
-		name := path.Base(f.Path)
-		lower := strings.ToLower(name)
-		risk := quality.FileRisk(name, rejected)
+		risk, name := quality.FileRisk(f.Path, rejected)
 		switch risk {
 		case "dangerous":
-			r.Problems = append(r.Problems, i18n.Tf("potentially dangerous file: %s", name))
+			refuse(i18n.Tf("potentially dangerous file: %s", name))
 		case "executable":
-			r.Problems = append(r.Problems, i18n.Tf("executable file: %s", name))
+			refuse(i18n.Tf("executable file: %s", name))
 		case "rejected":
-			r.Problems = append(r.Problems, i18n.Tf("file with an extension refused in the settings: %s", name))
+			refuse(i18n.Tf("file with an extension refused in the settings: %s", name))
 		case "archive":
 			hasArchive = true
 			r.Warnings = append(r.Warnings, i18n.Tf("archive to extract: %s", name))
 		}
+		lower := strings.ToLower(name)
 		// double extension "film.mkv.exe" / "film.mp4.lnk"
-		if parts := strings.Split(lower, "."); len(parts) >= 3 {
+		if parts := strings.Split(strings.TrimRight(lower, ". "), "."); len(parts) >= 3 {
 			inner := "." + parts[len(parts)-2]
 			if quality.IsMediaExtension(inner) && risk != "" && risk != "archive" {
-				r.Problems = append(r.Problems, i18n.Tf("misleading double extension: %s", name))
+				refuse(i18n.Tf("misleading double extension: %s", name))
 			}
 		}
-		if quality.IsMediaExtension(path.Ext(lower)) && !strings.Contains(lower, "sample") {
+		if quality.IsDownloadVideo(name) && !strings.Contains(lower, "sample") {
 			r.VideoFiles++
 			videoBytes += f.Size
 			if f.Size > largest {
