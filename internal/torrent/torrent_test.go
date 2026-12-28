@@ -55,6 +55,35 @@ func TestParseAndInspect(t *testing.T) {
 	}
 }
 
+// The names are read as the torrent clients write them, and only a video is
+// taken for one.
+func TestInspectNames(t *testing.T) {
+	info, err := Parse(build("Movie", map[string]int64{"Movie.mkv": 4 << 30, "a/Set/up.exe": 100}))
+	if err != nil || len(info.Files) != 2 {
+		t.Fatalf("%+v %v", info, err)
+	}
+	if r := Inspect(info.Files, nil); r.OK || len(r.Problems) != 1 || !strings.Contains(r.Problems[0], "aSetup.exe") {
+		t.Errorf("%+v", r)
+	}
+	for _, c := range []struct {
+		files    []File
+		problems int
+		videos   int
+	}{
+		{[]File{{"m/Movie.mkv", 4 << 30}, {"m/Setup.exe.", 100}}, 1, 1},
+		{[]File{{"m/Movie.mkv", 4 << 30}, {"m/Movie.mkv.exe ", 100}}, 2, 1},                                           // and a double extension
+		{[]File{{"m/Movie.mkv", 4 << 30}, {"m/Setup.app/Contents/a", 1}, {"m/Setup.app/Contents/b", 1}}, 1, 1},        // named once
+		{[]File{{"m/Movie.mkv", 4 << 30}, {"m/Bonus.iso", 5 << 30}, {"m/list.m3u", 1 << 10}, {"m/x.url", 100}}, 0, 1}, // ignored
+		{[]File{{"m/Movie.iso", 4 << 30}}, 1, 0},
+		{[]File{{"m/Movie.m3u", 4 << 30}}, 1, 0},
+		{[]File{{"m/Movie.MKV ", 4 << 30}}, 0, 1},
+	} {
+		if r := Inspect(c.files, nil); len(r.Problems) != c.problems || r.VideoFiles != c.videos || r.OK != (c.problems == 0) {
+			t.Errorf("%v: %+v", c.files, r)
+		}
+	}
+}
+
 func TestMagnet(t *testing.T) {
 	m, err := ParseMagnet("magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&dn=Test")
 	if err != nil || m.InfoHash != "C9E15763F722F23E98A29DECDFAE341B98D53056" || m.Name != "Test" {

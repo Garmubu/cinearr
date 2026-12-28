@@ -46,7 +46,12 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 		fail(msg, false)
 		return
 	}
-	videos, problem, err := scanDownload(content, 400<<20, s.RejectedExtensions)
+	files, err := a.downloadFiles(ctx, t, content)
+	if err != nil {
+		fail(unreadable(err).Error(), false)
+		return
+	}
+	videos, problem, err := scanDownload(content, files, 400<<20, s.RejectedExtensions)
 	if err != nil {
 		fail(err.Error(), false)
 		return
@@ -90,7 +95,7 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 	subs := a.replaceFile(m.File, dest, m.Subtitles)
 	// the subtitle files of the release come along (a "Subs" folder, or
 	// files named after the video)
-	subs = importReleaseSubtitles(releaseSubtitles(content, main.path, 0, 0, true), main.path, dest, subs)
+	subs = importReleaseSubtitles(releaseSubtitles(content, files, main.path, 0, 0, true), main.path, dest, subs)
 
 	langs, group := []string{}, ""
 	if parsed != nil {

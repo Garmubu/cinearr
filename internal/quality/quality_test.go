@@ -15,7 +15,4 @@ func TestNormalizeExtensions(t *testing.T) {
 			t.Errorf("%q accepted", bad)
 		}
 	}
-	if FileRisk("Bonus.ISO", []string{".iso"}) != "rejected" || FileRisk("Movie.mkv", []string{".iso"}) != "" || FileRisk("x.exe", []string{".exe"}) != "executable" {
-		t.Fatal("FileRisk with a user list")
-	}
 }

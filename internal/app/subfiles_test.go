@@ -29,16 +29,6 @@ var (
 		"Are you sure this is a good idea? I think it is not, but we will see what happens.")
 )
 
-func write(t *testing.T, p string, data []byte) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, data, 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func rel(t *testing.T, root string, ps []string) []string {
 	t.Helper()
 	out := make([]string, 0, len(ps))
@@ -61,7 +51,7 @@ func TestReleaseSubtitles(t *testing.T) {
 		"Sample/sample.srt", "notes.txt", "a/b/c/d/e/deep.srt"} {
 		touch(t, filepath.Join(film, p))
 	}
-	got := rel(t, film, releaseSubtitles(film, filepath.Join(film, "Film.2010.1080p.mkv"), 0, 0, true))
+	got := rel(t, film, releaseSubtitles(film, filesOf(t, film), filepath.Join(film, "Film.2010.1080p.mkv"), 0, 0, true))
 	if want := []string{"Film.2010.1080p.fr.srt", "Subs/2_English.srt", "Subs/3_French.SDH.srt"}; !slices.Equal(got, want) {
 		t.Errorf("film: %q, want %q", got, want)
 	}
@@ -71,13 +61,14 @@ func TestReleaseSubtitles(t *testing.T) {
 		"Subs/Show.S01E01/2_English.srt", "Subs/Show.S01E02/2_English.srt", "Subs/Show.S01.en.srt"} {
 		touch(t, filepath.Join(pack, p))
 	}
-	got = rel(t, pack, releaseSubtitles(pack, filepath.Join(pack, "Show.S01E02.mkv"), 1, 2, false))
+	got = rel(t, pack, releaseSubtitles(pack, filesOf(t, pack), filepath.Join(pack, "Show.S01E02.mkv"), 1, 2, false))
 	if want := []string{"Show.S01E02.fr.srt", "Subs/Show.S01E02/2_English.srt"}; !slices.Equal(got, want) {
 		t.Errorf("season pack: %q, want %q", got, want)
 	}
 
 	// a single file download has no subtitles of its own
-	if got := releaseSubtitles(filepath.Join(film, "Film.2010.1080p.mkv"), filepath.Join(film, "Film.2010.1080p.mkv"), 0, 0, true); got != nil {
+	video := filepath.Join(film, "Film.2010.1080p.mkv")
+	if got := releaseSubtitles(video, filesOf(t, video), video, 0, 0, true); got != nil {
 		t.Errorf("single file: %q", got)
 	}
 }

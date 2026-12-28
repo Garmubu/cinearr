@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -69,15 +70,15 @@ func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice, with str
 			return errNotReady()
 		}
 		live = true
-		content, err := a.liveContent(md.hash)
+		videos, err := a.liveVideos(md.hash)
 		if err != nil {
 			return err
 		}
 		if r.isSeries() {
 			s, _ := a.Store.Series(r.Series)
-			file = episodeFile(content, s, model.EpisodeKey{Season: r.Season, Episode: r.Episode})
+			file = episodeFile(videos, s, model.EpisodeKey{Season: r.Season, Episode: r.Episode})
 		} else {
-			file = largestVideo(content)
+			file = largestVideo(videos)
 		}
 		if file == "" {
 			return errNotReady()
@@ -113,14 +114,17 @@ func subtitlePaths(subs []model.SubtitleFile) []string {
 	return out
 }
 
-// liveContent returns the local path of a torrent being downloaded.
-func (a *App) liveContent(hash string) (string, error) {
-	dc := a.Downloader()
-	ts, err := dc.Torrents(context.Background(), []string{hash})
+// liveVideos lists the videos of a torrent being downloaded, those that have
+// started to arrive.
+func (a *App) liveVideos(hash string) ([]video, error) {
+	dc, ctx := a.Downloader(), context.Background()
+	ts, err := dc.Torrents(ctx, []string{hash})
 	if err != nil || len(ts) == 0 {
-		return "", i18n.Errorf("download not found in %s", dc.Name())
+		return nil, i18n.Errorf("download not found in %s", dc.Name())
 	}
-	return a.mapPath(ts[0].ContentPath), nil
+	content := a.mapPath(ts[0].ContentPath)
+	files, _ := a.downloadFiles(ctx, ts[0], content)
+	return videosIn(content, files), nil
 }
 
 // PlayerError: the Cinearr player did not start; Other is an installed
@@ -225,32 +229,32 @@ func playable(file string, live bool) error {
 	return unreadable(err)
 }
 
-// videosIn lists the videos of a file or folder.
-func videosIn(p string) []video {
-	st, err := os.Stat(p)
-	if err != nil {
-		return nil
-	}
-	if !st.IsDir() {
-		return []video{{p, st.Size()}}
-	}
+// unfinished are the ends the torrent clients add to the name of a file they
+// have not completed.
+var unfinished = regexp.MustCompile(`(?i)\.(!qb|!ut|part)$`)
+
+// videosIn lists the videos among the files of the download content.
+func videosIn(content string, files []string) []video {
 	var out []video
-	_ = filepath.WalkDir(p, func(f string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !quality.IsMediaExtension(filepath.Ext(f)) {
-			return nil
+	for _, f := range files {
+		name := filepath.Base(f)
+		if f == content {
+			name = unfinished.ReplaceAllString(name, "")
 		}
-		if fi, err := d.Info(); err == nil {
+		if !quality.IsDownloadVideo(name) {
+			continue
+		}
+		if fi, err := os.Stat(f); err == nil {
 			out = append(out, video{f, fi.Size()})
 		}
-		return nil
-	})
+	}
 	return out
 }
 
 // largestVideo returns the main video of a download.
-func largestVideo(p string) string {
+func largestVideo(videos []video) string {
 	best := video{}
-	for _, v := range videosIn(p) {
+	for _, v := range videos {
 		if v.size > best.size {
 			best = v
 		}
@@ -260,11 +264,11 @@ func largestVideo(p string) string {
 
 // episodeFile finds the video of one episode in a download (the largest
 // video when no file is named after the episode).
-func episodeFile(p string, s model.Series, k model.EpisodeKey) string {
-	for _, v := range videosIn(p) {
+func episodeFile(videos []video, s model.Series, k model.EpisodeKey) string {
+	for _, v := range videos {
 		if pe := decision.ReadEpisode(filepath.Base(v.path), s, k); pe != nil && pe.Covers(k.Season, k.Episode) && !pe.FullSeason {
 			return v.path
 		}
 	}
-	return largestVideo(p)
+	return largestVideo(videos)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,14 +42,24 @@ func (a *App) locate(t dlclient.Torrent) (string, string) {
 	return content, ""
 }
 
-// scanDownload checks every file of a download and lists its videos,
-// samples smaller than sampleMax left out. A dangerous or executable file,
-// a file whose extension the user refused, an archive, a video that is not
-// one or the absence of video refuses the release (problem is set). A file
-// that cannot be read says nothing of the release: it is an error.
-func scanDownload(content string, sampleMax int64, rejected []string) (videos []video, problem string, err error) {
-	var files []string
-	err = filepath.WalkDir(content, func(p string, d os.DirEntry, err error) error {
+// downloadFiles lists the files of the download t, found at content: a file, or
+// all those of a folder, or the ones the client gives when other torrents have
+// theirs in the same folder.
+func (a *App) downloadFiles(ctx context.Context, t dlclient.Torrent, content string) (files []string, err error) {
+	if t.Shared {
+		list, err := a.Downloader().Files(ctx, t.Hash)
+		for _, f := range list {
+			p := filepath.FromSlash(f.Path)
+			if _, err := os.Lstat(filepath.Join(content, p)); err == nil && filepath.IsLocal(p) { // not one the user left out
+				files = append(files, filepath.Join(content, p))
+			}
+		}
+		if err == nil && len(files) == 0 {
+			err = fs.ErrNotExist
+		}
+		return files, err
+	}
+	err = filepath.WalkDir(content, func(p string, d fs.DirEntry, err error) error {
 		switch {
 		case err != nil && d != nil && p != content && strings.ContainsAny(d.Name()[:1], "@."):
 			return filepath.SkipDir // added by the system of a NAS (@eaDir)
@@ -57,32 +68,43 @@ func scanDownload(content string, sampleMax int64, rejected []string) (videos []
 		}
 		return err
 	})
-	if err != nil {
-		return nil, "", unreadable(err)
-	}
+	return files, err
+}
+
+// scanDownload checks the files of a download and lists its videos, samples
+// smaller than sampleMax left out. A dangerous or executable file, a file
+// whose extension the user refused, an archive, a video that is not one or
+// the absence of video refuses the release (problem is set); the other files
+// are ignored, as before the download (torrent.Inspect). A file that cannot
+// be read says nothing of the release: it is an error.
+func scanDownload(content string, files []string, sampleMax int64, rejected []string) (videos []video, problem string, err error) {
 	archive := false
 	for _, f := range files { // the names first: they need no reading
-		switch quality.FileRisk(f, rejected) {
+		rel, err := filepath.Rel(filepath.Dir(content), f) // the folder of the release included
+		if err != nil {
+			return nil, "", unreadable(err)
+		}
+		switch risk, name := quality.FileRisk(filepath.ToSlash(rel), rejected); risk {
 		case "dangerous":
-			return nil, i18n.Tf("potentially dangerous file: %s", filepath.Base(f)), nil
+			return nil, i18n.Tf("potentially dangerous file: %s", name), nil
 		case "executable":
-			return nil, i18n.Tf("executable file: %s", filepath.Base(f)), nil
+			return nil, i18n.Tf("executable file: %s", name), nil
 		case "rejected":
-			return nil, i18n.Tf("file with an extension refused in the settings: %s", filepath.Base(f)), nil
+			return nil, i18n.Tf("file with an extension refused in the settings: %s", name), nil
 		case "archive":
 			archive = true
 		}
 	}
 	for _, f := range files {
-		base := strings.ToLower(filepath.Base(f))
-		if strings.HasPrefix(base, "._") || !quality.IsMediaExtension(filepath.Ext(base)) {
+		base := filepath.Base(f)
+		if !quality.IsDownloadVideo(base) {
 			continue
 		}
 		fi, err := os.Stat(f)
 		if err != nil {
 			return nil, "", unreadable(err)
 		}
-		if !strings.Contains(base, "sample") || fi.Size() >= sampleMax {
+		if !strings.Contains(strings.ToLower(base), "sample") || fi.Size() >= sampleMax {
 			videos = append(videos, video{f, fi.Size()})
 		}
 	}

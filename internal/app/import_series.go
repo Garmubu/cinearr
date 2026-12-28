@@ -107,7 +107,12 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		fail(msg, false)
 		return
 	}
-	videos, problem, err := scanDownload(content, 150<<20, st.RejectedExtensions)
+	files, err := a.downloadFiles(ctx, t, content)
+	if err != nil {
+		fail(unreadable(err).Error(), false)
+		return
+	}
+	videos, problem, err := scanDownload(content, files, 150<<20, st.RejectedExtensions)
 	if err != nil {
 		fail(err.Error(), false)
 		return
@@ -178,7 +183,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 			ReleaseGroup: group, Languages: langs, Imported: time.Now(), TorrentHash: seed}
 		readTracks(&f) // the subtitles inside the video
 		subs := a.replaceFile(first.File, dest, first.Subtitles)
-		subs = importReleaseSubtitles(releaseSubtitles(content, src, keys[0].Season, keys[0].Episode, len(byFile) == 1), src, dest, subs)
+		subs = importReleaseSubtitles(releaseSubtitles(content, files, src, keys[0].Season, keys[0].Episode, len(byFile) == 1), src, dest, subs)
 		for _, k := range keys {
 			results[k] = done{f, subs}
 		}

@@ -24,6 +24,7 @@ const checkedHash = "0123456789ABCDEF0123456789ABCDEF01234567"
 type checkedDownload struct {
 	*App
 	dir, library string
+	shared       bool // dir is the download folder itself
 
 	mu      sync.Mutex
 	removed []string // the requests that remove a torrent
@@ -75,7 +76,7 @@ func newCheckedDownload(t *testing.T) *checkedDownload {
 // importNow imports the download of r, and returns the file it has then in the
 // library, its status and the reason of a failure.
 func (d *checkedDownload) importNow(r Ref) (file *model.MovieFile, status, message string) {
-	t := dlclient.Torrent{Hash: checkedHash, ContentPath: d.dir, Completed: true}
+	t := dlclient.Torrent{Hash: checkedHash, ContentPath: d.dir, Shared: d.shared, Completed: true}
 	if r.isSeries() {
 		d.importSeriesDownload(context.Background(), r.Series, checkedHash, t)
 		s, _ := d.Store.Series(r.Series)
@@ -160,7 +161,7 @@ func TestImportNotVideo(t *testing.T) {
 		for _, name := range []string{"Serie.S01E01.mkv", "Serie.S01E01.MP4"} {
 			t.Run(kind+" "+filepath.Ext(name), func(t *testing.T) {
 				both(t, func(t *testing.T, d *checkedDownload, r Ref) {
-					writeFile(t, filepath.Join(d.dir, name), content)
+					write(t, filepath.Join(d.dir, name), content)
 					d.refused(t, r, "this file is not a video: "+name)
 				})
 			})
@@ -169,7 +170,7 @@ func TestImportNotVideo(t *testing.T) {
 	t.Run("next to a real one", func(t *testing.T) {
 		both(t, func(t *testing.T, d *checkedDownload, r Ref) {
 			touchSize(t, filepath.Join(d.dir, "Serie.S01E01.mkv"), 1<<20)
-			writeFile(t, filepath.Join(d.dir, "Extras", "bonus.mp4"), []byte("text"))
+			write(t, filepath.Join(d.dir, "Extras", "bonus.mp4"), []byte("text"))
 			d.refused(t, r, "this file is not a video: bonus.mp4")
 		})
 	})
@@ -189,7 +190,7 @@ func TestImportEachFormat(t *testing.T) {
 		ext := filepath.Ext(p)
 		t.Run(ext, func(t *testing.T) {
 			both(t, func(t *testing.T, d *checkedDownload, r Ref) {
-				writeFile(t, filepath.Join(d.dir, "Serie.S01E01"+ext), b)
+				write(t, filepath.Join(d.dir, "Serie.S01E01"+ext), b)
 				file, status, message := d.importNow(r)
 				if file == nil || status != model.StatusAvailable || !slices.Equal(d.inLibrary(t), []string{ext}) {
 					t.Fatalf("file %v, status %q, message %q, library %v", file, status, message, d.inLibrary(t))
@@ -241,7 +242,7 @@ func TestPlayNotVideo(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			both(t, func(t *testing.T, d *checkedDownload, r Ref) {
 				p := filepath.Join(d.library, "Film.mkv")
-				writeFile(t, p, content)
+				write(t, p, content)
 				d.Store.UpdateMovie(1, func(m *model.Movie) { m.File, m.Download = &model.MovieFile{Path: p}, nil })
 				d.Store.UpdateSeries(2, func(s *model.Series) { s.Episode(1, 1).File = &model.MovieFile{Path: p} })
 				setPlayer(t, d.App, filepath.Join(t.TempDir(), "none")) // the file is looked at first
@@ -263,14 +264,14 @@ func TestPlayNotVideo(t *testing.T) {
 func TestPlayDisc(t *testing.T) {
 	d := newCheckedDownload(t)
 	p := filepath.Join(d.library, "Film.iso")
-	writeFile(t, p, append(make([]byte, 16*2048+1), "CD001\x01"...))
+	write(t, p, append(make([]byte, 16*2048+1), "CD001\x01"...))
 	d.Store.UpdateMovie(1, func(m *model.Movie) { m.File, m.Download = &model.MovieFile{Path: p}, nil })
 	opened := useFakePlayer(t, d.App)
 	if err := d.Play(MovieRef(1), false, SubtitleChoice{}, ""); err != nil {
 		t.Fatal(err)
 	}
 	opened()
-	writeFile(t, p, []byte("http://127.0.0.1/film.mkv"))
+	write(t, p, []byte("http://127.0.0.1/film.mkv"))
 	if err := d.Play(MovieRef(1), false, SubtitleChoice{}, ""); err == nil || err.Error() != "This file is not a video." {
 		t.Errorf("%v", err)
 	}
@@ -295,11 +296,11 @@ func TestPlayWhileDownloading(t *testing.T) {
 			t.Fatal(err)
 		}
 		play(notReady) // no file yet
-		writeFile(t, p, nil)
+		write(t, p, nil)
 		play(notReady) // an empty one
-		writeFile(t, p, make([]byte, 1<<20))
+		write(t, p, make([]byte, 1<<20))
 		play(notReady) // its place on the disk
-		writeFile(t, p, []byte("<!DOCTYPE html>"))
+		write(t, p, []byte("<!DOCTYPE html>"))
 		play(notVideo)
 
 		touchSize(t, p, 1<<20)
