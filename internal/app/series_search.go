@@ -223,7 +223,8 @@ func remaining(ks []model.EpisodeKey, grabbed map[model.EpisodeKey]bool) []model
 }
 
 // GrabEpisodes sends a release chosen in the manual search. keys are the
-// episodes the search was for; the release keeps the ones it contains.
+// episodes the search was for; the release keeps the ones it contains, or all
+// of them when its name does not tell.
 func (a *App) GrabEpisodes(ctx context.Context, id int, rel model.Release, keys []model.EpisodeKey) error {
 	if !a.setSeriesBusy(id, "grab") {
 		return i18n.New("an operation is already running for this series")
@@ -236,11 +237,13 @@ func (a *App) GrabEpisodes(ctx context.Context, id int, rel model.Release, keys 
 	ds := decision.EvaluateEpisodes([]model.Release{rel}, a.Store.Settings().Profile, decision.EpisodeContext{Series: s, Wanted: keys, Searched: single(keys)})
 	d := ds[0]
 	covered := d.Covered
-	if len(covered) == 0 && d.Episode != nil {
+	if len(covered) == 0 {
 		// forced: take every episode of the series the release contains
 		for e := range s.AllEpisodes() {
-			if d.Episode.Covers(e.Season, e.Number) && (e.Season > 0 || d.Episode.Special) {
-				covered = append(covered, model.EpisodeKey{Season: e.Season, Episode: e.Number})
+			k := model.EpisodeKey{Season: e.Season, Episode: e.Number}
+			if d.Episode == nil && slices.Contains(keys, k) ||
+				d.Episode != nil && d.Episode.Covers(e.Season, e.Number) && (e.Season > 0 || d.Episode.Special) {
+				covered = append(covered, k)
 			}
 		}
 	}

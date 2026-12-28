@@ -20,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"cinearr/internal/api"
 	"cinearr/internal/app"
@@ -60,7 +62,11 @@ func main() {
 	fakeSwarm(*root)
 	tmdb.APIBase = tmdbURL
 
-	for id, def := range map[string]string{"demotracker": definition, "offline": offlineDefinition, "members": membersDefinition} {
+	defs := map[string]string{"demotracker": definition, "offline": offlineDefinition, "members": membersDefinition}
+	for id, s := range otherSites {
+		defs[id] = s.definition(id)
+	}
+	for id, def := range defs {
 		def = strings.ReplaceAll(def, "TRACKER", trackerURL)
 		_ = os.WriteFile(filepath.Join(dataDir, "definitions", "custom", id+".yml"), []byte(def), 0o644)
 	}
@@ -399,6 +405,68 @@ search:
       attribute: href
 `
 
+// otherSite is a site that answers a search with releases of other titles
+// too, as many public ones do.
+type otherSite struct {
+	name, kind string
+	films, tv  []string
+}
+
+var otherSites = map[string]otherSite{
+	"wide": {"Wide Site", "public",
+		[]string{"Shutter.Island.2010.1080p.BluRay.x264-WIDE", "Inception.2010.MULTi.720p.BluRay.x264-WIDE", "Memento.2000.1080p.BluRay.x264-WIDE", "Inception MULTi DVDRip",
+			"Tenet.2020.1080p.BluRay.x264-WIDE", "Inception.2010.1080p.WEB-DL.x264-WIDE", "Dunkirk.2017.1080p.BluRay.x264-WIDE"},
+		[]string{"Fargo.S02E01.1080p.WEB.x264-WIDE", "Twin.Peaks.S02E01.1080p.WEB.x264-WIDE", "Twin Peaks - Episode 8 VOSTFR", "Lost.S02E01.1080p.WEB.x264-WIDE",
+			"Dark.S02E01.1080p.WEB.x264-WIDE", "Twin.Peaks.S02.720p.WEB.x264-WIDE", "Heroes.S02E01.1080p.WEB.x264-WIDE"}},
+	"club": {"Club", "private",
+		[]string{"Insomnia.2002.1080p.BluRay.x264-CLUB", "Inception.2010.1080p.BluRay.x264-CLUB", "Following.1998.1080p.BluRay.x264-CLUB"},
+		[]string{"Twin.Peaks.S02E01.1080p.BluRay.x264-CLUB", "Fargo.S02.1080p.BluRay.x264-CLUB"}},
+	"late": {"Late Site", "public",
+		[]string{"Inception.2010.1080p.WEBRip.x264-LATE", "Batman.Begins.2005.1080p.BluRay.x264-LATE"},
+		[]string{"Twin.Peaks.S02E01.720p.WEB.x264-LATE", "Fargo.S02E01.720p.WEB.x264-LATE"}},
+}
+
+func (s otherSite) definition(id string) string {
+	return strings.NewReplacer("id: demotracker", "id: "+id, "name: Demo Tracker", "name: "+s.name, "type: public", "type: "+s.kind,
+		"TRACKER/", "TRACKER/other/"+id+"/", "movie-search: [q, imdbid]", "movie-search: [q]").Replace(definition)
+}
+
+// otherSitesHandler serves them. /other/set?late=off makes the late site wait
+// for late=on, and right=off leaves out the releases of the title searched.
+func otherSitesHandler() http.HandlerFunc {
+	var held, wrong atomic.Bool
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, page, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/other/"), "/")
+		q := r.URL.Query()
+		if id == "set" {
+			held.Store(q.Get("late") == "off")
+			wrong.Store(q.Get("right") == "off")
+			return
+		}
+		s := otherSites[id]
+		if page != "search" {
+			http.NotFound(w, r)
+			return
+		}
+		for id == "late" && held.Load() && r.Context().Err() == nil {
+			time.Sleep(20 * time.Millisecond)
+		}
+		names, title := s.films, "Inception.2010"
+		if strings.Contains(q.Get("q"), " S0") {
+			names, title = s.tv, "Twin.Peaks.S02"
+		}
+		_, _ = io.WriteString(w, `<html><body><table class="results"><tr><th>Name</th></tr>`)
+		for i, n := range names {
+			if wrong.Load() && strings.HasPrefix(n, title) {
+				continue
+			}
+			fmt.Fprintf(w, `<tr><td class="title"><a href="t/%[1]d">%[2]s</a></td><td class="dl"><a href="dl/%[1]d.torrent">DL</a></td><td class="size">4 GB</td><td class="seed">%[3]d</td><td class="leech">3</td><td class="date">%[1]d hours ago</td></tr>`,
+				i+1, n, 50-i)
+		}
+		_, _ = io.WriteString(w, `</table></body></html>`)
+	}
+}
+
 type fakeRelease struct {
 	title, size, seed string
 	files             []torrent.File
@@ -482,6 +550,7 @@ func fakeTracker() http.Handler {
 		b.WriteString(`</table></body></html>`)
 		io.WriteString(w, b.String())
 	})
+	mux.HandleFunc("/other/", otherSitesHandler())
 	mux.HandleFunc("/offline/", func(w http.ResponseWriter, r *http.Request) { http.Error(w, "down", http.StatusServiceUnavailable) })
 	mux.HandleFunc("/members/", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `<html><body><p class="error">Unknown <b>account</b></p></body></html>`)

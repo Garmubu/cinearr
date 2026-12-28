@@ -184,10 +184,12 @@ tr:hover td { background: rgba(255, 255, 255, .015); }
 .tag.g { background: rgba(60, 207, 145, .13); color: var(--ok); }
 .tag.r { background: rgba(242, 97, 107, .13); color: var(--bad); }
 .scroll { max-height: 62vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
-/* manual search: the switch of the private indexers, the new results held
-   while the pointer is on the list, the indexers still searching */
-.dt-private { margin: 0; gap: 8px; }
-.dt-private .muted { font-size: 12.5px; }
+/* manual search: the switches of the private indexers and of the discarded
+   results, the new results held while the pointer is on the list, the
+   indexers still searching */
+.dt-switch { margin: 0; gap: 8px; }
+.dt-switch .muted { font-size: 12.5px; }
+.dt-body th { z-index: 1; } /* above the refused rows, whose opacity would draw them over it */
 .dt-held { margin: -4px 0 10px; font-size: 12.5px; }
 .dt-pending { display: flex; align-items: center; gap: 10px; color: var(--muted); padding: 12px 2px 2px; font-size: 13px; }
 .dt-pending .spinner { width: 14px; height: 14px; }
@@ -244,9 +246,10 @@ tr:hover td { background: rgba(255, 255, 255, .015); }
 .def .res { font-size: 12.5px; white-space: nowrap; }
 .def .res:empty { display: none; }
 .def .res .spinner { width: 14px; height: 14px; }
-/* the window of the list stays inside a narrow screen, where the tags, the
-   result and the button of a site go under its name */
-#modal-root .backdrop:has(.def-list) { grid-template-columns: minmax(0, 1fr); }
+/* the windows of the list and of the manual search stay inside a narrow
+   screen, where the tags, the result and the button of a site go under its
+   name */
+#modal-root .backdrop:has(.def-list, .dt-head) { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 760px) {
   .def { flex-wrap: wrap; gap: 6px 12px; }
   .def .grow { flex-basis: 100%; }

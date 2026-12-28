@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"cinearr/internal/dlclient"
 	"cinearr/internal/model"
 )
 
@@ -73,4 +77,60 @@ func TestRefreshSeriesKeepsState(t *testing.T) {
 	if x.Title != "Twin Peaks" || len(x.Downloads) != 1 {
 		t.Errorf("series %+v", x)
 	}
+}
+
+// "Download anyway" on a release whose name tells no episode: it goes to the
+// episode or the season searched. A name that tells another one is still
+// refused.
+func TestGrabUnreadableName(t *testing.T) {
+	const hash = "0123456789ABCDEF0123456789ABCDEF01234567"
+	const release = "Twin Peaks - Episode 8 VOSTFR"
+	dir := t.TempDir()
+	video := filepath.Join(dir, "downloads", "episode.mkv")
+	touch(t, video)
+	a := testApp(t)
+	s := a.Store.Settings()
+	s.SetupDone, s.SeriesPath, s.MinFreeSpaceMB = true, filepath.Join(dir, "series"), 0
+	s.Client = dlclient.Settings{Kind: dlclient.QBittorrent, URL: downloadedAtOnce(t, hash, video).URL}
+	if err := a.Store.SaveSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	season := model.Season{Number: 2}
+	for e := 1; e <= 3; e++ {
+		season.Episodes = append(season.Episodes, model.Episode{Season: 2, Number: e, AirDate: "1990-09-30"})
+	}
+	_ = a.Store.PutSeries(model.Series{TmdbID: 1920, Title: "Twin Peaks", Year: 1990, Seasons: []model.Season{season}})
+	ctx := context.Background()
+	grab := func(title string, keys ...model.EpisodeKey) error {
+		return a.GrabEpisodes(ctx, 1920, model.Release{Title: title, MagnetURL: "magnet:?xt=urn:btih:" + hash}, keys)
+	}
+	e1, e2, e3 := model.EpisodeKey{Season: 2, Episode: 1}, model.EpisodeKey{Season: 2, Episode: 2}, model.EpisodeKey{Season: 2, Episode: 3}
+
+	if err := grab("Twin.Peaks.S05E01.1080p.WEB.x264-GRP", e1); err == nil {
+		t.Error("an episode that the series does not have was accepted")
+	}
+	if err := grab(release, model.EpisodeKey{Season: 7, Episode: 1}); err == nil {
+		t.Error("an unknown episode was accepted")
+	}
+	if err := grab(release, e1, e2, e3); err != nil {
+		t.Fatal(err)
+	}
+	if x, _ := a.Store.Series(1920); len(x.Downloads) != 1 || !slices.Equal(x.Downloads[0].Episodes, []model.EpisodeKey{e1, e2, e3}) {
+		t.Fatalf("season: %+v", x.Downloads)
+	}
+	if err := grab(release, e2); err != nil {
+		t.Fatal(err)
+	}
+	if x, _ := a.Store.Series(1920); len(x.Downloads) != 1 || !slices.Equal(x.Downloads[0].Episodes, []model.EpisodeKey{e2}) || x.Downloads[0].Label != "S02E02" {
+		t.Fatalf("episode: %+v", x.Downloads)
+	}
+	for range 100 { // the files are checked, then imported
+		a.syncDownloads(ctx)
+		if x, _ := a.Store.Series(1920); x.Episode(2, 2).File != nil {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	x, _ := a.Store.Series(1920)
+	t.Errorf("not imported: %+v", x.Episode(2, 2))
 }

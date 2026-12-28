@@ -180,3 +180,24 @@ func TestSortFollowsScore(t *testing.T) {
 		t.Errorf("best = %s", ds[0].Release.Title)
 	}
 }
+
+// The releases that the manual search shows only on demand, those of another
+// title or with a name that cannot be read, are never approved (the automatic
+// search takes approved releases only) and always say why.
+func TestDiscardedReleases(t *testing.T) {
+	p := DefaultProfile()
+	p.RequiredLanguages, p.AntiFakeMinSize = nil, false
+	check := func(ds []Decision, good string) {
+		t.Helper()
+		for _, d := range ds {
+			if ok := d.Release.Title == good; d.TitleMatched != ok || d.Approved != ok || (len(d.Rejections) == 0) != ok {
+				t.Errorf("%s: title matched %v, approved %v, %v", d.Release.Title, d.TitleMatched, d.Approved, d.Rejections)
+			}
+		}
+	}
+	movie := model.Movie{TmdbID: 9430, Title: "Go", OriginalTitle: "Go", Year: 1999, Runtime: 102}
+	check(Evaluate([]model.Release{rel("Go.1999.1080p.BluRay.x264-GRP", 8), rel("Go.West.1940.1080p.BluRay.x264-GRP", 8), rel("Go FRENCH DVDRip", 8)}, p,
+		Context{Movie: movie}), "Go.1999.1080p.BluRay.x264-GRP")
+	check(EvaluateEpisodes([]model.Release{rel("Twin.Peaks.S02E01.1080p.BluRay.x264-GRP", 2), rel("Fargo.S02E01.1080p.BluRay.x264-GRP", 2), rel("Twin Peaks - Episode 8 VOSTFR", 2)}, p,
+		EpisodeContext{Series: twinPeaks(), Wanted: []model.EpisodeKey{{Season: 2, Episode: 1}}}), "Twin.Peaks.S02E01.1080p.BluRay.x264-GRP")
+}

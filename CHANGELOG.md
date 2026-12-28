@@ -38,6 +38,8 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - **UniOtaku**, **Toloka** and **Anidub** built-in indexers, ported from Prowlarr: a Brazilian, a Ukrainian and a Russian site, with a free account.
 - **SubsPlease** and **Anidex** built-in indexers, ported from Prowlarr: two public sites of animes, without an account.
 - Indexers: each site of the list *Add an indexer* has a **Test** button, which shows its result on the line. Several sites can be tried in a row without leaving the list, and nothing is added.
+- Manual search: the number beside each site is that of its releases in the list, instead of all those it answered. **Show discarded results** adds, at the end, the releases of other titles and those whose name cannot be read, with the reason; for a series, *Download anyway* also works on a name that tells no episode.
+- Manual search: the list no longer moves under the pointer when a line appears above it while the sites answer, and the window fits in a narrow screen.
 - Indexers: the sites in windows-1251 (Kinozal, NoNaMe Club, PornoLab…) are read with their Russian characters, and searched with them.
 - Indexers: some sites gave names, dates or sizes cut short (Torrent9, Nyaa, AnimeTosho…), because the nested groups of their definitions were numbered in the wrong order.
 
