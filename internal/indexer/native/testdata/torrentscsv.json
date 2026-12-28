@@ -1,0 +1,6 @@
+{"torrents":[
+ {"infohash":"0123456789abcdef0123456789abcdef01234567","name":"Night.of.the.Living.Dead.1968.1080p.BluRay.x264-OPEN","size_bytes":8589934592,"created_unix":1546300800,"seeders":42,"leechers":5,"completed":1234,"scraped_date":1735600000},
+ {"infohash":"89abcdef0123456789abcdef0123456789abcdef","name":"The Beverly Hillbillies S01E02 720p WEB-DL [Group] & co","size_bytes":734003200,"created_unix":1577836800,"seeders":3,"leechers":0,"completed":null,"scraped_date":1735600000},
+ null,
+ {"infohash":"not a hash","name":"Broken","size_bytes":1,"created_unix":1,"seeders":1,"leechers":1,"completed":1}
+],"next":1546300800}

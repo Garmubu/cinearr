@@ -10,7 +10,6 @@ package native
 import (
 	"context"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
 	"slices"
 	"strconv"
@@ -86,92 +85,43 @@ func rutrackerLinks(ix *Indexer, cats catMap, q cardigann.Query) []string {
 	return out
 }
 
-// rutrackerGet reads a page (or a .torrent) as a signed-in member, logging
-// in when the site asks for it: the first time, or once the session has
-// expired (HttpIndexerBase.FetchIndexerResponse).
-func (ix *Indexer) rutrackerGet(ctx context.Context, link string) (*http.Response, []byte, error) {
-	ix.mu.Lock()
-	session := ix.token
-	ix.mu.Unlock()
-	for try := 0; ; try++ {
-		if session == "" || try > 0 {
-			var err error
-			if session, err = ix.rutrackerLogin(ctx, session); err != nil {
-				return nil, nil, err
-			}
-		}
-		resp, body, err := ix.do(withoutRedirects(ctx), http.MethodGet, link, nil, http.Header{
-			"Accept": {"text/html,*/*;q=0.8"},
-			"Cookie": {session},
-		})
-		if err != nil {
-			return nil, nil, err
-		}
-		switch {
-		case resp.StatusCode == http.StatusTooManyRequests:
-			return nil, nil, i18n.Errorf("%s: too many requests, try again later", ix.Name)
-		case resp.StatusCode >= http.StatusBadRequest:
-			return nil, nil, i18n.Errorf("%s: HTTP answer %d", ix.Name, resp.StatusCode)
-		case resp.StatusCode == http.StatusOK && len(body) > 0 && body[0] == 'd': // a .torrent
-			return resp, body, nil
-		}
-		// RuTracker.CheckIfLoginNeeded
-		if !strings.Contains(resp.Header.Get("Location"), "login.php") && strings.Contains(string(body), rutrackerSignedIn) {
-			return resp, cardigann.DecodeCharset(body, rutrackerEncoding), nil
-		}
-		if try > 0 {
-			return nil, nil, i18n.Errorf("%s: redirected to the login page (session expired or invalid credentials)", ix.Name)
-		}
-	}
+// rutrackerAccount is the login of the site (RuTracker.DoLogin and
+// CheckIfLoginNeeded).
+var rutrackerAccount = account{
+	signedIn: func(_ *Indexer, resp *http.Response, body []byte) bool {
+		return !strings.Contains(resp.Header.Get("Location"), "login.php") && strings.Contains(string(body), rutrackerSignedIn)
+	},
+	login: rutrackerLogin,
 }
 
-// rutrackerLogin opens a session and returns its cookies. expired is the
-// one the site refused: when another search has replaced it meanwhile, the
-// new one is returned without logging in again.
-func (ix *Indexer) rutrackerLogin(ctx context.Context, expired string) (string, error) {
-	ix.mu.Lock()
-	defer ix.mu.Unlock()
-	if ix.token != expired {
-		return ix.token, nil
+// rutrackerGet reads a page (or a .torrent) as a signed-in member.
+func (ix *Indexer) rutrackerGet(ctx context.Context, link string) (*http.Response, []byte, error) {
+	resp, body, err := ix.asMember(ctx, rutrackerAccount, func(member *Indexer) (*http.Response, []byte, error) {
+		return member.do(withoutRedirects(ctx), http.MethodGet, link, nil, http.Header{"Accept": {"text/html,*/*;q=0.8"}})
+	})
+	if err == nil && (len(body) == 0 || body[0] != 'd') {
+		body = cardigann.DecodeCharset(body, rutrackerEncoding)
 	}
+	return resp, body, err
+}
+
+func rutrackerLogin(ctx context.Context, ix *Indexer) error {
 	link := ix.base() + "forum/login.php"
 	var form []string
 	for _, f := range [][2]string{{"login_username", ix.setting("username")}, {"login_password", ix.Settings["password"]}, {"login", "Login"}, {"redirect", "index.php"}} {
 		form = append(form, f[0]+"="+cardigann.EncodeQueryComponent(f[1], rutrackerEncoding))
 	}
-	// the cookies are given before the redirection to the home page: a client
-	// of its own keeps them
-	client := *ix.client
-	client.Jar, _ = cookiejar.New(nil)
-	visitor := &Indexer{Def: ix.Def, client: &client}
-	resp, body, err := visitor.send(ctx, http.MethodPost, link, strings.NewReader(strings.Join(form, "&")), http.Header{
+	resp, body, err := ix.send(ctx, http.MethodPost, link, strings.NewReader(strings.Join(form, "&")), http.Header{
 		"Content-Type": {"application/x-www-form-urlencoded"},
 		"Referer":      {link},
 	})
 	if err != nil {
-		return "", err
+		return err
 	}
-	page := string(cardigann.DecodeCharset(body, rutrackerEncoding))
-	if !strings.Contains(page, rutrackerSignedIn) {
-		if resp.StatusCode >= http.StatusBadRequest {
-			return "", i18n.Errorf("%s: HTTP answer %d", ix.Name, resp.StatusCode)
-		}
-		// wrong password, captcha…: the message of the site
-		if e, _ := dom.QuerySelector(dom.Parse(page), "h4.warnColor1.tCenter.mrg_16, div.msg-main"); e != nil {
-			if msg := strings.Join(strings.Fields(e.TextContent()), " "); msg != "" {
-				return "", i18n.Errorf("%s: login refused: %s", ix.Name, msg)
-			}
-		}
-		return "", i18n.Errorf("%s: redirected to the login page (session expired or invalid credentials)", ix.Name)
+	if page := string(cardigann.DecodeCharset(body, rutrackerEncoding)); !strings.Contains(page, rutrackerSignedIn) {
+		return ix.loginRefused(resp, find(dom.Parse(page), "h4.warnColor1.tCenter.mrg_16, div.msg-main"))
 	}
-	var cookies []string
-	if u, err := url.Parse(link); err == nil {
-		for _, c := range client.Jar.Cookies(u) {
-			cookies = append(cookies, c.Name+"="+c.Value)
-		}
-	}
-	ix.token = strings.Join(cookies, "; ")
-	return ix.token, nil
+	return nil
 }
 
 // rutrackerDownload fetches a .torrent, or the magnet link of the page of a
@@ -198,19 +148,8 @@ func rutrackerParse(ix *Indexer, page string, cats catMap) []model.Release {
 	rows, _ := dom.QuerySelectorAll(dom.Parse(page), "table#tor-tbl > tbody > tr")
 	var out []model.Release
 	for _, row := range rows {
-		text := func(selector string) string {
-			if n, _ := dom.QuerySelector(row, selector); n != nil {
-				return strings.TrimSpace(n.TextContent())
-			}
-			return ""
-		}
-		attr := func(selector, name string) string {
-			if n, _ := dom.QuerySelector(row, selector); n != nil {
-				v, _ := n.Attr(name)
-				return v
-			}
-			return ""
-		}
+		text := func(selector string) string { return find(row, selector) }
+		attr := func(selector, name string) string { return findAttr(row, selector, name) }
 		torrent, details := attr("td.tor-size > a.tr-dl", "href"), attr("td.t-title-col > div.t-title > a.tLink", "href")
 		if torrent == "" || details == "" { // the torrent waits for a moderator
 			continue
