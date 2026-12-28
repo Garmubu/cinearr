@@ -53,6 +53,9 @@ type Settings struct {
 	NoDHT bool `json:"noDht,omitempty"`
 	// NoUTP turns off µTP in the integrated client (on by default).
 	NoUTP bool `json:"noUtp,omitempty"`
+	// NoPortMap no longer asks the router to open the port of the
+	// integrated client (asked by default).
+	NoPortMap bool `json:"noPortMap,omitempty"`
 	// Encryption of the connections of the integrated client with the
 	// peers: "" (preferred), EncryptionRequired or EncryptionOff.
 	Encryption string `json:"encryption,omitempty"`

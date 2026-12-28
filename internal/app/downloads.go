@@ -69,10 +69,12 @@ type DownloadsView struct {
 	Torrents []TorrentRow `json:"torrents"`
 	// Integrated: the integrated client is the one of the settings, or
 	// still has torrents.
-	Integrated bool  `json:"integrated"`
-	Proxy      bool  `json:"proxy"` // its transfers go through the proxy
-	Port       int   `json:"port"`
-	Freeable   int64 `json:"freeable"`
+	Integrated bool `json:"integrated"`
+	Proxy      bool `json:"proxy"` // its transfers go through the proxy
+	Port       int  `json:"port"`
+	// OpenPort is the port the router opened, 0 when it did not.
+	OpenPort int   `json:"openPort,omitempty"`
+	Freeable int64 `json:"freeable"`
 	// DHT is the state of the DHT of the integrated client (bt.DHTOn…).
 	DHT      string `json:"dht,omitempty"`
 	DHTNodes int    `json:"dhtNodes,omitempty"`
@@ -134,7 +136,7 @@ func (a *App) Downloads() DownloadsView {
 	if e == nil || !e.Started() {
 		return out
 	}
-	out.Port = e.Port()
+	out.Port, out.OpenPort = e.Port(), e.OpenPort()
 	out.DHT, out.DHTNodes = e.DHT()
 	shares := a.Shares()
 	for _, t := range e.List() {

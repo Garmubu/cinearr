@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"cinearr/internal/bt/mse"
+	"cinearr/internal/bt/portmap"
 	"cinearr/internal/i18n"
 	"cinearr/internal/proxy"
 	"cinearr/internal/torrent"
@@ -49,6 +50,8 @@ type Config struct {
 	// UTP also calls and accepts the peers over this UDP port (µTP); it
 	// stops with a proxy.
 	UTP bool
+	// PortMap asks the router to open the port; it stops with a proxy.
+	PortMap bool
 	// Encryption of the connections with the peers.
 	Encryption mse.Policy
 	DownLimit  int64 // bytes per second, 0: no limit
@@ -181,6 +184,9 @@ type Session struct {
 	nextOrder int64
 	ln        net.Listener
 	udp       *udpPort // nil: closed
+	router    *portmap.Mapper
+	told      int           // port given to the others
+	moved     chan struct{} // closed when it changes
 	started   bool
 	closed    bool
 	dirty     bool
@@ -195,7 +201,8 @@ type Session struct {
 // NewSession prepares the client; Start loads its torrents and starts it.
 func NewSession(dir string, logf func(format string, args ...any)) *Session {
 	s := &Session{dir: dir, logf: logf, torrents: map[[20]byte]*Torrent{}, wake: make(chan struct{}, 1),
-		quit: make(chan struct{}), loopDone: make(chan struct{})}
+		moved: make(chan struct{}), quit: make(chan struct{}), loopDone: make(chan struct{})}
+	s.router = portmap.New(filepath.Join(dir, "router.json"), logf, s.portMoved)
 	copy(s.peerID[:], "-CI0700-")
 	const chars = "0123456789abcdefghijklmnopqrstuvwxyz"
 	r := make([]byte, 12)
@@ -213,11 +220,14 @@ func (s *Session) Configure(c Config) {
 	s.up.set(c.UpLimit)
 	s.mu.Lock()
 	proxied := c.Proxy != s.cfg.Proxy
-	restart := s.started && !s.closed && (c.Port != s.cfg.Port || proxied || c.DHT != s.cfg.DHT || c.UTP != s.cfg.UTP)
+	running := s.started && !s.closed
+	restart := running && (c.Port != s.cfg.Port || proxied || c.DHT != s.cfg.DHT || c.UTP != s.cfg.UTP)
 	s.cfg = c
 	s.mu.Unlock()
 	if restart {
 		s.listen()
+	} else if running {
+		s.askRouter()
 	}
 	if restart && proxied {
 		// the connections made the other way end: the torrents start again
@@ -275,6 +285,8 @@ func (s *Session) Close() {
 	ln, udp := s.ln, s.udp
 	s.ln, s.udp = nil, nil
 	s.mu.Unlock()
+	router := make(chan struct{})
+	go func() { s.router.Close(); close(router) }()
 	close(s.quit)
 	<-s.loopDone
 	if ln != nil {
@@ -289,6 +301,7 @@ func (s *Session) Close() {
 	}
 	s.closeUDP(udp)
 	s.save()
+	<-router
 }
 
 func (s *Session) wakeUp() {
@@ -403,6 +416,7 @@ func (s *Session) runnerDone(r *runner) {
 // Connections from other peers
 
 func (s *Session) listen() {
+	defer s.askRouter()
 	s.mu.Lock()
 	if s.ln != nil {
 		s.ln.Close()
@@ -411,7 +425,7 @@ func (s *Session) listen() {
 	udp := s.udp
 	s.udp = nil
 	cfg := s.cfg
-	s.port = cfg.Port
+	s.port, s.told = cfg.Port, cfg.Port
 	s.mu.Unlock()
 	s.closeUDP(udp)
 	if udp = s.openUDP(cfg); udp != nil {
@@ -521,6 +535,64 @@ func (s *Session) Port() int {
 		return 0
 	}
 	return s.ln.Addr().(*net.TCPAddr).Port
+}
+
+// askRouter tells which ports the router has to open: those that listen,
+// unless the option is off or the downloads go through the proxy.
+func (s *Session) askRouter() {
+	s.mu.Lock()
+	var p portmap.Ports
+	if s.cfg.PortMap && s.cfg.Proxy.URL() == nil && s.ln != nil {
+		p.TCP = s.ln.Addr().(*net.TCPAddr).Port
+		if s.udp != nil {
+			p.UDP = s.udp.port()
+		}
+	}
+	s.mu.Unlock()
+	s.router.Set(p)
+}
+
+// LeaveRouter withdraws the port open on the router and asks nothing more,
+// until the next Configure: another client is used.
+func (s *Session) LeaveRouter() {
+	s.mu.Lock()
+	s.cfg.PortMap = false
+	s.mu.Unlock()
+	s.router.Set(portmap.Ports{})
+}
+
+// OpenPort is the port that the router opened on the Internet (0: none).
+func (s *Session) OpenPort() int { return s.router.Open() }
+
+// announced is the port the others are told: ours, or the one the router
+// opened instead when it was taken.
+func (s *Session) announced() int {
+	if n := s.router.Outside(); n != 0 {
+		return n
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.port
+}
+
+// portMoved is called when the router opens or closes a port: the others
+// are told again when the number changes.
+func (s *Session) portMoved() {
+	n := s.announced()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if n != s.told {
+		s.told = n
+		close(s.moved)
+		s.moved = make(chan struct{})
+	}
+}
+
+// portChange is closed when the port to tell changes.
+func (s *Session) portChange() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.moved
 }
 
 // ---------------------------------------------------------------------------

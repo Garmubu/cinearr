@@ -10,6 +10,7 @@ import (
 
 	"cinearr/internal/bt"
 	"cinearr/internal/bt/dht"
+	"cinearr/internal/bt/portmap"
 	"cinearr/internal/dlclient"
 	"cinearr/internal/model"
 	"cinearr/internal/proxy"
@@ -21,6 +22,7 @@ func TestMain(m *testing.M) {
 		return
 	}
 	dht.Bootstrap = nil // never the real network
+	portmap.System = portmap.Network{}
 	os.Exit(m.Run())
 }
 

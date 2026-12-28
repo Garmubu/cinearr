@@ -286,6 +286,7 @@ func mergeTrackers(a, b []string) []string {
 
 func (r *runner) trackerLoop(url string, kick chan string) {
 	event, wait, fails, ok := "started", time.Duration(0), 0, false
+	moved := r.s.portChange()
 	for {
 		select {
 		case <-r.ctx.Done():
@@ -297,8 +298,10 @@ func (r *runner) trackerLoop(url string, kick chan string) {
 			return
 		case e := <-kick:
 			event = e
+		case <-moved:
 		case <-time.After(wait):
 		}
+		moved = r.s.portChange()
 		res, err := announce(r.ctx, r.proxy(), url, r.announceRequest(event))
 		if r.ctx.Err() != nil {
 			continue
@@ -328,14 +331,11 @@ func (r *runner) proxy() proxy.Settings {
 }
 
 func (r *runner) announceRequest(event string) announceRequest {
-	r.s.mu.Lock()
-	port := r.s.port
-	r.s.mu.Unlock()
 	left := r.left.Load()
 	if r.meta == nil {
 		left = 1 << 30
 	}
-	return announceRequest{hash: r.t.hash, peerID: r.s.peerID, port: port, uploaded: r.sentTotal.Load(),
+	return announceRequest{hash: r.t.hash, peerID: r.s.peerID, port: r.s.announced(), uploaded: r.sentTotal.Load(),
 		downloaded: r.total.Load(), left: left, event: event, numWant: 80}
 }
 

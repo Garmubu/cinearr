@@ -261,6 +261,9 @@ func (r *runner) searchDHT(now time.Time) {
 	}
 	r.searching = true
 	port := r.s.Port()
+	if port > 0 {
+		port = r.s.announced()
+	}
 	go func() {
 		tell := func(f foundPeers) {
 			select {

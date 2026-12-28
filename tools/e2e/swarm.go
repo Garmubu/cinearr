@@ -11,6 +11,8 @@ import (
 
 	"cinearr/internal/bt"
 	"cinearr/internal/bt/dht"
+	"cinearr/internal/bt/portmap"
+	"cinearr/internal/bt/portmap/portmaptest"
 	"cinearr/internal/torrent"
 )
 
@@ -57,6 +59,12 @@ func fakeSwarm(root string) {
 	if err := seed.Start(); err != nil {
 		log.Fatal(err)
 	}
+	// a router that opens the ports, never the real one
+	router := &portmaptest.Router{UPnP: true}
+	if err := router.Start(); err != nil {
+		log.Fatal(err)
+	}
+	portmap.System = router.Network()
 	// the DHT of the test: its node is the one Cinearr starts from
 	dht.Bootstrap = []string{"127.0.0.1:" + strconv.Itoa(port)}
 	if _, err := seed.AddTorrent(realTorrent, bt.AddOptions{SavePath: dir}); err != nil {

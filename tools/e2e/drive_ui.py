@@ -427,6 +427,7 @@ with sync_playwright() as p:
     assert not pg.query_selector('#dc-url')
     pg.fill('#dc-save', info['btDownloads']); pg.fill('#dc-port', '7991')
     assert pg.is_checked('#dc-dht') and pg.is_checked('#dc-utp'), 'the DHT or µTP is off by default'
+    assert pg.is_checked('#dc-portmap') and 'Ouvrir le port automatiquement' in pg.inner_text('#dc-form'), 'opening of the port'
     assert pg.input_value('#dc-enc') == '' and 'Préféré' in pg.inner_text('#dc-enc'), 'encryption'
     pg.click('[data-act=test-client]'); pg.wait_for_selector('#dc-res .ok-text')
     assert 'Client intégré prêt' in pg.inner_text('#dc-res'), pg.inner_text('#dc-res')
@@ -454,7 +455,7 @@ with sync_playwright() as p:
     cell = lambda c: pg.inner_text(f'#dl .dl-row .c-{c}').strip()
     assert 'Inception (2010)' in cell('name') and 'x264-REAL' in cell('name'), cell('name')
     assert [cell(c) for c in ('size', 'progress', 'state', 'seeds', 'eta', 'ratio')] == ['64 Mo', '100 %', 'Partage', '0 (1)', '–', '0,00'], pg.inner_text('#dl .dl-row')
-    assert 'à l’écoute sur le port 7991' in pg.inner_text('#dl-top'), pg.inner_text('#dl-top')
+    wait_text(pg, '#dl-top', 'port 7991 ouvert')  # by the fake router
     pg.click('#dl .dl-row .c-size'); wait_text(pg, '#dl', 'Inception · Même fichier que la bibliothèque (aucune place en plus)')
     text = pg.inner_text('#dl .dl-details')
     for part in ('Demo Tracker', 'Public', 'partagé depuis', info['btDownloads']):
@@ -478,6 +479,13 @@ with sync_playwright() as p:
     pg.wait_for_selector('#dl .empty')
     assert not os.path.exists(os.path.join(info['btDownloads'], 'Inception.2010.1080p.BluRay.x264-REAL')), 'sharing files left'
     assert os.path.getsize(m['file']['path']) == 64 << 20, 'the film of the library was touched'
+
+    # ---- the port of the integrated client is no longer opened on the router
+    pg.goto(BASE + '#/settings/client'); pg.wait_for_selector('#dc-portmap'); pg.uncheck('#dc-portmap')
+    pg.click('.page-head [data-act=save-settings]'); time.sleep(.8)
+    assert pg.evaluate("fetch('/api/settings').then(r => r.json())")['downloadClient']['noPortMap'] is True
+    pg.goto(BASE + '#/downloads'); wait_text(pg, '#dl-top', 'à l’écoute sur le port 7991')
+    pg.goto(BASE + '#/settings/client'); pg.wait_for_selector('#dc-portmap'); assert not pg.is_checked('#dc-portmap')
 
     # ---- many torrents: filter, sort, scroll and details stay across the
     # refreshes, the sort across the visits

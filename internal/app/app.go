@@ -136,6 +136,9 @@ func (a *App) Downloader() dlclient.Client {
 			}
 			a.dc = dlclient.NewBuiltin(e, s, a.keepFile)
 		} else {
+			if a.engine != nil {
+				a.engine.LeaveRouter() // its torrents go on, without a port opened for them
+			}
 			a.dc = dlclient.New(s)
 		}
 		a.dcKey = key
@@ -148,7 +151,7 @@ func (a *App) Downloader() dlclient.Client {
 func engineConfig(st store.Settings) bt.Config {
 	c := st.Client
 	cfg := bt.Config{Port: c.Port, DownLimit: int64(max(c.DownLimit, 0)) << 10, UpLimit: int64(max(c.UpLimit, 0)) << 10,
-		MaxPeers: 50, RatioLimit: c.RatioLimit, DHT: !c.NoDHT, UTP: !c.NoUTP}
+		MaxPeers: 50, RatioLimit: c.RatioLimit, DHT: !c.NoDHT, UTP: !c.NoUTP, PortMap: !c.NoPortMap}
 	if cfg.Port <= 0 {
 		cfg.Port = dlclient.DefaultPort
 	}

@@ -143,6 +143,7 @@ func (r *runner) run() {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	r.publish()
+	moved := r.s.portChange()
 	for {
 		select {
 		case <-r.ctx.Done():
@@ -155,6 +156,9 @@ func (r *runner) run() {
 			r.trackerDone(tr)
 		case f := <-r.found:
 			r.dhtFound(f)
+		case <-moved:
+			moved = r.s.portChange()
+			r.nextSearch = time.Time{} // which also tells our port to the DHT
 		case <-tick.C:
 			r.tick()
 		}
@@ -369,8 +373,8 @@ func (r *runner) connected(ev event) {
 			m["ut_pex"] = extPex
 		}
 		hs := map[string]any{"m": m, "v": "Cinearr", "reqq": 250}
-		if port := r.s.Port(); port > 0 {
-			hs["p"] = port
+		if r.s.Port() > 0 {
+			hs["p"] = r.s.announced()
 		}
 		if r.meta != nil {
 			hs["metadata_size"] = len(r.meta.Info)
