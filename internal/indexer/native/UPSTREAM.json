@@ -5,6 +5,12 @@
   ],
   "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
  },
+ "anidub": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/Anidub.cs"
+  ],
+  "ported_from": "0317c7b22fd784744c7663fdbaaa629a0cd316d3"
+ },
  "avistaz": {
   "paths": [
    "src/NzbDrone.Core/Indexers/Definitions/Avistaz",
@@ -70,11 +76,29 @@
   ],
   "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
  },
+ "toloka": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/Toloka.cs"
+  ],
+  "ported_from": "0317c7b22fd784744c7663fdbaaa629a0cd316d3"
+ },
  "torrentday": {
   "paths": [
    "src/NzbDrone.Core/Indexers/Definitions/TorrentDay.cs"
   ],
   "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+ },
+ "torrentscsv": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/TorrentsCSV.cs"
+  ],
+  "ported_from": "0317c7b22fd784744c7663fdbaaa629a0cd316d3"
+ },
+ "uniotaku": {
+  "paths": [
+   "src/NzbDrone.Core/Indexers/Definitions/Uniotaku.cs"
+  ],
+  "ported_from": "0317c7b22fd784744c7663fdbaaa629a0cd316d3"
  },
  "xthor": {
   "paths": [

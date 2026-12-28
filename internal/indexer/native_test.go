@@ -70,56 +70,76 @@ func TestNativeIndexer(t *testing.T) {
 	}
 }
 
-// Neither the password nor the session of RuTracker goes into the detailed
-// log or an error, whether the login is accepted or not.
-func TestRuTrackerSecrets(t *testing.T) {
+// Neither the password nor the session of a site read with an account goes
+// into the detailed log or an error, whether the login is accepted or not.
+func TestAccountSecrets(t *testing.T) {
 	const password, session = "S3cr3tWord", "0-1-S3ss10nValue"
-	def := native.Get("rutracker")
-	saved, transport := def.RateLimit, http.DefaultTransport
-	def.RateLimit = 0
+	transport := http.DefaultTransport
 	dir := t.TempDir()
 	_, closeLog := diag.Setup(dir, true)
 	t.Cleanup(func() {
 		diag.SetDebug(false)
-		def.RateLimit, http.DefaultTransport = saved, transport
+		http.DefaultTransport = transport
 		_ = debug.SetCrashOutput(nil, debug.CrashOptions{})
 		closeLog()
 	})
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		const member = `<a id="logged-in-username">jean</a>`
-		cookie, _ := r.Cookie("bb_session")
+		// what each site shows to a member, and its message
+		const member = `<a id="logged-in-username">jean</a> <a href="login.php?logout=true">x</a> <a href="index.php?action=logout">x</a>`
+		const refused = `<h4 class="warnColor1 tCenter mrg_16">wrong password</h4><div class="login-content"><span class="text-red">wrong password</span></div>
+			<table class="forumline"><tbody><tr><td><table><tbody><tr><td><span class="gen">wrong password</span></td></tr></tbody></table></td></tr></tbody></table>
+			<div id="content"><div class="berror"><div class="berror_c">wrong password</div></div></div>`
+		cookie, _ := r.Cookie("pass")
+		_ = r.ParseForm()
+		login := false
+		for _, name := range []string{"login_password", "password"} {
+			login = login || r.PostForm.Get(name) != ""
+		}
 		switch {
-		case r.Method == http.MethodPost && r.FormValue("login_password") == password:
-			http.SetCookie(w, &http.Cookie{Name: "bb_session", Value: session, Path: "/forum/"})
+		case login && r.PostForm.Get("login_password")+r.PostForm.Get("password") == password:
+			for _, name := range []string{"pass", "uid"} {
+				http.SetCookie(w, &http.Cookie{Name: name, Value: session, Path: "/"})
+			}
 			fmt.Fprint(w, member)
-		case r.Method == http.MethodPost:
-			fmt.Fprint(w, `<h4 class="warnColor1 tCenter mrg_16">wrong password</h4>`)
-		case cookie != nil && cookie.Value == session && !strings.Contains(r.URL.RawQuery, "Broken"):
+		case login:
+			fmt.Fprint(w, refused)
+		case cookie == nil && r.Method == http.MethodGet && r.URL.Path == "/": // the home page of Anidub
+		case cookie != nil && cookie.Value == session && !strings.Contains(r.URL.RawQuery+r.PostForm.Encode(), "Broken"):
+			if r.URL.Path == "/torrents_.php" {
+				fmt.Fprint(w, `{"data":[]}`)
+				return
+			}
 			fmt.Fprint(w, member)
-		default:
+		case cookie != nil:
 			w.WriteHeader(http.StatusInternalServerError)
 		}
 	}))
 	t.Cleanup(srv.Close)
 
 	m := NewManager(nil)
-	search := func(pass, title string) string {
-		_, results := m.SearchMovie(context.Background(), []Config{{ID: "ru", Kind: "native", DefinitionID: "rutracker", Name: "RuTracker", Enabled: true,
-			BaseURL: srv.URL + "/", Settings: map[string]string{"username": "jean", "password": pass}}}, MovieQuery{Title: title, Year: 2019}, nil)
-		return results[0].Error
-	}
-	errs := []string{search(password, "Film"), search(password, "Broken"), search("Wr0ngWord", "Film")}
-	if errs[0] != "" || !strings.Contains(errs[1], "500") || !strings.Contains(errs[2], "wrong password") {
-		t.Fatalf("%q", errs)
-	}
-	log, err := os.ReadFile(filepath.Join(dir, diag.LogFile))
-	if err != nil || !strings.Contains(string(log), "login.php") {
-		t.Fatalf("the requests are not in the detailed log: %v\n%s", err, log)
-	}
-	for _, secret := range []string{password, session, "Wr0ngWord"} {
-		if strings.Contains(string(log)+strings.Join(errs, "\n"), secret) {
-			t.Errorf("%q is in the log or the errors:\n%s\n%s", secret, log, errs)
+	for id, page := range map[string]string{"rutracker": "login.php", "uniotaku": "account-login.php", "toloka": "tracker.php", "anidub": "index.php"} {
+		def := native.Get(id)
+		saved := def.RateLimit
+		def.RateLimit = 0
+		t.Cleanup(func() { def.RateLimit = saved })
+		search := func(pass, title string) string {
+			_, results := m.SearchMovie(context.Background(), []Config{{ID: id, Kind: "native", DefinitionID: id, Name: def.Name, Enabled: true,
+				BaseURL: srv.URL + "/", Settings: map[string]string{"username": "jean", "password": pass}}}, MovieQuery{Title: title, Year: 2019}, nil)
+			return results[0].Error
+		}
+		errs := []string{search(password, "Film"), search(password, "Broken"), search("Wr0ngWord", "Film")}
+		if errs[0] != "" || !strings.Contains(errs[1], "500") || !strings.Contains(errs[2], "wrong password") {
+			t.Fatalf("%s: %q", id, errs)
+		}
+		log, err := os.ReadFile(filepath.Join(dir, diag.LogFile))
+		if err != nil || !strings.Contains(string(log), page) {
+			t.Fatalf("%s: the requests are not in the detailed log: %v\n%s", id, err, log)
+		}
+		for _, secret := range []string{password, session, "Wr0ngWord"} {
+			if strings.Contains(string(log)+strings.Join(errs, "\n"), secret) {
+				t.Errorf("%s: %q is in the log or the errors:\n%s\n%s", id, secret, log, errs)
+			}
 		}
 	}
 }

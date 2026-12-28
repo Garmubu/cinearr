@@ -284,6 +284,7 @@ Most sites of the list are YAML definitions of the Prowlarr project, downloaded 
 |---|---|
 | Xthor | Passkey (profile page of the site). Options: audio language, VF2 search with VFF or VFQ, replacement of MULTI, VOSTFR and SUBFRENCH in the names, anime episodes searched as EXXX, number of pages. |
 | Anidex | None: public site of animes, series only. Options: authorised torrents only, languages. |
+| Anidub | User name and password of a free account: Russian tracker of dubbed animes and Asian series. Its names give the number of episodes out of the total (`[28 из 28]`), neither a season nor an episode: Cinearr does not recognise its series, only the films whose name gives the year. |
 | AvistaZ, PrivateHD, CinemaZ, ExoticaZ, AnimeZ | User name, password and PID (*My Account* or *My Profile* page of the site). The API of these sites is available from the Member rank. |
 | BeyondHD | API key and RSS key (profile of the site). Options: freeleech, Limited UL, Refund or Rewind releases only, types of releases. |
 | BroadcasTheNet | API key. Series only; the API allows 150 requests an hour. |
@@ -294,11 +295,16 @@ Most sites of the list are YAML definitions of the Prowlarr project, downloaded 
 | PassThePopcorn | API user and API key (profile of the site). Films only. Options: freeleech only, Golden Popcorn only. |
 | RuTracker.org | User name and password of a free account; the address is `rutracker.org` or `rutracker.net`. Options: Russian letters removed from the titles, magnet links instead of the `.torrent` files, RUS added to the titles, first or all tags moved to the end of the title (see below). |
 | SubsPlease | None: public site of animes subtitled in English, the day they are broadcast. It does not give the number of seeds (1 is shown), nor always the size (then estimated from the resolution). |
+| Toloka.to | User name and password of a free account: Ukrainian tracker. Options: freeleech only, Cyrillic letters removed from the titles (ticked by default). |
 | TorrentDay | Session cookie of the browser (see below). Option: freeleech only. |
+| TorrentsCSV | None: a public search engine over a shared list of torrents, without an account. It gives no category: the releases are recognised by their name. The searches need at least three characters. |
+| UniOtaku | User name and password of a free account: Brazilian tracker of animes and Asian series. Option: freeleech only. It is searched by title only and gives no date: the one shown is the time of the search. |
 
 For IPTorrents and TorrentDay, sign in to the site in your browser, open its developer tools (F12), reload the page and copy the value of the `Cookie` header of the request to the site; for IPTorrents, copy the `User-Agent` header too. When the session ends, the search says so and the cookie must be copied again.
 
-For RuTracker, Cinearr signs in at the first search and again when the session has expired. A login refused by the site, because of a wrong password or of a captcha, is shown with its message (in Russian): after a captcha, sign in once in your browser, then try again. The names of its torrents start with the Russian title: for the series, tick *Remove the Russian letters from the titles*, otherwise they are not recognised. *Add RUS to the titles* marks every release as Russian, including those that only have the original language.
+For RuTracker, Toloka, Anidub and UniOtaku, Cinearr signs in at the first search and again when the session has expired. A login refused by the site, because of a wrong password or of a captcha, is shown with its message, in the language of the site: after a captcha, sign in once in your browser, then try again.
+
+The names of the torrents of RuTracker start with the Russian title: for the series, tick *Remove the Russian letters from the titles*, otherwise they are not recognised. *Add RUS to the titles* marks every release as Russian, including those that only have the original language.
 
 They are searched like the other sites: by IMDb or TMDB id when the site allows it, then by title, with the same priority, proxy, pauses and ranking. Their requests are spaced as Prowlarr spaces them (for instance 2.5 s for Xthor, 4 s for PassThePopcorn, 5 s for BroadcasTheNet, 6.1 s for the AvistaZ family). A series search skips the sites for films only, and a film search the sites for series only. These indexers have not been tested on real accounts: if one fails, the error is shown in the notification and the log. The *Generic Torznab* entry, through Jackett or Prowlarr, remains an alternative.
 

@@ -48,7 +48,7 @@ type Definition struct {
 	Description string
 	Language    string
 	Private     bool
-	SemiPrivate bool     // an account is needed, but its torrents are public
+	SemiPrivate bool     // an account is needed; each .torrent tells whether it is private
 	Links       []string // the default address first
 	// Settings are the fields of its configuration, in the format of the
 	// Cardigann definitions (text, password, checkbox, select, info).
@@ -60,6 +60,8 @@ type Definition struct {
 	Upstream string
 	// required are the settings that must be filled in.
 	required []string
+	// noLatest: the site gives nothing without a title (SupportsRss false).
+	noLatest bool
 	search   func(ctx context.Context, ix *Indexer, q cardigann.Query) ([]model.Release, error)
 	// download fetches a .torrent (nil: a plain GET of the link)
 	download func(ctx context.Context, ix *Indexer, link string) (*cardigann.DownloadResult, error)
@@ -108,7 +110,8 @@ type Indexer struct {
 
 	client *http.Client
 	mu     sync.Mutex
-	token  string // session of the sites that log in first (AvistaZ)
+	token  string   // session of the sites that log in first (AvistaZ)
+	member *Indexer // this indexer with the cookies of its session (account)
 }
 
 // New creates an instance of a native indexer.
@@ -185,10 +188,13 @@ func (ix *Indexer) number(name string, def int) int {
 }
 
 // TestQuery is the search that checks the settings: the latest films, or
-// the latest episodes on a site for series only.
+// the latest episodes on a site for series only, else any title.
 func (ix *Indexer) TestQuery() cardigann.Query {
 	if c := ix.Def.Caps; c.TV && !c.Movie {
 		return cardigann.Query{TV: true, Categories: []int{catTV}}
+	}
+	if ix.Def.noLatest {
+		return cardigann.Query{Keywords: "test", Categories: []int{catMovies}} // the word of Prowlarr
 	}
 	return cardigann.Query{Categories: []int{catMovies}}
 }
