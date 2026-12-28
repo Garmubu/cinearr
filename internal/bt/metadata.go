@@ -165,7 +165,11 @@ func (r *runner) metadataPiece(i int, data []byte) {
 		return
 	}
 	for p := range r.peers {
-		if p.rawBitfield != nil {
+		p.f.allowed = r.realPieces(p.f.allowed)
+		p.f.suggested = r.realPieces(p.f.suggested)
+		if p.f.all {
+			r.hasAllOrNone(p)
+		} else if p.rawBitfield != nil {
 			raw := p.rawBitfield
 			if want := (m.NumPieces() + 7) / 8; len(raw) < want {
 				raw = append(raw, make([]byte, want-len(raw))...)
@@ -176,8 +180,8 @@ func (r *runner) metadataPiece(i int, data []byte) {
 		} else {
 			p.have = newBitfield(m.NumPieces())
 		}
-		if r.peers[p] && r.haveN > 0 {
-			p.write(frame(msgBitfield, r.have))
+		if r.peers[p] {
+			r.tellLate(p)
 		}
 	}
 	r.publish()

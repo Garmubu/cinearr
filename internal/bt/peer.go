@@ -25,13 +25,14 @@ type peer struct {
 	id       [20]byte
 	incoming bool
 	ext      bool // extension protocol (BEP 10)
+	fast     bool // Fast Extension (BEP 6)
 	utp      bool // connected in µTP
 
 	send      chan []byte   // messages to write
 	serve     chan blockReq // blocks asked by the peer, read then sent
 	quit      chan struct{}
 	closeOnce sync.Once
-	choking   atomic.Bool  // we choke the peer: its requests are dropped
+	choking   atomic.Bool  // we choke the peer: its requests are dropped, or refused
 	sent      atomic.Int64 // payload sent to the peer
 
 	// state of the loop
@@ -50,16 +51,21 @@ type peer struct {
 	snubbed                                   bool
 	optimistic                                bool
 	pex                                       pexState
+	f                                         fastState
 }
 
 type blockReq struct {
 	piece, begin, length int
+	allowed              bool // served although the peer is choked
 }
 
 func newPeer(r *runner, c net.Conn, addr string, hi hello, incoming bool) *peer {
-	p := &peer{r: r, conn: c, addr: addr, id: hi.id, ext: hi.ext, incoming: incoming,
+	p := &peer{r: r, conn: c, addr: addr, id: hi.id, ext: hi.ext, fast: hi.fast, incoming: incoming,
 		send: make(chan []byte, 512), serve: make(chan blockReq, 256), quit: make(chan struct{}),
 		peerChoking: true, pending: map[blockKey]time.Time{}, added: time.Now(), lastBlock: time.Now()}
+	if p.fast {
+		p.f.owed, p.f.refused = map[blockKey]int{}, map[blockKey]time.Time{}
+	}
 	p.choking.Store(true)
 	return p
 }
@@ -134,12 +140,17 @@ func (p *peer) writeLoop(ctx context.Context) {
 				return
 			}
 		case req := <-p.serve:
-			if p.choking.Load() {
-				continue
+			var buf []byte
+			if st := p.r.storage(); st != nil && (req.allowed || !p.choking.Load()) {
+				buf = make([]byte, req.length)
+				if st.ReadAt(buf, int64(req.piece)*p.r.meta.PieceLength+int64(req.begin)) != nil {
+					buf = nil
+				}
 			}
-			buf := make([]byte, req.length)
-			st := p.r.storage()
-			if st == nil || st.ReadAt(buf, int64(req.piece)*p.r.meta.PieceLength+int64(req.begin)) != nil {
+			if buf == nil {
+				if p.fast && (!p.flush(write) || !write(req.rejection())) {
+					return
+				}
 				continue
 			}
 			if p.r.s.up.wait(ctx, req.length) != nil {
@@ -157,6 +168,21 @@ func (p *peer) writeLoop(ctx context.Context) {
 			if !write([]byte{0, 0, 0, 0}) {
 				return
 			}
+		}
+	}
+}
+
+// flush writes the messages that wait: the choke, before the refusals it
+// brings.
+func (p *peer) flush(write func([]byte) bool) bool {
+	for {
+		select {
+		case b := <-p.send:
+			if !write(b) {
+				return false
+			}
+		default:
+			return true
 		}
 	}
 }

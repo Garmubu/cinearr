@@ -39,6 +39,8 @@ type hello struct {
 	id  [20]byte
 	ext bool // extension protocol (BEP 10)
 	dht bool // it has a node of the DHT
+	// fast: Fast Extension (BEP 6), which we always announce
+	fast bool
 }
 
 // handshake sends ours and reads the peer's. The hash is the torrent's
@@ -54,6 +56,7 @@ func handshake(c net.Conn, hash *[20]byte, peerID [20]byte, dht bool, lookup fun
 		b.WriteString(protocol)
 		reserved := [8]byte{}
 		reserved[5] |= 0x10 // extension protocol
+		reserved[7] |= 0x04 // Fast Extension
 		if dht {
 			reserved[7] |= 0x01
 		}
@@ -76,7 +79,7 @@ func handshake(c net.Conn, hash *[20]byte, peerID [20]byte, dht bool, lookup fun
 		err = errors.New("not a BitTorrent peer")
 		return
 	}
-	hi.ext, hi.dht = head[25]&0x10 != 0, head[27]&0x01 != 0
+	hi.ext, hi.dht, hi.fast = head[25]&0x10 != 0, head[27]&0x01 != 0, head[27]&0x04 != 0
 	var theirHash [20]byte
 	copy(theirHash[:], head[28:48])
 	copy(hi.id[:], head[48:68])
