@@ -198,7 +198,7 @@ function drawDownloads() {
   if (!box || !dl) return;
   const all = dl.torrents;
   const total = (key) => { const known = all.filter((x) => x[key] != null); return known.length ? rate(known.reduce((a, x) => a + x[key], 0)) : NONE; };
-  const net = dl.proxy ? t('through the proxy (VPN)') : dl.port ? t('listening on port {port}', { port: dl.port }) : t('no listening port');
+  const net = dl.proxy ? t('through the proxy (VPN)') : dl.openPort ? t('port {port} open', { port: dl.openPort }) : dl.port ? t('listening on port {port}', { port: dl.port }) : t('no listening port');
   const dht = { on: plural(dl.dhtNodes || 0, 'DHT: {n} node', 'DHT: {n} nodes'), proxy: t('DHT stopped: proxy active'), off: t('DHT turned off') }[dl.dht];
   paint($('#dl-top'), `${all.length ? `<span class="dl-rates">↓ ${esc(total('downRate'))}</span><span class="dl-rates">↑ ${esc(total('upRate'))}</span>` : ''}${dl.integrated ? `<span>${esc(t('Integrated client'))} <span class="tag warn">${esc(t('beta'))}</span> ${esc(net)}</span>${dht ? `<span>${esc(dht)}</span>` : ''}
     ${dl.freeable >= MIB ? `<span>${esc(t('{size} freeable', { size: size(dl.freeable) }))}</span>` : ''}` : ''}`);

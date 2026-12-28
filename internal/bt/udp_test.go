@@ -16,12 +16,14 @@ import (
 	"time"
 
 	"cinearr/internal/bt/dht"
+	"cinearr/internal/bt/portmap"
 	"cinearr/internal/proxy"
 	"cinearr/internal/torrent"
 )
 
 func TestMain(m *testing.M) {
 	dht.Bootstrap = nil // never the real network
+	portmap.System = portmap.Network{}
 	os.Exit(m.Run())
 }
 
