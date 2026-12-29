@@ -50,6 +50,7 @@ func (a *App) scanSeries(ctx context.Context, root string, only entries, r *Scan
 		r.Errors = append(r.Errors, i18n.Tf("series folder empty (%s): its disk may not be connected, the library is left as it is", root))
 		return
 	}
+	defer a.scanned(r)
 	all := a.Store.AllSeries()
 	inFolders := map[int][]video{} // series id -> videos of its folder
 	for _, e := range list {
@@ -83,7 +84,7 @@ func (a *App) scanSeries(ctx context.Context, root string, only entries, r *Scan
 				continue
 			}
 			if _, ok := a.Store.Series(found); !ok {
-				s, err := a.AddSeries(ctx, found)
+				s, _, err := a.addSeries(ctx, found, origin{scan: true})
 				if err != nil {
 					r.Errors = append(r.Errors, err.Error())
 					r.Unknown = append(r.Unknown, dir)
@@ -129,7 +130,7 @@ func (a *App) scanSeries(ctx context.Context, root string, only entries, r *Scan
 		if len(changes) == 0 {
 			continue
 		}
-		a.Store.UpdateSeries(s.TmdbID, func(x *model.Series) {
+		a.later().UpdateSeries(s.TmdbID, func(x *model.Series) {
 			for k, c := range changes {
 				// not an episode imported or deleted while the disk was read
 				if e := x.Episode(k.Season, k.Episode); e != nil && e.DownloadHash == c.before.DownloadHash && sameFiles(*e, c.before) {

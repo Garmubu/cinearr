@@ -90,6 +90,19 @@ func (s *Store) RemoveBlocklist(i int) error {
 func (s *Store) AddHistory(e model.HistoryEvent) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.addHistory(e)
+	_ = s.saveHistory()
+}
+
+// AddHistory is Store.AddHistory, written later.
+func (s Later) AddHistory(e model.HistoryEvent) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.addHistory(e)
+	s.later("history.json", s.saveHistory)
+}
+
+func (s *Store) addHistory(e model.HistoryEvent) {
 	if e.Date.IsZero() {
 		e.Date = time.Now()
 	}
@@ -97,8 +110,9 @@ func (s *Store) AddHistory(e model.HistoryEvent) {
 	if len(s.history) > 500 {
 		s.history = s.history[len(s.history)-500:]
 	}
-	_ = s.save("history.json", s.history)
 }
+
+func (s *Store) saveHistory() error { return s.save("history.json", s.history) }
 
 // History returns events, newest first.
 func (s *Store) History() []model.HistoryEvent {

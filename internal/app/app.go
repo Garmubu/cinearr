@@ -219,6 +219,7 @@ func (a *App) TestClient(ctx context.Context, s dlclient.Settings) (dlclient.Cli
 // Close stops the work in progress and the integrated client, if it runs:
 // the trackers are told and the state of its torrents is saved.
 func (a *App) Close() {
+	_ = a.Store.Flush() // first: Cinearr may be stopped before the rest is done
 	a.discover.Close()
 	a.StopCast()
 	a.stopFollowing()
@@ -305,8 +306,12 @@ func (a *App) seriesHistory(id int, kind, format string, args ...any) {
 }
 
 func (a *App) record(e model.HistoryEvent, format string, args ...any) {
+	a.recordIn(a.Store, e, format, args...)
+}
+
+func (a *App) recordIn(to interface{ AddHistory(model.HistoryEvent) }, e model.HistoryEvent, format string, args ...any) {
 	e.Message = i18n.Tf(format, args...)
-	a.Store.AddHistory(e)
+	to.AddHistory(e)
 	a.Log.Printf("[%s] %s", e.Kind, e.Message)
 }
 

@@ -103,6 +103,7 @@ func (a *App) scanFilms(ctx context.Context, root string, only entries, r *ScanR
 		r.Errors = append(r.Errors, i18n.Tf("films folder empty (%s): its disk may not be connected, the library is left as it is", root))
 		return
 	}
+	defer a.scanned(r)
 	// one candidate per folder (its main video) and per video at the root
 	var found []video
 	for _, e := range list {
@@ -160,7 +161,7 @@ func (a *App) scanFilms(ctx context.Context, root string, only entries, r *ScanR
 			}
 			known[pathKey(cur.path)] = m.TmdbID
 			if moved {
-				a.Store.UpdateMovie(m.TmdbID, func(x *model.Movie) {
+				a.later().UpdateMovie(m.TmdbID, func(x *model.Movie) {
 					if x.File != nil {
 						x.File.Path, x.File.Size = cur.path, cur.size
 					}
@@ -168,7 +169,7 @@ func (a *App) scanFilms(ctx context.Context, root string, only entries, r *ScanR
 				r.Linked++
 			} else if cur.size != m.File.Size { // another file of the same name
 				f := fileFor(cur)
-				a.Store.UpdateMovie(m.TmdbID, func(x *model.Movie) {
+				a.later().UpdateMovie(m.TmdbID, func(x *model.Movie) {
 					if x.File != nil && x.File.Path == cur.path {
 						x.File.Size, x.File.Embedded, x.File.TracksRead = f.Size, f.Embedded, f.TracksRead
 					}
@@ -180,7 +181,7 @@ func (a *App) scanFilms(ctx context.Context, root string, only entries, r *ScanR
 			continue
 		}
 		r.Missing = append(r.Missing, m.File.Path)
-		a.Store.UpdateMovie(m.TmdbID, func(x *model.Movie) {
+		a.later().UpdateMovie(m.TmdbID, func(x *model.Movie) {
 			x.File, x.Subtitles = nil, nil
 			if x.Download == nil {
 				x.Status = model.StatusWanted
@@ -240,13 +241,10 @@ func (a *App) scanFilms(ctx context.Context, root string, only entries, r *ScanR
 				m := movieFromDetails(d)
 				m.Status, m.Added, m.File, m.FoundByScan = model.StatusAvailable, time.Now(), fileFor(v), true
 				m.Subtitles, _ = sideSubtitles(v.path, nil)
-				if err := a.Store.PutMovie(m); err != nil {
-					r.Errors = append(r.Errors, err.Error())
-					continue
-				}
+				a.later().PutMovie(m)
 				known[pathKey(v.path)] = m.TmdbID
 				r.Added = append(r.Added, fmt.Sprintf("%s (%d)", m.Title, m.Year))
-				a.history(m.TmdbID, "added", "%s (%d) found in the films folder", m.Title, m.Year)
+				a.scanHistory(m.TmdbID, "added", "%s (%d) found in the films folder", m.Title, m.Year)
 				continue
 			}
 		}
@@ -257,7 +255,7 @@ func (a *App) scanFilms(ctx context.Context, root string, only entries, r *ScanR
 		}
 		f := fileFor(v)
 		subs, _ := sideSubtitles(v.path, nil)
-		a.Store.UpdateMovie(target.TmdbID, func(x *model.Movie) {
+		a.later().UpdateMovie(target.TmdbID, func(x *model.Movie) {
 			if x.File == nil {
 				x.File, x.Subtitles, x.Status, x.StatusMessage = f, subs, model.StatusAvailable, ""
 			}
@@ -274,7 +272,7 @@ func (a *App) scanFilms(ctx context.Context, root string, only entries, r *ScanR
 		subs, n := sideSubtitles(m.File.Path, m.Subtitles)
 		if n > 0 || len(subs) != len(m.Subtitles) {
 			r.Subtitles += n
-			a.Store.UpdateMovie(m.TmdbID, func(x *model.Movie) { x.Subtitles = subs })
+			a.later().UpdateMovie(m.TmdbID, func(x *model.Movie) { x.Subtitles = subs })
 		}
 	}
 }
@@ -425,13 +423,10 @@ func (a *App) relinkFilm(ctx context.Context, mv relink, r *ScanReport) int {
 
 	// the film it was linked to
 	if foundByScan(from) {
-		if err := a.Store.DeleteMovie(from.TmdbID); err != nil {
-			r.Errors = append(r.Errors, err.Error())
-			return 0
-		}
-		a.history(from.TmdbID, "deleted", "%s (%d) removed from the library: its file is in fact %s (%d)", from.Title, from.Year, target.Title, target.Year)
+		a.later().DeleteMovie(from.TmdbID)
+		a.scanHistory(from.TmdbID, "deleted", "%s (%d) removed from the library: its file is in fact %s (%d)", from.Title, from.Year, target.Title, target.Year)
 	} else {
-		a.Store.UpdateMovie(from.TmdbID, func(x *model.Movie) {
+		a.later().UpdateMovie(from.TmdbID, func(x *model.Movie) {
 			x.File, x.Subtitles = nil, nil
 			if x.Download == nil {
 				x.Status = model.StatusWanted
@@ -440,18 +435,15 @@ func (a *App) relinkFilm(ctx context.Context, mv relink, r *ScanReport) int {
 		})
 	}
 	if inLibrary {
-		a.Store.UpdateMovie(target.TmdbID, func(x *model.Movie) {
+		a.later().UpdateMovie(target.TmdbID, func(x *model.Movie) {
 			x.File, x.Subtitles, x.Status, x.StatusMessage = &f, subs, model.StatusAvailable, ""
 		})
 	} else {
 		target.File, target.Subtitles, target.Status = &f, subs, model.StatusAvailable
-		if err := a.Store.PutMovie(target); err != nil {
-			r.Errors = append(r.Errors, err.Error())
-			return 0
-		}
+		a.later().PutMovie(target)
 		r.Added = append(r.Added, fmt.Sprintf("%s (%d)", target.Title, target.Year))
 	}
-	a.history(target.TmdbID, "imported", "%s (%d) linked to the file of %s (%d): its folder name matches this film", target.Title, target.Year, from.Title, from.Year)
+	a.scanHistory(target.TmdbID, "imported", "%s (%d) linked to the file of %s (%d): its folder name matches this film", target.Title, target.Year, from.Title, from.Year)
 	r.Notes = append(r.Notes, i18n.Tf("The file of %s (%d) is actually %s (%d), as its folder name indicates: it is now linked to that film", from.Title, from.Year, target.Title, target.Year))
 	r.Linked++
 	return target.TmdbID

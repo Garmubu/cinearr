@@ -36,16 +36,18 @@ func (a *App) AddMovie(ctx context.Context, tmdbID int, search bool) (model.Movi
 
 // origin tells where an addition comes from, for the history: an import
 // list or a file (nothing: the user). quiet writes nothing: a list that
-// adds many titles counts them in one line.
+// adds many titles counts them in one line. A scan writes what it adds later.
 type origin struct {
-	list, file string
-	quiet      bool
+	list, file  string
+	quiet, scan bool
 }
 
 // recordAdded adds to the history a film or a series added to the library.
 func (a *App) recordAdded(r Ref, title string, year int, o origin) {
 	switch {
 	case o.quiet:
+	case o.scan:
+		a.recordIn(a.later(), model.HistoryEvent{TmdbID: r.Movie, SeriesID: r.Series, Kind: "added"}, "%s (%d) added to the library", title, year)
 	case o.list != "":
 		a.recordFor(r, "added", "%s (%d) added to the library from the list %s", title, year, o.list)
 	case o.file != "":

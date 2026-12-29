@@ -33,7 +33,7 @@ func (s *Store) Movie(id int) (model.Movie, bool) {
 	return cloneMovie(m), true
 }
 
-func (s *Store) saveMoviesLocked() error {
+func (s *Store) saveMovies() error {
 	list := make([]*model.Movie, 0, len(s.movies))
 	for _, m := range s.movies {
 		list = append(list, m)
@@ -47,10 +47,11 @@ func (s *Store) PutMovie(m model.Movie) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.movies[m.TmdbID] = &m
-	return s.saveMoviesLocked()
+	return s.saveMovies()
 }
 
-// UpdateMovie applies fn to a stored movie atomically.
+// UpdateMovie applies fn to a stored movie atomically. The change is written at once,
+// unless it is only the progress of the download: see Flush.
 func (s *Store) UpdateMovie(id int, fn func(*model.Movie)) (model.Movie, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -58,10 +59,51 @@ func (s *Store) UpdateMovie(id int, fn func(*model.Movie)) (model.Movie, bool) {
 	if !ok {
 		return model.Movie{}, false
 	}
-	if changed(m, fn) {
-		_ = s.saveMoviesLocked()
+	if update(s, "library.json", m, fn, movieParts) {
+		_ = s.saveMovies()
 	}
 	return cloneMovie(m), true
+}
+
+// UpdateMovies applies fn to all the movies, which are written together, and returns how
+// many of them it changed.
+func (s *Store) UpdateMovies(fn func(*model.Movie)) (n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, m := range s.movies {
+		if update(s, "library.json", m, fn, movieParts) {
+			n++
+		}
+	}
+	if n > 0 {
+		_ = s.saveMovies()
+	}
+	return n
+}
+
+// PutMovie is Store.PutMovie, written later.
+func (s Later) PutMovie(m model.Movie) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.movies[m.TmdbID] = &m
+	s.later("library.json", s.saveMovies)
+}
+
+// UpdateMovie is Store.UpdateMovie, written later.
+func (s Later) UpdateMovie(id int, fn func(*model.Movie)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if m, ok := s.movies[id]; ok && update(s.Store, "library.json", m, fn, movieParts) {
+		s.later("library.json", s.saveMovies)
+	}
+}
+
+// DeleteMovie is Store.DeleteMovie, written later.
+func (s Later) DeleteMovie(id int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.movies, id)
+	s.later("library.json", s.saveMovies)
 }
 
 // DeleteMovie removes a movie from the library.
@@ -69,7 +111,7 @@ func (s *Store) DeleteMovie(id int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.movies, id)
-	return s.saveMoviesLocked()
+	return s.saveMovies()
 }
 
 // AllSeries returns copies of all series, most recently added first.
@@ -142,16 +184,45 @@ func cloneFile(f *model.MovieFile) *model.MovieFile {
 	return &c
 }
 
-// changed reports whether fn modified v (to skip writing unchanged files:
-// a paused download is polled every five seconds).
-func changed[T any](v *T, fn func(*T)) bool {
-	before, _ := json.Marshal(v)
+// update applies fn to v, a film or a series of the file name, and reports whether the
+// file is to be written. A download is polled every five seconds: the library is not
+// written when nothing changed, nor when only its progress did (the second of the parts
+// of v), which waits for the next write. It does not when the last one failed.
+func update[T any](s *Store, name string, v *T, fn func(*T), parts func(*T) (kept, progress any)) bool {
+	read := func() (string, string) {
+		kept, progress := parts(v)
+		k, _ := json.Marshal(kept)
+		p, _ := json.Marshal(progress)
+		return string(k), string(p)
+	}
+	kept, progress := read()
 	fn(v)
-	after, _ := json.Marshal(v)
-	return string(before) != string(after)
+	keptNow, progressNow := read()
+	if progress != progressNow {
+		s.pending[name] = true
+	}
+	return kept != keptNow || progress != progressNow && s.unsaved[name]
 }
 
-func (s *Store) saveSeriesLocked() error {
+func movieParts(m *model.Movie) (kept, progress any) {
+	c := *m
+	if m.Download != nil {
+		still := m.Download.Still()
+		c.Download = &still
+	}
+	return c, m.Download
+}
+
+func seriesParts(x *model.Series) (kept, progress any) {
+	c := *x
+	c.Downloads = slices.Clone(x.Downloads)
+	for i := range c.Downloads {
+		c.Downloads[i].Download = c.Downloads[i].Still()
+	}
+	return c, x.Downloads
+}
+
+func (s *Store) saveSeries() error {
 	list := make([]*model.Series, 0, len(s.series))
 	for _, x := range s.series {
 		list = append(list, x)
@@ -165,10 +236,10 @@ func (s *Store) PutSeries(x model.Series) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.series[x.TmdbID] = &x
-	return s.saveSeriesLocked()
+	return s.saveSeries()
 }
 
-// UpdateSeries applies fn to a stored series atomically.
+// UpdateSeries is UpdateMovie for a series.
 func (s *Store) UpdateSeries(id int, fn func(*model.Series)) (model.Series, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -176,10 +247,42 @@ func (s *Store) UpdateSeries(id int, fn func(*model.Series)) (model.Series, bool
 	if !ok {
 		return model.Series{}, false
 	}
-	if changed(x, fn) {
-		_ = s.saveSeriesLocked()
+	if update(s, "series.json", x, fn, seriesParts) {
+		_ = s.saveSeries()
 	}
 	return cloneSeries(x), true
+}
+
+// UpdateAllSeries is UpdateMovies for the series.
+func (s *Store) UpdateAllSeries(fn func(*model.Series)) (n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, x := range s.series {
+		if update(s, "series.json", x, fn, seriesParts) {
+			n++
+		}
+	}
+	if n > 0 {
+		_ = s.saveSeries()
+	}
+	return n
+}
+
+// PutSeries is Store.PutSeries, written later.
+func (s Later) PutSeries(x model.Series) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.series[x.TmdbID] = &x
+	s.later("series.json", s.saveSeries)
+}
+
+// UpdateSeries is Store.UpdateSeries, written later.
+func (s Later) UpdateSeries(id int, fn func(*model.Series)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if x, ok := s.series[id]; ok && update(s.Store, "series.json", x, fn, seriesParts) {
+		s.later("series.json", s.saveSeries)
+	}
 }
 
 // DeleteSeries removes a series from the library.
@@ -187,5 +290,5 @@ func (s *Store) DeleteSeries(id int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.series, id)
-	return s.saveSeriesLocked()
+	return s.saveSeries()
 }

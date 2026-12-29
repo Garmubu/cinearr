@@ -19,6 +19,7 @@ import (
 	"cinearr/internal/parser"
 	"cinearr/internal/quality"
 	"cinearr/internal/safefile"
+	"cinearr/internal/store"
 )
 
 // Library scan (Radarr's and Sonarr's "rescan", Jellyfin's "scan library"):
@@ -166,6 +167,20 @@ func recoveryText(rc safefile.Recovery) (string, []any) {
 		return "%s could not be read: %d entries recovered (damaged file kept as %s)", []any{rc.File, rc.Kept, rc.Aside}
 	}
 	return "%s could not be read", []any{rc.File}
+}
+
+// later is the store for what a scan finds: the files are not written for each film.
+func (a *App) later() store.Later { return store.Later{Store: a.Store} }
+
+func (a *App) scanHistory(id int, kind, format string, args ...any) {
+	a.recordIn(a.later(), model.HistoryEvent{TmdbID: id, Kind: kind}, format, args...)
+}
+
+// scanned writes what the scan of a folder found.
+func (a *App) scanned(r *ScanReport) {
+	if err := a.Store.Flush(); err != nil {
+		r.Errors = append(r.Errors, err.Error())
+	}
 }
 
 func (a *App) scanLibrary(ctx context.Context) ScanReport {
