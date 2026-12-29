@@ -78,7 +78,6 @@ func (a *App) downloadFiles(ctx context.Context, t dlclient.Torrent, content str
 // the release itself is to blame. An import that was interrupted finds in the
 // library the videos that already left the download.
 func (a *App) readDownload(ctx context.Context, d model.Download, t dlclient.Torrent, sampleMax int64) (content string, files []string, videos []video, problem string, refused bool) {
-	dropPartial(d) // a copy starts again
 	if content, problem = a.locate(t); problem == "" {
 		var err error
 		if files, err = a.downloadFiles(ctx, t, content); err != nil {
@@ -210,44 +209,154 @@ func removeIfEmpty(dir string) {
 	}
 }
 
-// partialExt ends the name of a file being written in the library: the scan of
-// the folders leaves it out.
+// partialExt ends the provisional name of a file being placed in the library:
+// the scan of the folders leaves it out.
 const partialExt = ".partial"
 
 // place transfers the video v of the download hash of r to dest with the import
-// mode of the settings, and returns the hash of the torrent still seeding (""
-// when the file was moved: the torrent is then removed from the client).
+// mode of the settings and returns the hash of the torrent still seeding (""
+// when the file was moved: the torrent is then removed from the client). current
+// is the file that the library has until now.
 func (a *App) place(r Ref, hash string, v video, dest string, current *model.MovieFile) (seeding string, err error) {
 	s := a.Store.Settings()
-	src, mode := v.path, s.ImportMode
-	if mode != "move" {
-		seeding = hash
-	}
 	d, _ := a.download(r, hash)
-	for _, p := range d.Placing {
-		if p.From == v.path && hasMoved(p) {
-			src, mode = p.To, "move"
-		}
-	}
-	if sameFile(src, dest) { // put there by an import that was interrupted
-		return seeding, nil
-	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return "", err
-	}
-	if current != nil && current.Path == dest {
-		a.recycle(dest) // the new release has the same name as the old one
-	}
 	p := model.Placement{From: v.path, To: dest, Size: v.size}
-	a.updateDownload(r, hash, func(d *model.Download) {
-		if !slices.Contains(d.Placing, p) {
-			d.Placing = append(d.Placing, p)
-		}
-	})
-	if err := transfer(src, dest, mode, int64(s.MinFreeSpaceMB)<<20); err != nil {
-		return "", err
+	src, mode := placedBefore(d, p, current), s.ImportMode
+	if src != v.path {
+		mode = "move"
 	}
-	return seeding, nil
+	if !sameFile(src, dest) {
+		a.updateDownload(r, hash, func(d *model.Download) {
+			if !slices.Contains(d.Placing, p) {
+				d.Placing = append(d.Placing, p)
+			}
+		})
+		if err := a.transfer(src, dest, mode, int64(s.MinFreeSpaceMB)<<20); err != nil {
+			removeIfEmpty(filepath.Dir(dest))
+			return "", err
+		}
+	}
+	if s.ImportMode != "move" {
+		return hash, nil
+	}
+	if fileExists(v.path) && !sameFile(v.path, dest) { // moved to another disk: a copy
+		if err := os.Remove(v.path); err != nil {
+			a.Log.Printf("[import] %s is in the library, but could not be deleted from the download: %v", v.path, err)
+		}
+	}
+	return "", nil
+}
+
+// placedBefore is where the video of p is now: in the download, or where an
+// import of d that was interrupted left it in the library.
+func placedBefore(d model.Download, p model.Placement, current *model.MovieFile) string {
+	for _, before := range d.Placing {
+		if before.From != p.From {
+			continue
+		}
+		if to := movedTo(before); to != "" {
+			return to
+		}
+		dropPartial(before) // a copy starts again...
+		if before == p && sizeOf(p.To) == p.Size && (current == nil || current.Path != p.To) {
+			return p.To // ...unless it was finished
+		}
+	}
+	return p.From
+}
+
+// movedTo is where the video of p was moved, by an import that was interrupted:
+// in the library, under its provisional name or its own ("" when it is still in
+// the download).
+func movedTo(p model.Placement) string {
+	if fileExists(p.From) {
+		return ""
+	}
+	for _, to := range []string{p.To + partialExt, p.To} {
+		if sizeOf(to) == p.Size {
+			return to
+		}
+	}
+	return ""
+}
+
+// movedVideos are the videos of the download d that already left it.
+func movedVideos(d model.Download) (videos []video) {
+	for _, p := range d.Placing {
+		if movedTo(p) != "" {
+			videos = append(videos, video{p.From, p.Size})
+		}
+	}
+	return videos
+}
+
+// abandon erases what an interrupted import of the download d, which is given up,
+// left unfinished in the library. An import that runs ends by itself.
+func (a *App) abandon(d model.Download) {
+	if a.isImporting(d.Hash) {
+		return
+	}
+	for _, p := range d.Placing {
+		dropPartial(p)
+	}
+}
+
+func dropPartial(p model.Placement) {
+	if os.Remove(p.To+partialExt) == nil {
+		removeIfEmpty(filepath.Dir(p.To))
+	}
+}
+
+// transfer hardlinks (falling back to copy), copies or moves the file src to dst,
+// under a provisional name until it is complete: only then does it replace what
+// dst was. A copy must leave minFree bytes free on the destination disk; a move
+// to another disk is one, src is still there.
+func (a *App) transfer(src, dst, mode string, minFree int64) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	tmp := dst + partialExt
+	if src != tmp {
+		_ = os.Remove(tmp) // left by an earlier version
+	}
+	moved, linked := false, false
+	switch mode {
+	case "move":
+		moved = src == tmp || os.Rename(src, tmp) == nil
+	case "copy":
+	default: // a hard link keeps seeding without using twice the space
+		linked = os.Link(src, tmp) == nil
+	}
+	if !moved && !linked {
+		if err := copyFile(src, tmp, minFree); err != nil {
+			return err
+		}
+	}
+	err := a.replace(dst, tmp)
+	switch {
+	case err != nil && moved:
+		_ = os.Rename(tmp, src) // when it fails, the next import finds the video there
+	case err != nil:
+		_ = os.Remove(tmp)
+	}
+	return err
+}
+
+// replace gives the file tmp its name dst, in the same folder. The file that had
+// it goes to the recycle bin, and comes back when tmp cannot take its place;
+// without a bin, tmp replaces it in one go.
+func (a *App) replace(dst, tmp string) error {
+	bin := ""
+	if fileExists(dst) {
+		bin = a.toBin(dst)
+	}
+	err := os.Rename(tmp, dst)
+	if err != nil && bin != "" {
+		if back := os.Rename(bin, dst); back != nil {
+			a.Log.Printf("[import] %s stays in the recycle bin: %v", bin, back)
+		}
+	}
+	return err
 }
 
 func sameFile(a, b string) bool {
@@ -257,45 +366,6 @@ func sameFile(a, b string) bool {
 	}
 	y, err := os.Stat(b)
 	return err == nil && os.SameFile(x, y)
-}
-
-// abandon erases what an interrupted import of the download d, which is given up,
-// left unfinished in the library. An import that runs ends by itself.
-func (a *App) abandon(d model.Download) {
-	if !a.isImporting(d.Hash) {
-		dropPartial(d)
-	}
-}
-
-// dropPartial erases the copies that an import of the download d did not finish.
-func dropPartial(d model.Download) {
-	for _, p := range d.Placing {
-		if os.Remove(p.To+partialExt) == nil {
-			removeIfEmpty(filepath.Dir(p.To))
-		}
-	}
-}
-
-// transfer hardlinks (falling back to copy), copies or moves a file. A
-// copy must leave minFree bytes free on the destination disk.
-func transfer(src, dst, mode string, minFree int64) error {
-	switch mode {
-	case "move":
-		if err := os.Rename(src, dst); err == nil {
-			return nil
-		}
-		if err := copyFile(src, dst, minFree); err != nil {
-			return err
-		}
-		return os.Remove(src)
-	case "copy":
-		return copyFile(src, dst, minFree)
-	default: // a hard link keeps seeding without using twice the space
-		if err := os.Link(src, dst); err == nil {
-			return nil
-		}
-		return copyFile(src, dst, minFree)
-	}
 }
 
 // enoughSpace checks, before a copy, that the destination disk keeps
@@ -331,8 +401,7 @@ func copyFile(src, dst string, minFree int64) error {
 			return err
 		}
 	}
-	tmp := dst + partialExt
-	out, err := os.Create(tmp)
+	out, err := os.Create(dst)
 	if err != nil {
 		return err
 	}
@@ -344,8 +413,7 @@ func copyFile(src, dst string, minFree int64) error {
 		err = cerr
 	}
 	if err != nil {
-		_ = os.Remove(tmp)
-		return err
+		_ = os.Remove(dst)
 	}
-	return os.Rename(tmp, dst)
+	return err
 }

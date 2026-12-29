@@ -22,8 +22,6 @@ const RecycleDir = ".cinearr-recycle"
 // recycle moves files to the recycle bin of their library folder, or
 // deletes them when the bin is disabled (0 days) or out of reach.
 func (a *App) recycle(paths ...string) {
-	s := a.Store.Settings()
-	day := time.Now().Format("2006-01-02")
 	for _, p := range paths {
 		if p == "" {
 			continue
@@ -31,26 +29,37 @@ func (a *App) recycle(paths ...string) {
 		if _, err := os.Lstat(p); err != nil {
 			continue
 		}
-		root := ""
-		for _, r := range []string{s.LibraryPath, s.SeriesPath} {
-			if r != "" && within(p, r) && !samePath(p, r) {
-				root = r
-			}
+		if a.toBin(p) == "" {
+			_ = os.Remove(p)
 		}
-		if s.RecycleDays > 0 && root != "" {
-			rel, err := filepath.Rel(root, p)
-			if err == nil {
-				dest := freeName(filepath.Join(root, RecycleDir, day, rel))
-				if err = os.MkdirAll(filepath.Dir(dest), 0o755); err == nil {
-					if err = os.Rename(p, dest); err == nil {
-						continue
-					}
-				}
-			}
-			a.Log.Printf("[recycle] %s could not be moved to the recycle bin (%v): deleted", p, err)
-		}
-		_ = os.Remove(p)
 	}
+}
+
+// toBin moves the file p to the recycle bin of its library folder and returns
+// its place there. It is "" when p stays where it is, to be deleted: the bin is
+// disabled (0 days) or out of reach.
+func (a *App) toBin(p string) string {
+	s := a.Store.Settings()
+	root := ""
+	for _, r := range []string{s.LibraryPath, s.SeriesPath} {
+		if r != "" && within(p, r) && !samePath(p, r) {
+			root = r
+		}
+	}
+	if s.RecycleDays <= 0 || root == "" {
+		return ""
+	}
+	rel, err := filepath.Rel(root, p)
+	if err == nil {
+		dest := freeName(filepath.Join(root, RecycleDir, time.Now().Format("2006-01-02"), rel))
+		if err = os.MkdirAll(filepath.Dir(dest), 0o755); err == nil {
+			if err = os.Rename(p, dest); err == nil {
+				return dest
+			}
+		}
+	}
+	a.Log.Printf("[recycle] %s could not be moved to the recycle bin (%v): deleted", p, err)
+	return ""
 }
 
 // freeName adds " (2)", " (3)"… to a file name already taken.
