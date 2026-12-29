@@ -2,10 +2,10 @@
 /* Shared by films and series: cast and crew, subtitles, cancel and delete windows. */
 
 // peopleRow shows actors or crew members with their photo (initials when
-// TMDB has none).
+// TMDB has none). A click on one opens the menu of the person.
 function peopleRow(list) {
-  return `<div class="people">${list.map((p) => `<div class="person"><div class="ph">${portrait(p, 'w185')}</div>
-      <b title="${esc(p.name)}">${esc(p.name)}</b><span class="muted" title="${esc(p.role || '')}">${esc(p.role || '')}</span></div>`).join('')}</div>`;
+  return `<div class="people">${list.map((p) => `<button class="person" ${p.id ? `data-act="person-menu" data-id="${esc(p.id)}" aria-haspopup="menu"` : 'disabled'}><span class="ph">${portrait(p, 'w185')}</span>
+      <b title="${esc(p.name)}">${esc(p.name)}</b><span class="muted" title="${esc(p.role || '')}">${esc(p.role || '')}</span></button>`).join('')}</div>`;
 }
 
 // CREW_JOBS are the crew members shown, in this order.

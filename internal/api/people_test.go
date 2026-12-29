@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"cinearr/internal/model"
 	"cinearr/internal/tmdb"
+	"cinearr/internal/wikipedia"
 )
 
 // TestPeople: the page of a person marks the titles of the library, a film and a
@@ -24,13 +26,19 @@ func TestPeople(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"results": []any{person}, "total_pages": 1})
 		case r.URL.Path == "/person/7" && r.URL.Query().Get("append_to_response") == "combined_credits":
 			_ = json.NewEncoder(w).Encode(person)
+		case r.URL.Path == "/person/7/external_ids":
+			_, _ = io.WriteString(w, `{"id":7,"imdb_id":null,"wikidata_id":"Q2263"}`)
+		case r.URL.Path == "/person/9/external_ids":
+			_, _ = io.WriteString(w, `{"id":9,"wikidata_id":null}`)
+		case r.URL.Path == "/wikidata":
+			_, _ = io.WriteString(w, `{"entities":{"Q2263":{"sitelinks":{"enwiki":{"title":"Some Body"}}}}}`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
-	old := tmdb.APIBase
-	tmdb.APIBase = fake.URL
-	t.Cleanup(func() { tmdb.APIBase = old; fake.Close() })
+	old, oldWiki := tmdb.APIBase, wikipedia.API
+	tmdb.APIBase, wikipedia.API = fake.URL, fake.URL+"/wikidata"
+	t.Cleanup(func() { tmdb.APIBase, wikipedia.API = old, oldWiki; fake.Close() })
 	srv, st := newServer(t, false)
 	s := st.Settings()
 	s.TMDBKey, s.Language = "key", "en-US"
@@ -69,5 +77,10 @@ func TestPeople(t *testing.T) {
 	}
 	if resp, body := c.do("GET", "/api/people/8", "", nil); resp.StatusCode != http.StatusBadRequest || !strings.Contains(body, "not found on TMDB") {
 		t.Errorf("nobody: %d %s", resp.StatusCode, body)
+	}
+	for id, want := range map[string]string{"7": `{"url":"https://en.wikipedia.org/wiki/Some_Body"}`, "9": `{"url":""}`} {
+		if _, body := c.do("GET", "/api/people/"+id+"/wikipedia", "", nil); strings.TrimSpace(body) != want {
+			t.Errorf("Wikipedia, %s: %s", id, body)
+		}
 	}
 }

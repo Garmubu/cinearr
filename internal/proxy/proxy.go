@@ -51,7 +51,7 @@ type Kind int
 const (
 	// Indexers are the searches and .torrent downloads.
 	Indexers Kind = iota
-	// Metadata is TMDB, the subtitle providers and the definitions.
+	// Metadata is TMDB, Wikidata, the subtitle providers and the definitions.
 	Metadata
 )
 
