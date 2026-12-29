@@ -46,6 +46,7 @@ type App struct {
 	busySeries      map[int]string       // series id -> running task
 	missing         map[string]int       // torrent hash -> consecutive polls not found
 	imported        map[string]time.Time // torrent hash -> last import attempt
+	importing       map[string]bool      // torrent hash -> an import is running
 	lastSync        time.Time
 	syncError       string
 	lastProbe       time.Time // last connection check while idle
@@ -85,6 +86,7 @@ func New(st *store.Store, logger *log.Logger) *App {
 		busySeries: map[int]string{},
 		missing:    map[string]int{},
 		imported:   map[string]time.Time{},
+		importing:  map[string]bool{},
 		playings:   map[*playing]bool{},
 		// in a folder of its own: the backups do not need it
 		discover: tmdb.NewDiscover(filepath.Join(st.Dir(), "cache", "discover.json"), logger.Printf),
@@ -358,6 +360,7 @@ func (a *App) TestIndexer(ctx context.Context, cfg indexer.Config) (int, error) 
 func (a *App) Run(ctx context.Context) {
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
+	a.resumeImports()
 	for {
 		func() {
 			defer diag.Recover("download monitoring")

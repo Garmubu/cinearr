@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -26,6 +27,7 @@ type checkedDownload struct {
 	dir, library string
 	shared       bool   // dir is the download folder itself
 	list         string // the files the client gives (JSON)
+	state        string // of the torrent, finished; "" while it downloads, "absent" once it left the client
 
 	mu      sync.Mutex
 	removed []string // the requests that remove a torrent
@@ -52,7 +54,15 @@ func newCheckedDownload(t *testing.T) *checkedDownload {
 			if d.shared {
 				save = d.dir + string(filepath.Separator)
 			}
-			fmt.Fprintf(w, `[{"hash":%q,"state":"downloading","progress":0.5,"size":1500000000,"content_path":%q,"save_path":%q}]`, strings.ToLower(checkedHash), d.dir, save)
+			state, done := cmp.Or(d.state, "downloading"), 1.0
+			switch d.state {
+			case "absent":
+				_, _ = io.WriteString(w, "[]")
+				return
+			case "":
+				done = 0.5
+			}
+			fmt.Fprintf(w, `[{"hash":%q,"state":%q,"progress":%v,"size":1500000000,"content_path":%q,"save_path":%q}]`, strings.ToLower(checkedHash), state, done, d.dir, save)
 		case "/api/v2/torrents/files":
 			_, _ = io.WriteString(w, d.list)
 		case "/api/v2/torrents/delete":

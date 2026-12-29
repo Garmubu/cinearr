@@ -203,7 +203,7 @@ func libraryVideos(dir string) []video {
 			return nil
 		}
 		base := strings.ToLower(d.Name())
-		if hidden(base) || strings.HasSuffix(base, ".partial") || extrasFile.MatchString(base) ||
+		if hidden(base) || strings.HasSuffix(base, partialExt) || extrasFile.MatchString(base) ||
 			!quality.IsMediaExtension(filepath.Ext(base)) {
 			return nil
 		}

@@ -443,7 +443,13 @@ func (a *App) relinkFilm(ctx context.Context, mv relink, r *ScanReport) int {
 	return target.TmdbID
 }
 
-func fileExists(p string) bool {
-	_, err := os.Stat(p)
-	return err == nil
+func fileExists(p string) bool { return sizeOf(p) >= 0 }
+
+// sizeOf is the size of a file, -1 when there is none.
+func sizeOf(p string) int64 {
+	fi, err := os.Stat(p)
+	if err != nil {
+		return -1
+	}
+	return fi.Size()
 }

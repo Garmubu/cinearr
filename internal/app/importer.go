@@ -73,6 +73,30 @@ func (a *App) downloadFiles(ctx context.Context, t dlclient.Torrent, content str
 	return files, err
 }
 
+// readDownload finds the download d (t in the torrent client), checks its files
+// and lists its videos. problem says why it cannot be imported; refused, that
+// the release itself is to blame. An import that was interrupted finds in the
+// library the videos that already left the download.
+func (a *App) readDownload(ctx context.Context, d model.Download, t dlclient.Torrent, sampleMax int64) (content string, files []string, videos []video, problem string, refused bool) {
+	dropPartial(d) // a copy starts again
+	if content, problem = a.locate(t); problem == "" {
+		var err error
+		if files, err = a.downloadFiles(ctx, t, content); err != nil {
+			err = unreadable(err)
+		} else {
+			videos, problem, err = a.scanDownload(ctx, t, content, files, sampleMax)
+			refused = problem != ""
+		}
+		if err != nil {
+			problem = err.Error()
+		}
+	}
+	if moved := movedVideos(d); len(moved) > 0 { // the download was checked before they left it
+		return content, files, append(videos, moved...), "", false
+	}
+	return content, files, videos, problem, refused
+}
+
 // foreign reports that a file found in the folder of the download t is not one
 // of its torrent, whose client gives the list: another torrent has a folder of
 // the same name.
@@ -154,7 +178,7 @@ func (a *App) replaceFile(old *model.MovieFile, dest string, subs []model.Subtit
 	newBase := strings.TrimSuffix(dest, filepath.Ext(dest))
 	for _, sub := range subs {
 		np := newBase + strings.TrimPrefix(sub.Path, oldBase)
-		if err := os.Rename(sub.Path, np); err == nil {
+		if os.Rename(sub.Path, np) == nil || !fileExists(sub.Path) && fileExists(np) { // done by an import that was interrupted
 			sub.Path = np
 			kept = append(kept, sub)
 		}
@@ -186,25 +210,70 @@ func removeIfEmpty(dir string) {
 	}
 }
 
-// place transfers src to dest with the import mode of the settings and
-// returns the hash of the torrent still seeding ("" when the file was
-// moved: the torrent is then removed from the client).
-func (a *App) place(src, dest string, current *model.MovieFile, hash string) (string, error) {
+// partialExt ends the name of a file being written in the library: the scan of
+// the folders leaves it out.
+const partialExt = ".partial"
+
+// place transfers the video v of the download hash of r to dest with the import
+// mode of the settings, and returns the hash of the torrent still seeding (""
+// when the file was moved: the torrent is then removed from the client).
+func (a *App) place(r Ref, hash string, v video, dest string, current *model.MovieFile) (seeding string, err error) {
+	s := a.Store.Settings()
+	src, mode := v.path, s.ImportMode
+	if mode != "move" {
+		seeding = hash
+	}
+	d, _ := a.download(r, hash)
+	for _, p := range d.Placing {
+		if p.From == v.path && hasMoved(p) {
+			src, mode = p.To, "move"
+		}
+	}
+	if sameFile(src, dest) { // put there by an import that was interrupted
+		return seeding, nil
+	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return "", err
 	}
 	if current != nil && current.Path == dest {
 		a.recycle(dest) // the new release has the same name as the old one
 	}
-	s := a.Store.Settings()
-	mode := s.ImportMode
+	p := model.Placement{From: v.path, To: dest, Size: v.size}
+	a.updateDownload(r, hash, func(d *model.Download) {
+		if !slices.Contains(d.Placing, p) {
+			d.Placing = append(d.Placing, p)
+		}
+	})
 	if err := transfer(src, dest, mode, int64(s.MinFreeSpaceMB)<<20); err != nil {
 		return "", err
 	}
-	if mode == "move" {
-		return "", nil
+	return seeding, nil
+}
+
+func sameFile(a, b string) bool {
+	x, err := os.Stat(a)
+	if err != nil {
+		return false
 	}
-	return hash, nil
+	y, err := os.Stat(b)
+	return err == nil && os.SameFile(x, y)
+}
+
+// abandon erases what an interrupted import of the download d, which is given up,
+// left unfinished in the library. An import that runs ends by itself.
+func (a *App) abandon(d model.Download) {
+	if !a.isImporting(d.Hash) {
+		dropPartial(d)
+	}
+}
+
+// dropPartial erases the copies that an import of the download d did not finish.
+func dropPartial(d model.Download) {
+	for _, p := range d.Placing {
+		if os.Remove(p.To+partialExt) == nil {
+			removeIfEmpty(filepath.Dir(p.To))
+		}
+	}
 }
 
 // transfer hardlinks (falling back to copy), copies or moves a file. A
@@ -262,7 +331,7 @@ func copyFile(src, dst string, minFree int64) error {
 			return err
 		}
 	}
-	tmp := dst + ".partial"
+	tmp := dst + partialExt
 	out, err := os.Create(tmp)
 	if err != nil {
 		return err

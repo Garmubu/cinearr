@@ -113,7 +113,7 @@ func cloneSeries(x *model.Series) model.Series {
 	}
 	c.Downloads = make([]model.SeriesDownload, len(x.Downloads))
 	for i, d := range x.Downloads {
-		d.Episodes = slices.Clone(d.Episodes)
+		d.Episodes, d.Placing = slices.Clone(d.Episodes), slices.Clone(d.Placing)
 		c.Downloads[i] = d
 	}
 	return c
@@ -128,6 +128,7 @@ func cloneMovie(m *model.Movie) model.Movie {
 	c.File = cloneFile(m.File)
 	if m.Download != nil {
 		d := *m.Download
+		d.Placing = slices.Clone(d.Placing)
 		c.Download = &d
 	}
 	return c

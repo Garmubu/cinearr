@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -102,23 +101,9 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		fail(i18n.T("series folder not configured (Settings › Library)"), false)
 		return
 	}
-	content, msg := a.locate(t)
-	if msg != "" {
-		fail(msg, false)
-		return
-	}
-	files, err := a.downloadFiles(ctx, t, content)
-	if err != nil {
-		fail(unreadable(err).Error(), false)
-		return
-	}
-	videos, problem, err := a.scanDownload(ctx, t, content, files, 150<<20)
-	if err != nil {
-		fail(err.Error(), false)
-		return
-	}
+	content, files, videos, problem, refused := a.readDownload(ctx, dl.Download, t, 150<<20)
 	if problem != "" {
-		fail(problem, true)
+		fail(problem, refused)
 		return
 	}
 	mapped := mapEpisodeFiles(videos, s, dl)
@@ -139,6 +124,10 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 	byFile := map[string][]model.EpisodeKey{}
 	for k, v := range mapped {
 		byFile[v] = append(byFile[v], k)
+	}
+	size := map[string]int64{}
+	for _, v := range videos {
+		size[v.path] = v.size
 	}
 	type done struct {
 		file model.MovieFile
@@ -170,16 +159,12 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 			name += " [" + q.Name + "]"
 		}
 		dest := filepath.Join(seriesDir, seasonFolder(keys[0].Season), name+strings.ToLower(filepath.Ext(src)))
-		seed, err := a.place(src, dest, first.File, t.Hash)
+		seed, err := a.place(SeriesRef(id), t.Hash, video{src, size[src]}, dest, first.File)
 		if err != nil {
 			errs = append(errs, err.Error())
 			continue
 		}
-		var size int64
-		if fi, err := os.Stat(dest); err == nil {
-			size = fi.Size()
-		}
-		f := model.MovieFile{Path: dest, Size: size, QualityID: q.ID, QualityName: q.Name, ReleaseTitle: dl.ReleaseTitle,
+		f := model.MovieFile{Path: dest, Size: size[src], QualityID: q.ID, QualityName: q.Name, ReleaseTitle: dl.ReleaseTitle,
 			ReleaseGroup: group, Languages: langs, Imported: time.Now(), TorrentHash: seed}
 		readTracks(&f) // the subtitles inside the video
 		subs := a.replaceFile(first.File, dest, first.Subtitles)

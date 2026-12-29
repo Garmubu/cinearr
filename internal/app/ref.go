@@ -90,10 +90,26 @@ func grabDetail(d decision.Decision) string {
 	return fmt.Sprintf(" — %s, %d sources", d.Quality.Name, d.Release.Seeders)
 }
 
+// download returns the download hash of r.
+func (a *App) download(r Ref, hash string) (model.Download, bool) {
+	if r.isSeries() {
+		s, _ := a.Store.Series(r.Series)
+		if d := s.DownloadByHash(hash); d != nil {
+			return d.Download, true
+		}
+	} else if m, _ := a.Store.Movie(r.Movie); m.Download != nil && strings.EqualFold(m.Download.Hash, hash) {
+		return *m.Download, true
+	}
+	return model.Download{}, false
+}
+
 // dropDownload forgets the download hash of r. The film, or the episodes
 // the download covered, get status and msg, or "available" when they have
 // a file.
 func (a *App) dropDownload(r Ref, hash, status, msg string) {
+	if d, ok := a.download(r, hash); ok {
+		a.abandon(d)
+	}
 	if r.isSeries() {
 		a.dropSeriesDownload(r.Series, hash, status, msg)
 		return
