@@ -6,11 +6,56 @@ package cardigann
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
-	"cinearr/internal/yaml"
+	"go.yaml.in/yaml/v4"
 )
+
+// The definitions repeat keys, in search.fields above all.
+var repeatedKeys = yaml.WithUniqueKeys(false)
+
+var numberOrBool = regexp.MustCompile(`^(?i:true|false|[0-9.]+)$`)
+
+// unquote lets a number, a true or a false between quotes be read as one, as Prowlarr
+// does. A field that is a text takes the value as it is written in any case.
+func unquote(n *yaml.Node) {
+	if numberOrBool.MatchString(n.Value) {
+		n.Tag, n.Style = "", 0
+	}
+	for _, c := range n.Content {
+		unquote(c)
+	}
+}
+
+// text is a value as it is written: the engine reads the numbers, the dates and the
+// yes or no by itself.
+func text(n *yaml.Node) string {
+	if n.Kind == yaml.AliasNode {
+		n = n.Alias
+	}
+	if n.ShortTag() == "!!null" {
+		return ""
+	}
+	return n.Value
+}
+
+// List is a list of strings, or a single one.
+type List []string
+
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (l *List) UnmarshalYAML(n *yaml.Node) error {
+	*l = List{}
+	if n.Kind != yaml.SequenceNode {
+		*l = List{text(n)}
+	}
+	for _, v := range n.Content {
+		*l = append(*l, text(v))
+	}
+	return nil
+}
 
 // KV is an ordered string pair.
 type KV struct {
@@ -20,21 +65,13 @@ type KV struct {
 // OrderedStrings is an ordered map[string]string (inputs, case, options).
 type OrderedStrings []KV
 
-// UnmarshalYAMLNode implements yaml.Unmarshaler.
-func (o *OrderedStrings) UnmarshalYAMLNode(node any) error {
-	m, ok := node.(*yaml.Map)
-	if !ok {
-		if node == nil {
-			return nil
-		}
-		return fmt.Errorf("expected mapping")
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (o *OrderedStrings) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return errors.New("expected mapping")
 	}
-	for i, k := range m.Keys {
-		v := ""
-		if s, ok := m.Vals[i].(string); ok {
-			v = s
-		}
-		*o = append(*o, KV{k, v})
+	for i := 0; i < len(n.Content); i += 2 {
+		*o = append(*o, KV{n.Content[i].Value, text(n.Content[i+1])})
 	}
 	return nil
 }
@@ -58,46 +95,23 @@ type FieldEntry struct {
 	Block SelectorBlock
 }
 
-// UnmarshalYAMLNode implements yaml.Unmarshaler.
-func (f *FieldList) UnmarshalYAMLNode(node any) error {
-	m, ok := node.(*yaml.Map)
-	if !ok {
-		return fmt.Errorf("fields: expected mapping")
+// UnmarshalYAML implements yaml.Unmarshaler.
+func (f *FieldList) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind != yaml.MappingNode {
+		return errors.New("fields: expected mapping")
 	}
-	for i, k := range m.Keys {
-		var sb SelectorBlock
-		if err := yaml.Decode(m.Vals[i], &sb); err != nil {
-			return fmt.Errorf("field %s: %w", k, err)
+	for i := 0; i < len(n.Content); i += 2 {
+		e := FieldEntry{Key: n.Content[i].Value}
+		if err := n.Content[i+1].Load(&e.Block, repeatedKeys); err != nil {
+			return fmt.Errorf("field %s: %w", e.Key, err)
 		}
-		*f = append(*f, FieldEntry{k, sb})
+		*f = append(*f, e)
 	}
 	return nil
 }
 
 // HeaderMap accepts "name: value" or "name: [value]".
-type HeaderMap map[string][]string
-
-// UnmarshalYAMLNode implements yaml.Unmarshaler.
-func (h *HeaderMap) UnmarshalYAMLNode(node any) error {
-	m, ok := node.(*yaml.Map)
-	if !ok {
-		return nil
-	}
-	*h = HeaderMap{}
-	for i, k := range m.Keys {
-		switch v := m.Vals[i].(type) {
-		case string:
-			(*h)[k] = []string{v}
-		case []any:
-			for _, x := range v {
-				if s, ok := x.(string); ok {
-					(*h)[k] = append((*h)[k], s)
-				}
-			}
-		}
-	}
-	return nil
-}
+type HeaderMap map[string]List
 
 // Definition mirrors CardigannDefinition.
 type Definition struct {
@@ -108,11 +122,11 @@ type Definition struct {
 	Type            string
 	Language        string
 	Encoding        string
-	RequestDelay    float64
+	RequestDelay    float64 `yaml:"requestDelay"`
 	Links           []string
 	Legacylinks     []string
 	Followredirect  bool
-	TestLinkTorrent *bool `yaml:"testlinktorrent"`
+	TestLinkTorrent *bool
 	Caps            CapabilitiesBlock
 	Login           *LoginBlock
 	Search          SearchBlock
@@ -191,37 +205,15 @@ type SelectorBlock struct {
 // FilterBlock mirrors FilterBlock; Args is a string or a list.
 type FilterBlock struct {
 	Name string
-	Args any
+	Args List
 }
 
-// ArgString returns Args as a string (or "").
+// ArgString returns the first of Args (or "").
 func (f FilterBlock) ArgString() string {
-	switch v := f.Args.(type) {
-	case string:
-		return v
-	case []any:
-		if len(v) > 0 {
-			s, _ := v[0].(string)
-			return s
-		}
+	if len(f.Args) > 0 {
+		return f.Args[0]
 	}
 	return ""
-}
-
-// ArgList returns Args as a list of strings.
-func (f FilterBlock) ArgList() []string {
-	switch v := f.Args.(type) {
-	case string:
-		return []string{v}
-	case []any:
-		out := make([]string, len(v))
-		for i, x := range v {
-			s, _ := x.(string)
-			out[i] = s
-		}
-		return out
-	}
-	return nil
 }
 
 // PageTestBlock mirrors PageTestBlock.
@@ -236,7 +228,7 @@ type SearchBlock struct {
 	Paths                []SearchPathBlock
 	Headers              HeaderMap
 	Keywordsfilters      []FilterBlock
-	AllowEmptyInputs     bool
+	AllowEmptyInputs     bool `yaml:"allowEmptyInputs"`
 	Inputs               OrderedStrings
 	Error                []ErrorBlock
 	Preprocessingfilters []FilterBlock
@@ -255,7 +247,7 @@ type RowsBlock struct {
 	Dateheaders                     *SelectorBlock
 	Count                           *SelectorBlock
 	Multiple                        bool
-	MissingAttributeEqualsNoResults bool
+	MissingAttributeEqualsNoResults bool `yaml:"missingAttributeEqualsNoResults"`
 }
 
 // SearchPathBlock mirrors SearchPathBlock.
@@ -273,7 +265,7 @@ type SearchPathBlock struct {
 // ResponseBlock mirrors ResponseBlock.
 type ResponseBlock struct {
 	Type             string
-	NoResultsMessage string
+	NoResultsMessage string `yaml:"noResultsMessage"`
 }
 
 // RequestBlock mirrors RequestBlock.
@@ -319,8 +311,15 @@ type DownloadBlock struct {
 // ParseDefinition decodes a YAML definition and applies Prowlarr's cleanup
 // (default credentials settings, default encoding, single path).
 func ParseDefinition(data []byte) (*Definition, error) {
-	var d Definition
-	if err := yaml.Unmarshal(data, &d); err != nil {
+	var (
+		page yaml.Node
+		d    Definition
+	)
+	if err := yaml.Load(data, &page, yaml.WithSingleDocument()); err != nil {
+		return nil, err
+	}
+	unquote(&page)
+	if err := page.Load(&d, repeatedKeys); err != nil {
 		return nil, err
 	}
 	if d.ID == "" {

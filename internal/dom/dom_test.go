@@ -168,3 +168,18 @@ func TestParseXML(t *testing.T) {
 		t.Error("an answer that is not XML")
 	}
 }
+
+func FuzzPage(f *testing.F) {
+	f.Add(page, "td:has(> a[href*=x]:contains('y')), li:nth-child(2n+1) ~ *")
+	f.Fuzz(func(_ *testing.T, text, selector string) {
+		s, err := Compile(selector)
+		if err != nil {
+			return
+		}
+		for _, doc := range []*Node{Parse(text), ParseXML(text)} {
+			for _, n := range s.QueryAll(doc) {
+				Text(n)
+			}
+		}
+	})
+}

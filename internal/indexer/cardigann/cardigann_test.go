@@ -271,8 +271,8 @@ func TestSizesAndDates(t *testing.T) {
 // the balancing groups of .NET.
 func TestBalancedParentheses(t *testing.T) {
 	rules := []FilterBlock{
-		{Name: "re_replace", Args: []any{`\(((?>[^()]+|(?<o>)\(|(?<-o>)\))*(?(o)(?!)))(?<!\bHONE)(?<=\s*- [\w]+)\)$`, "$1"}},
-		{Name: "re_replace", Args: []any{`\s*-\s+(\w+)$`, "-$1"}},
+		{Name: "re_replace", Args: List{`\(((?>[^()]+|(?<o>)\(|(?<-o>)\))*(?(o)(?!)))(?<!\bHONE)(?<=\s*- [\w]+)\)$`, "$1"}},
+		{Name: "re_replace", Args: List{`\s*-\s+(\w+)$`, "-$1"}},
 	}
 	for in, want := range map[string]string{
 		"Film (2020) (1080p BluRay x265 10bit AAC 5.1 - Grp)":         "Film (2020) 1080p BluRay x265 10bit AAC 5.1-Grp",
