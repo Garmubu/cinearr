@@ -97,15 +97,15 @@ func delayMark(video, subtitle string) string {
 
 // follow keeps what is set in the player, until it closes.
 func (a *App) follow(p *playing, link <-chan *mpvipc.Conn) {
+	a.following.Add(1)
 	diag.Go("player", func() {
+		defer a.following.Done()
 		if p.conn = <-link; p.conn == nil {
 			return
 		}
 		a.mu.Lock()
 		a.playings[p] = true
-		a.following.Add(1)
 		a.mu.Unlock()
-		defer a.following.Done()
 		defer func() {
 			_ = p.conn.Close()
 			p.saveDelays()

@@ -12,7 +12,8 @@ Cinearr is a single executable that does the job of Radarr (films), Sonarr (seri
 go build ./...                 # build everything
 go run ./cmd/cinearr -debug    # run the app (opens a window; -browser / -no-window)
 make test                      # go vet (linux, windows, darwin) + go test ./...
-make lint                      # golangci-lint v2, configured in .golangci.yml (if installed)
+make lint                      # golangci-lint, configured in .golangci.yml (if installed; its version: ci.yml)
+go test -race ./internal/app   # data used by two goroutines at once (or ./..., longer)
 make fuzz                      # random contents for what reads the data of others (FUZZTIME=1m for each)
 make e2e                       # end-to-end: fake TMDB/tracker/torrent clients + Playwright
 make release                   # every release file into dist/ (tools/release/package.sh)
@@ -20,7 +21,7 @@ go run ./tools/site            # the presentation page into dist/site (reads the
 gofmt -l .                     # must print nothing
 ```
 
-Before declaring a change done: `gofmt -l .` is empty, `make test` passes and, for anything touching searches, downloads, import or the interface, `make e2e` passes (needs Python 3 and `pip install playwright && playwright install chromium`). Say what you ran and its result. Unit tests never use the network: they rely on `httptest` servers.
+Before declaring a change done: `gofmt -l .` is empty, `make test` passes and, for anything touching searches, downloads, import or the interface, `make e2e` passes (needs Python 3 and `pip install -r tools/e2e/requirements.txt && playwright install chromium`). GitHub runs them all on each pull request, with `golangci-lint` and `go test -race ./...`: the jobs `test`, `e2e`, `lint` and `race` of `.github/workflows/ci.yml`. Say what you ran and its result. Unit tests never use the network: they rely on `httptest` servers.
 
 ## Hard rules
 

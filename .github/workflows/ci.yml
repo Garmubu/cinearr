@@ -16,6 +16,59 @@ jobs:
           go-version: stable
       - run: go vet ./...
       - run: go test ./...
+  # the whole application against local fakes, with a real browser: series
+  # through the API, every page of the interface, Discover, server mode
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Playwright
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q -r tools/e2e/requirements.txt
+          "$RUNNER_TEMP/venv/bin/playwright" install --with-deps chromium
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - run: make e2e
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e
+          path: |
+            e2e-shots
+            /tmp/e2e.log
+          if-no-files-found: ignore
+  # gofmt, then golangci-lint (.golangci.yml): the version is chosen here, so
+  # that a new one never turns a pull request red by itself
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: gofmt
+        run: |
+          files=$(gofmt -l .)
+          [ -z "$files" ] || { echo "::error::not formatted: $files"; exit 1; }
+      - name: golangci-lint
+        if: success() || failure()
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+  # two parts of the application that use the same data at the same time
+  race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go test -race ./...
   # macOS on its own: GitHub sometimes has no macOS machine for a long time
   # (the job waits in the queue, then is cancelled). No other job waits for
   # it and it is not a required check of main, so a pull request can be

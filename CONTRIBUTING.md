@@ -26,21 +26,24 @@ Useful options: `-browser` (open in your browser), `-no-window`, `-listen 127.0.
 | Command | What it does |
 |---|---|
 | `make test` | `go vet` for Linux, Windows and macOS, then `go test ./...` |
-| `make lint` | golangci-lint v2 with the configuration in `.golangci.yml` (optional) |
+| `make lint` | golangci-lint with the configuration in `.golangci.yml` (the version is the one of `.github/workflows/ci.yml`) |
+| `go test -race ./...` | The same tests, looking for data used by two parts of the application at the same time (needs a C compiler) |
 | `make e2e` | End-to-end tests (see below) |
 | `make release` | Builds every release file into `dist/` (`tools/release/package.sh`) |
 | `gofmt -l .` | Must print nothing |
+
+GitHub makes these checks on each pull request, which is merged once they pass: `test`, `e2e`, `lint` (`gofmt` and golangci-lint), `race`, `player-linux`, `docker` and `keys`.
 
 ### End-to-end tests
 
 `tools/e2e` starts the real application on `http://127.0.0.1:7980` against local fakes: TMDB (films and the series *Twin Peaks*), a Cardigann tracker that also serves a malicious release, qBittorrent and Transmission that “download” sparse files, and a fake VLC that records its arguments. Nothing goes to the network.
 
 ```bash
-pip install playwright && playwright install chromium
+pip install -r tools/e2e/requirements.txt && playwright install chromium
 make e2e
 ```
 
-It runs `series_api.py` (series flow through the API), `drive_ui.py` (setup wizard, films, series, settings, reset, in French) and `server_ui.py` (server mode and its login), and fails on any error, including JavaScript console errors. Screenshots land in `e2e-shots/`.
+It runs `series_api.py` (series flow through the API), `drive_ui.py` (setup wizard, films, series, settings, reset, in French), `discover_ui.py` (Discover with a slow TMDB) and `server_ui.py` (server mode and its login), and fails on any error, including JavaScript console errors. Screenshots land in `e2e-shots/`.
 
 You can also start the harness alone and use the interface by hand:
 
