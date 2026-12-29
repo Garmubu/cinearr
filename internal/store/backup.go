@@ -23,6 +23,7 @@ const KeptBackups = 5
 // a return to an older version). Caches, logs and the window profile are
 // left out. The KeptBackups latest backups are kept. It returns the folder.
 func (s *Store) Backup(version string) (string, error) {
+	_ = s.Flush()
 	s.mu.RLock() // no save while copying
 	defer s.mu.RUnlock()
 	root := filepath.Join(s.dir, BackupsDir)

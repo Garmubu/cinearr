@@ -45,7 +45,9 @@ func (a *App) addSeries(ctx context.Context, tmdbID int, o origin) (model.Series
 	s.Added = time.Now()
 	s.Refreshed = time.Now()
 	s.Downloads = []model.SeriesDownload{}
-	if err := a.Store.PutSeries(s); err != nil {
+	if o.scan {
+		a.later().PutSeries(s)
+	} else if err := a.Store.PutSeries(s); err != nil {
 		return model.Series{}, false, err
 	}
 	a.recordAdded(SeriesRef(s.TmdbID), s.Title, s.Year, o)

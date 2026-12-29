@@ -101,7 +101,7 @@ tools/                  e2e/ (end-to-end harness), licenses/ (licences of the mo
 
 - `store.Store` keeps everything in memory and writes JSON files.
 - A data file is written by `internal/safefile` only: `safefile.File` for what the user would lose (it keeps the previous version), `safefile.Write` for a cache. Read an important one through `File.Read`, which goes back to the previous version, and report it (`App.ReportRecovery`); `powercut_test.go` damages each of them.
-- Getters return **copies**. Change data only through `Store.UpdateMovie(id, fn)` / `Store.UpdateSeries(id, fn)`, which run `fn` under the lock and save only when something changed. Never keep a pointer into the store.
+- Getters return **copies**. Change data only through `Store.UpdateMovie(id, fn)` / `Store.UpdateSeries(id, fn)`, which run `fn` under the lock and save only when something changed. The progress of a download (what `Download.Still` leaves out) is no such change: it stays in memory until the next one, or until `Store.Flush` when Cinearr is closed. What a scan finds goes through `App.later` (`store.Later`), written every ten seconds at most; what an import notes before it touches the files never does. Never keep a pointer into the store.
 - Old settings are migrated in `Settings.migrate()` (called on load and save); add migrations there when a field changes.
 - Film status: `wanted → downloading → importing → available` (or `failed`). Episode status: `""` (nothing asked) then the same values; a series download (`model.SeriesDownload`) lists the episodes it covers.
 - A value the torrent client does not give is `dlclient.Unknown`, shown as a dash, never as 0.
@@ -118,7 +118,7 @@ tools/                  e2e/ (end-to-end harness), licenses/ (licences of the mo
 
 ### Translations
 
-- English strings are written directly in the code: Go uses `i18n.T`, `i18n.Tf` (printf-style), `i18n.New`, `i18n.Errorf`; history messages are format strings translated by `a.history`, `a.seriesHistory` and `a.recordFor`; the interface uses `t()`, `te()`, `plural()`.
+- English strings are written directly in the code: Go uses `i18n.T`, `i18n.Tf` (printf-style), `i18n.New`, `i18n.Errorf`; history messages are format strings translated by `a.history`, `a.seriesHistory`, `a.recordFor` and `a.scanHistory`; the interface uses `t()`, `te()`, `plural()`.
 - Add each new string to the six catalogs `internal/i18n/locales/{fr,es,it,de,pt,pt-br}.json` in the same change (key = the English text; `pt` is the Portuguese of Portugal, `pt-br` that of Brazil). Missing keys fall back to English. `go test ./internal/i18n` checks that every translation keeps the placeholders (`%s`, `%d`, `{name}`).
 - Write the interface text as the usual software of this kind does: short and formal, sentence case, no conversational tone and no explanation of why a choice is good. Buttons are verbs (“Delete the film”), help texts state what a setting does in one or two sentences. Formal address everywhere: *vous*, *usted*, *Sie*, *você* (Brazil) or impersonal forms (Portugal); Italian uses *tu*, as Italian software does. Portuguese keeps the vocabulary of each country (*ficheiro, transferir, definições* in Portugal; *arquivo, baixar, configurações* in Brazil) and their quotation marks (« » and “ ”). German capitalises the first word after a colon when a full sentence follows.
 - Product names, quality names (Bluray-1080p) and release titles are not translated.

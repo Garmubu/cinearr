@@ -206,29 +206,22 @@ func (a *App) MoveLibrary(old, new string, series bool) int {
 		}
 		return true
 	}
+	// all the paths at once: a stop leaves those of the old folder or those of the new one
 	n := 0
 	if !series {
-		for _, m := range a.Store.Movies() {
-			a.Store.UpdateMovie(m.TmdbID, func(x *model.Movie) {
-				if moveFile(x.File, x.Subtitles) {
-					n++
-				}
-			})
-		}
+		n = a.Store.UpdateMovies(func(x *model.Movie) { moveFile(x.File, x.Subtitles) })
 		if n > 0 {
 			a.record(model.HistoryEvent{Kind: "moved"}, "Films folder changed to %s: paths of %d films updated", new, n)
 		}
 		return n
 	}
-	for _, s := range a.Store.AllSeries() {
-		a.Store.UpdateSeries(s.TmdbID, func(x *model.Series) {
-			for e := range x.AllEpisodes() {
-				if moveFile(e.File, e.Subtitles) {
-					n++
-				}
+	a.Store.UpdateAllSeries(func(x *model.Series) {
+		for e := range x.AllEpisodes() {
+			if moveFile(e.File, e.Subtitles) {
+				n++
 			}
-		})
-	}
+		}
+	})
 	if n > 0 {
 		a.record(model.HistoryEvent{Kind: "moved"}, "Series folder changed to %s: paths of %d episodes updated", new, n)
 	}

@@ -157,6 +157,14 @@ type Download struct {
 	Placing []Placement `json:"placing,omitempty"`
 }
 
+// Still is the download without what changes all the time while it runs: the library is
+// not written for these numbers.
+func (d Download) Still() Download {
+	d.Progress, d.ETA, d.DlSpeed, d.Seeds = 0, 0, 0, 0
+	d.Peers, d.SwarmSeeds, d.SwarmPeers, d.UpSpeed, d.Uploaded, d.Ratio = nil, nil, nil, nil, nil, nil
+	return d
+}
+
 // Placement is a video of a download and its place in the library.
 type Placement struct {
 	From    string `json:"from"`

@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+	"time"
 
 	"cinearr/internal/decision"
 	"cinearr/internal/diag"
@@ -30,6 +31,8 @@ type Store struct {
 	lists     map[string]model.ListState // import lists, by id
 	files     map[string]*safefile.File  // the data files, by name
 	unsaved   map[string]bool            // those whose last change could not be written
+	pending   map[string]bool            // those that Flush has to write
+	written   map[string]time.Time       // last time they were, for Later
 	recovered []safefile.Recovery        // those that could not be read at startup
 }
 
@@ -58,7 +61,8 @@ func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, movies: map[int]*model.Movie{}, series: map[int]*model.Series{}, files: map[string]*safefile.File{}, unsaved: map[string]bool{}}
+	s := &Store{dir: dir, movies: map[int]*model.Movie{}, series: map[int]*model.Series{}, files: map[string]*safefile.File{},
+		unsaved: map[string]bool{}, pending: map[string]bool{}, written: map[string]time.Time{}}
 	r, err := s.file("settings.json").Read(func(b []byte) error {
 		v := Defaults()
 		if err := json.Unmarshal(b, &v); err != nil {
@@ -162,7 +166,36 @@ func (s *Store) write(name string, v any, write func(*safefile.File, []byte) err
 			diag.Printf("[store] %s saved again", name)
 		}
 	}
+	s.pending[name], s.written[name] = err != nil, time.Now()
 	return err
+}
+
+// Flush writes what is only in memory: the progress of the downloads, the last changes of
+// a scan (Later), and what could not be written before.
+func (s *Store) Flush() (err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for name, save := range map[string]func() error{"library.json": s.saveMovies, "series.json": s.saveSeries, "history.json": s.saveHistory} {
+		if s.pending[name] {
+			err = errors.Join(err, save())
+		}
+	}
+	return err
+}
+
+// together is the time between two writes of the changes made through Later.
+const together = 10 * time.Second
+
+// Later is the store for changes that are found again when they are lost, those of a
+// scan: a file is written once for many of them, now and then, and by Flush at the end.
+// The other changes are still written at once, with these.
+type Later struct{ *Store }
+
+// later writes the file name now, or leaves it to the next change or to Flush.
+func (s *Store) later(name string, save func() error) {
+	if s.pending[name] = true; time.Since(s.written[name]) >= together {
+		_ = save()
+	}
 }
 
 // Settings returns a copy of the settings.
