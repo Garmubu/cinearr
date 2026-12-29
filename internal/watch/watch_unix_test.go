@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/fsnotify/fsnotify"
 )
 
 // TestLimit: a system that does not watch more files leaves the watch of the others.
@@ -32,4 +34,23 @@ func TestLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.told(t, filepath.Join(dir, "e")) // and says it once
+}
+
+// TestTold: what is told of each event; macOS gives several at once.
+func TestTold(t *testing.T) {
+	_, w := watched(t)
+	for _, x := range []struct {
+		op   fsnotify.Op
+		name string
+		told bool
+	}{
+		{fsnotify.Chmod, "Film.mkv", false}, {fsnotify.Write, "Film.mkv", true}, {fsnotify.Write | fsnotify.Chmod, "Film.mkv", true},
+		{fsnotify.Write, "Film.nfo", false}, {fsnotify.Write | fsnotify.Chmod, "Film.nfo", false},
+		{fsnotify.Create, "Film.nfo", true}, {fsnotify.Create | fsnotify.Write, "Film.nfo", true}, {fsnotify.Remove | fsnotify.Write, "Film.nfo", true}, {fsnotify.Rename, "Film", true},
+	} {
+		w.event(fsnotify.Event{Name: filepath.Join(w.target, x.name), Op: x.op})
+		if got, _ := w.Take(); len(got) == 1 != x.told {
+			t.Errorf("%s of %s: %q", x.op, x.name, got)
+		}
+	}
 }
