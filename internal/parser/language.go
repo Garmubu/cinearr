@@ -93,14 +93,14 @@ func ParseLanguages(title string) []string {
 	}
 	for _, m := range caseSensitiveLanguageRegex.FindAllStringMatch(title) {
 		for _, g := range caseSensitiveGroups {
-			if m.Success(g.group) {
+			if rx.Has(m, g.group) {
 				langs = append(langs, g.lang)
 			}
 		}
 	}
 	for _, m := range languageRegex.FindAllStringMatch(title) {
 		for _, g := range regexGroups {
-			if m.Success(g.group) {
+			if rx.Has(m, g.group) {
 				langs = append(langs, g.lang)
 			}
 		}

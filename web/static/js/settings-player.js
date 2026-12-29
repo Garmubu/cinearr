@@ -76,14 +76,18 @@ async function installPlayer(id) {
   } catch (e) { fail(e); }
 }
 
-// playerTab: the player and its options.
+// playerTab: the player and its options, on the computer of the user only, and
+// the televisions.
 function playerTab(s) {
+  const cast = `<div class="card"><h2>${esc(t('Television'))}</h2>${check(s, 'player.cast', t('Send to a television'),
+    t('Adds a button that plays the films and episodes on a television, a Chromecast or a player of your network (DLNA). Cinearr must stay open during the film. Nothing is sent on the network while this option is off.'))}</div>`;
+  if (!canPlay()) return cast;
   return `<div class="card"><h2>${esc(t('Player'))}</h2><p class="card-sub">${esc(t('The software that opens your films. If it is not installed, Cinearr can download it for you.'))}</p>
     <div id="player-box"></div>
     <div class="grid2" style="margin-top:14px">${field(s, 'player.audioLang', t('Preferred audio languages'), esc(t('Comma-separated codes (eng,en,fre,fr). Applies to VLC and mpv; for MPC-HC, set this in its own options.')))}
     ${field(s, 'player.extraArgs', t('Extra player options'), esc(state.status?.playerFamily === 'cinearr' ? t('Added to the command line (advanced). Not used by the Cinearr player.') : t('Added to the command line (advanced).')))}</div>
     ${check(s, 'player.fullscreen', t('Open in full screen'))}${check(s, 'player.resume', t('Resume where I stopped'))}
-    ${checkRow('pl-watched', t('Mark the films and episodes as watched automatically'), !s.player.noAutoWatched, t('With the Cinearr player only, once 90 % of the duration is reached. The mark changes nothing else: no file is deleted, no download is stopped.'))}</div>`;
+    ${checkRow('pl-watched', t('Mark the films and episodes as watched automatically'), !s.player.noAutoWatched, t('With the Cinearr player or on a television, once 90 % of the duration is reached. The mark changes nothing else: no file is deleted, no download is stopped.'))}</div>${cast}`;
 }
 
 Object.assign(actions, {

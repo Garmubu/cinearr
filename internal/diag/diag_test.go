@@ -1,6 +1,7 @@
 package diag
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -21,6 +22,103 @@ func TestRedaction(t *testing.T) {
 	}
 	if s := RedactText(`GET /api?api_key=abc123&x=1 password=hunter2`); strings.Contains(s, "abc123") || strings.Contains(s, "hunter2") {
 		t.Fatalf("text leak: %s", s)
+	}
+}
+
+// The secrets of an address are hidden wherever they are written; the rest
+// stays as it is.
+func TestRedactAddress(t *testing.T) {
+	const key = "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+	known := Redactor{Known: map[string]bool{"jean42": true}}
+	for in, want := range map[string]string{
+		// before the site
+		"https://jean:pw@site.org/rss":        "https://***@site.org/rss",
+		"https://jean@site.org/rss":           "https://***@site.org/rss",
+		"https://jean:p@w@site.org:8443/rss":  "https://***@site.org:8443/rss",
+		"https://jean:p/w?#x@site.org/rss":    "https://***@site.org/rss",
+		"socks5://jean:pw@[2001:db8::1]:1080": "socks5://***@[2001:db8::1]:1080",
+		// parameters, whatever their name when the value looks like a key
+		"https://site.org/api?t=search&apikey=a&q=film":                            "https://site.org/api?t=search&apikey=***&q=film",
+		"https://site.org/t.rss?u=12345;tp=ab;download":                            "https://site.org/t.rss?u=***;tp=***;download",
+		"https://site.org/rss?x=" + key + "&y=2":                                   "https://site.org/rss?x=***&y=2",
+		"https://site.org/rss?" + key:                                              "https://site.org/rss?***",
+		"https://site.org/#/home?token=a":                                          "https://site.org/#/home?token=***",
+		"https://site.org/go?to=" + url.QueryEscape("https://other.org/"+key+"/x"): "https://site.org/go?to=https%3A%2F%2Fother.org%2F***%2Fx",
+		// path
+		"https://site.org/rss/" + key + "/feed":                         "https://site.org/rss/***/feed",
+		"https://site.org/rss/" + strings.ToUpper(key):                  "https://site.org/rss/***",
+		"https://site.org/rss/0a1b2c3d4e5f6071/feed":                    "https://site.org/rss/***/feed",
+		"https://site.org/rss/Zx9QwE7rTy2UaB/feed":                      "https://site.org/rss/***/feed",
+		"https://site.org/rss/AbC1-dEf2_GhI3-jKl4/feed":                 "https://site.org/rss/***/feed",
+		"https://site.org/dl/01f4b3c2-0f4e-4a3b-8c7d-1234567890ab":      "https://site.org/dl/***",
+		"https://site.org/dl/42/" + key + ".torrent":                    "https://site.org/dl/42/***",
+		"https://site.org/dl%2F" + key + "%2Fx":                         "https://site.org/***",
+		"https://site.org/passkey/ab/users/jean/lists/seen":             "https://site.org/passkey/***/users/***/lists/seen",
+		"https://jean42.srv1.box.org/rutorrent":                         "https://***.srv1.box.org/rutorrent",
+		"https://site.org/jean42/rutorrent":                             "https://site.org/***/rutorrent",
+		"https://letterboxd.com/jean/list/seen/":                        "https://letterboxd.com/***/list/seen/",
+		"https://letterboxd.com/jean":                                   "https://letterboxd.com/***",
+		`https:\/\/site.org\/rss\/` + key + `\/feed`:                    `https:\/\/site.org\/rss\/***\/feed`,
+		"magnet:?xt=urn:btih:" + key + "01234567&tr=http%3A%2F%2Fa.org": "magnet:?xt=urn:btih:" + key + "01234567&tr=http%3A%2F%2Fa.org",
+	} {
+		if got := known.URL(in); got != want {
+			t.Errorf("%s\n got %s\nwant %s", in, got, want)
+		}
+		if got := known.Text(`Get "` + in + `": EOF`); got != `Get "`+want+`": EOF` {
+			t.Errorf("in a text: %s", got)
+		}
+	}
+	// without its scheme, as a user may type it
+	for in, want := range map[string]string{
+		"jean:pw@nas:8080/gui":            "***@nas:8080/gui",
+		"nas:9091/rpc?key=a":              "nas:9091/rpc?key=***",
+		"/api/torrents/" + key + "/x?a=1": "/api/torrents/***/x?a=1",
+	} {
+		if got := RedactURL(in); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+	for _, in := range []string{
+		"http://127.0.0.1:9117/api/v2.0/indexers/nom/results/torznab",
+		"http://127.0.0.1:9117/api/v2.0/indexers/g3minitr4ck3r-api/results/torznab/api?t=caps",
+		"http://localhost:9696/12/api?t=tvsearch&season=2&ep=1&cat=5000,5040",
+		"http://192.168.1.5:8080/api/v2/auth/login",
+		"http://nas.local:9091/transmission/rpc",
+		"http://[::1]:8112/json",
+		"https://api.themoviedb.org/3/movie/27205?language=fr-FR&append_to_response=credits%2Cvideos",
+		"https://image.tmdb.org/t/p/w342/8QVDXDiOGHRcAD4oM6MXjE0osSj.jpg",
+		"https://site.org/download/312001/The.Movie.2010.MULTi.1080p.BluRay.DTS-HD.MA5.1.x264-GRP.torrent",
+		"https://site.org/torrents/twin-peaks-s02e01-e02-multi-1080p-web-dl-ddp5-1-h264",
+		"https://site.org/recherche?q=Le+Fabuleux+Destin+d%27Am%C3%A9lie&page=2",
+		"https://github.com/Garmubu/cinearr/releases/download/v0.9.0/cinearr-0.9.0-windows-x64-setup.exe",
+		"https://site.org/torrents/dark-s01e05-e06-720p",
+		"https://site.org/search?q=MASH+S02E01E02+1080p",
+		"https://medium.com/@name/title",
+	} {
+		if got := RedactURL(in); got != in {
+			t.Errorf("over-redacted: %s\n%s", in, got)
+		}
+		if got := RedactText("see " + in); got != "see "+in {
+			t.Errorf("over-redacted in a text: %s", got)
+		}
+	}
+}
+
+// The value of a field: its name, then its content.
+func TestRedactValue(t *testing.T) {
+	const hash = "0123456789ABCDEF0123456789ABCDEF01234567"
+	for _, c := range [][3]string{
+		{"password", "ab", "*** (2 characters)"}, {"username", "jean", "*** (4 characters)"}, {"password", "", ""},
+		{"url", "http://a:b@nas:8080", "http://***@nas:8080"}, {"url", "a:b@nas:8080", "***@nas:8080"}, {"url", "jean42", "*** (6 characters)"},
+		{"host", "proxy.org", "proxy.org"}, {"path", "/home/jean/Films", "/home/***/Films"},
+		{"hash", hash, hash}, {"torrentHash", hash, hash}, {"hash", "Zx9QwE7r", "*** (8 characters)"},
+		{"settings.mam_id", hash, "*** (40 characters)"}, {"settings.sort", "created", "created"}, {"definitionId", "g3minitr4ck3r-api", "g3minitr4ck3r-api"},
+		{"settings.feed", "https://site.org/" + hash, "https://site.org/***"},
+		{"message", "refused by https://site.org/rss/" + hash + "/x", "refused by https://site.org/rss/***/x"},
+	} {
+		if got := (Redactor{}).Value(c[0], c[1]); got != c[2] {
+			t.Errorf("%s = %s: %s, want %s", c[0], c[1], got, c[2])
+		}
 	}
 }
 

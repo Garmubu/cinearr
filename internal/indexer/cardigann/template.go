@@ -63,18 +63,18 @@ func ApplyTemplate(template string, vars Vars, modifier Modifier) (string, error
 
 	for _, m := range tplReReplace.FindAllStringMatch(template) {
 		all := m.String()
-		re, err := rx.Cached(m.GroupNum(2).Value, 0)
+		re, err := rx.Cached(rx.Text(m, "2"), 0)
 		if err != nil {
 			return "", err
 		}
-		expanded := mod(re.ReplaceAllString(vars.str(m.GroupNum(1).Value), m.GroupNum(3).Value))
+		expanded := mod(re.ReplaceAllString(vars.str(rx.Text(m, "1")), rx.Text(m, "3")))
 		template = strings.ReplaceAll(template, all, expanded)
 	}
 
 	for _, m := range tplJoin.FindAllStringMatch(template) {
 		all := m.String()
 		var list []string
-		switch x := vars[m.GroupNum(1).Value].(type) {
+		switch x := vars[rx.Text(m, "1")].(type) {
 		case []string:
 			list = x
 		case string:
@@ -82,7 +82,7 @@ func ApplyTemplate(template string, vars Vars, modifier Modifier) (string, error
 				list = []string{x}
 			}
 		}
-		template = strings.ReplaceAll(template, all, mod(strings.Join(list, m.GroupNum(2).Value)))
+		template = strings.ReplaceAll(template, all, mod(strings.Join(list, rx.Text(m, "2"))))
 	}
 
 	for guard := 0; guard < 1000; guard++ {
@@ -90,13 +90,12 @@ func ApplyTemplate(template string, vars Vars, modifier Modifier) (string, error
 		if m == nil {
 			break
 		}
-		start := m.Index()
-		length := m.Length()
-		fn := m.GroupNum(1).Value
-		caps := m.GroupNum(2)
+		start, length := m.RuneIndex, m.RuneLength
+		fn := rx.Text(m, "1")
+		caps := m.GroupByNumber(2).Captures
 		var params []string
-		for _, c := range caps.Captures {
-			params = append(params, strings.Trim(c, "()"))
+		for _, c := range caps {
+			params = append(params, strings.Trim(c.String(), "()"))
 		}
 		result := ""
 		switch fn {
@@ -118,7 +117,7 @@ func ApplyTemplate(template string, vars Vars, modifier Modifier) (string, error
 		case "eq", "ne":
 			wantEqual := fn == "eq"
 			if len(params) > 2 {
-				length = caps.CaptureSpans[2][0] - start
+				length = caps[2].RuneIndex - start
 			}
 			val := func(p string) (string, bool) {
 				if strings.HasPrefix(p, `"`) {
@@ -142,8 +141,8 @@ func ApplyTemplate(template string, vars Vars, modifier Modifier) (string, error
 
 	for _, m := range tplIfElse.FindAllStringMatch(template) {
 		all := m.String()
-		cond := m.GroupNum(1).Value
-		onTrue, onFalse := m.GroupNum(2).Value, m.GroupNum(3).Value
+		cond := rx.Text(m, "1")
+		onTrue, onFalse := rx.Text(m, "2"), rx.Text(m, "3")
 		if !strings.HasPrefix(cond, ".") {
 			return "", fmt.Errorf("condition %q not implemented", cond)
 		}
@@ -165,9 +164,9 @@ func ApplyTemplate(template string, vars Vars, modifier Modifier) (string, error
 
 	for _, m := range tplRange.FindAllStringMatch(template) {
 		all := m.String()
-		index := m.Value("index")
-		variable := m.Value("variable")
-		prefix, postfix := m.Value("prefix"), m.Value("postfix")
+		index := rx.Text(m, "index")
+		variable := rx.Text(m, "variable")
+		prefix, postfix := rx.Text(m, "prefix"), rx.Text(m, "postfix")
 		var list []string
 		switch x := vars[variable].(type) {
 		case []string:
@@ -193,7 +192,7 @@ func ApplyTemplate(template string, vars Vars, modifier Modifier) (string, error
 
 	for _, m := range tplVariable.FindAllStringMatch(template) {
 		all := m.String()
-		key := m.GroupNum(1).Value
+		key := rx.Text(m, "1")
 		val := ""
 		if vars[key] != nil {
 			val = vars.str(key)

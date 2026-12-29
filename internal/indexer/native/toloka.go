@@ -71,8 +71,8 @@ var tolokaAccount = account{
 			return nil
 		}
 		message := ""
-		if e, _ := dom.QuerySelector(dom.Parse(string(body)), "table.forumline table span.gen"); e != nil && len(e.Children) > 0 {
-			message = e.Children[0].TextContent() // the links to try again come after it
+		if e, _ := dom.QuerySelector(dom.Parse(string(body)), "table.forumline table span.gen"); e != nil && e.FirstChild != nil {
+			message = dom.Text(e.FirstChild) // the links to try again come after it
 		}
 		return ix.loginRefused(resp, message)
 	},

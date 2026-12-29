@@ -47,12 +47,17 @@ func CheckVideo(path string) error {
 	if !st.Mode().IsRegular() {
 		return ErrNotVideo
 	}
+	return CheckStart(f, st.Size())
+}
+
+// CheckStart is CheckVideo for a content of size bytes, whose start it reads.
+func CheckStart(r io.Reader, size int64) error {
 	b := make([]byte, headSize)
-	n, err := io.ReadFull(f, b)
+	n, err := io.ReadFull(r, b)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
 		return err
 	}
-	return checkStart(b[:n], st.Size())
+	return checkStart(b[:n], size)
 }
 
 // checkStart judges a file of size bytes by its start b.

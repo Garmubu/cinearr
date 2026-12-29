@@ -10,7 +10,7 @@ const LANGS = [['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['fr-FR', '
 let edit = null; // settings being edited (all tabs)
 let settingsTab = 'general';
 const SETTINGS_TABS = () => [['general', t('General')], ['client', t('Torrent client')], ['library', t('Library')], ['recycle', t('Recycle bin')], ['lists', t('Lists')], ['quality', t('Quality')],
-  ['subtitles', t('Subtitles')], ...(canPlay() ? [['player', t('Player')]] : []), ['data', t('Data and diagnostics')]];
+  ['subtitles', t('Subtitles')], ['player', t('Player')], ['data', t('Data and diagnostics')]];
 
 async function viewSettings(v, tab) {
   setLoading(v);
@@ -32,6 +32,7 @@ function readTab() {
   if (!edit || !$('#set-body')) return edit;
   readBinds(edit, $('#set-body'));
   if (!edit.includeAdult) delete edit.includeAdult; // absent when it is off: not a change
+  if (!edit.player.cast) delete edit.player.cast;
   if ($('#dc-form')) edit.downloadClient = readClientForm(dcEdit);
   readCrossSeed();
   if ($('#player-box')) readPlayerForm(plEdit);
@@ -99,7 +100,7 @@ function libraryTab(s) {
   return `<div class="card"><h2>${esc(t('Library'))}</h2>
     ${field(s, 'libraryPath', t('Films folder'), esc(t('Each film is stored in “Title (Year)”.')), 'text', `<button data-act="pick" data-target="${fieldId('libraryPath')}" aria-label="${esc(t('Browse'))}">${ICON.folder}</button>`)}
     ${field(s, 'seriesPath', t('Series folder'), esc(t('Each series is stored in “Title (Year)/Season 01”.')), 'text', `<button data-act="pick" data-target="${fieldId('seriesPath')}" aria-label="${esc(t('Browse'))}">${ICON.folder}</button>`)}
-    <div class="callout">${esc(t('Cinearr scans these folders at each launch: films (in a “Title (Year)” folder or directly in the films folder) and series (one folder per series) added manually appear in the library. Changing a folder updates the library paths, but the files are not moved: move them yourself.'))}
+    <div class="callout">${esc(t('Cinearr scans these folders at each launch and watches them while it runs: films (in a “Title (Year)” folder or directly in the films folder) and series (one folder per series) added manually appear in the library. Changing a folder updates the library paths, but the files are not moved: move them yourself afterwards.'))}
       <div style="margin-top:10px"><button class="small" data-act="scan">${ICON.refresh}${esc(t('Update the library'))}</button></div></div>
     ${select(s, 'importMode', t('Import'), [['hardlink', t('Hard link (recommended: keeps seeding without using twice the space; copies across different disks)')], ['copy', t('Copy')], ['move', t('Move (stops seeding)')]])}
     ${check(s, 'removeAfterImport', t('Remove the torrent from the client once it has finished seeding'))}

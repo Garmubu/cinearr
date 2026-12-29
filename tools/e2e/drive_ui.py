@@ -676,6 +676,38 @@ with sync_playwright() as p:
     pg.click('#pl-watched'); pg.click('[data-act=save-settings]'); time.sleep(.6)
     assert pg.evaluate("api('GET', '/settings').then((s) => s.player.noAutoWatched)") is None, 'option not back to its default'
 
+    # ---- the televisions of the network (Salon, by DLNA, and Chambre, a Chromecast), off by default
+    casting = lambda: pg.evaluate("api('GET', '/status').then((s) => s.cast)")
+    def send(button, to):
+        pg.wait_for_selector(button); pg.click(button)
+        pg.wait_for_selector('.cast-device', timeout=15000)
+        assert [x.split('\n') for x in pg.locator('.cast-device').all_inner_texts()] == [['Chambre', 'Chromecast Ultra'], ['Salon', 'Maker TV 1 · DLNA']]
+        pg.click(f'.cast-device:has-text("{to}")'); pg.wait_for_selector('.modal', state='detached', timeout=15000)
+        pg.wait_for_selector('#cast-toggle[data-order=pause]:not([disabled])', timeout=15000)
+    def slide(sel, value):
+        pg.evaluate("([s, v]) => { const el = document.querySelector(s); el.value = v; el.dispatchEvent(new Event('change')); }", [sel, value])
+    pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('[data-act=open-folder]')
+    assert not pg.query_selector('[data-act=cast]') and not pg.is_visible('#cast-bar'), 'television while the option is off'
+    pg.goto(BASE + '#/settings/player'); pg.wait_for_selector('#f-player-cast')
+    assert not pg.is_checked('#f-player-cast')
+    pg.check('#f-player-cast'); pg.click('[data-act=save-settings]'); time.sleep(.6)
+    pg.goto(BASE + '#/movie/27205'); send('[data-act=cast]', 'Salon')
+    wait_text(pg, '#cast-bar', 'Inception (2010)'); wait_text(pg, '#cast-state', 'Salon')
+    pg.screenshot(path=shots + '29l-television.png')
+    pg.click('#cast-toggle'); pg.wait_for_selector('#cast-toggle[data-order=resume]'); wait_text(pg, '#cast-state', 'En pause')
+    slide('#cast-seek', 1200); slide('#cast-volume', 40); time.sleep(3)
+    c = casting(); assert (c['state'], c['position'], c['volume']) == ('paused', 1200, 40), c
+    wait_text(pg, '#cast-pos', '20:00')
+    pg.goto(BASE + f'#/series/{sid}'); wait_text(pg, '#cast-bar', 'Inception')  # on every page
+    pg.click('[data-act=season][data-n="2"]'); send('[data-act=ep-cast] >> nth=0', 'Chambre')  # an episode takes its place
+    assert casting()['series'] == sid and casting()['device'] == 'Chambre', casting()
+    pg.click('#cast-toggle'); pg.wait_for_selector('#cast-toggle[data-order=resume]')
+    pg.click('[data-act=cast-stop]'); pg.wait_for_selector('#cast-toggle', state='detached')
+    assert casting() is None and not pg.is_visible('#cast-bar')
+    pg.goto(BASE + '#/settings/player'); pg.wait_for_selector('#f-player-cast'); pg.uncheck('#f-player-cast'); pg.click('[data-act=save-settings]'); time.sleep(.6)
+    pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('[data-act=open-folder]'); time.sleep(3.2)
+    assert not pg.query_selector('[data-act=cast]'), 'television after the option was turned off'
+
     # ---- cross-seed, off by default: only its section of the settings
     pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('[data-act=open-folder]')
     assert not pg.query_selector('[data-act=cs-search]') and not pg.query_selector('.cs-list'), 'cross-seed on the film page'

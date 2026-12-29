@@ -38,6 +38,7 @@ func (s *Server) mediaRoutes(h handle, base string, ref func(id int, r *http.Req
 		}
 		return nil, err
 	})
+	route("POST", "/cast", s.startCast)
 	route("POST", "/watched", func(_ context.Context, m app.Ref, r *http.Request) (any, error) {
 		on, err := readWatched(r)
 		if err != nil {

@@ -4,12 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"cinearr/internal/safefile"
 )
 
 // FileName is the file of the cross-seed in the data folder. It is created
@@ -42,8 +43,10 @@ type Seed struct {
 
 // State is the content of crossseeds.json.
 type State struct {
+	Recovered *safefile.Recovery // set when the file was damaged
+
 	mu   sync.Mutex
-	path string
+	file *safefile.File
 	data stateFile
 }
 
@@ -55,44 +58,42 @@ type stateFile struct {
 }
 
 // Open reads the state of the data folder dir; a missing file is an empty
-// state, and nothing is written until Save.
-func Open(dir string) (*State, error) {
-	s := &State{path: filepath.Join(dir, FileName)}
-	b, err := os.ReadFile(s.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return s, nil
-	}
-	if err != nil {
-		return s, err
-	}
-	if err := json.Unmarshal(b, &s.data); err != nil {
-		return s, err
-	}
-	return s, nil
+// state, and nothing is written until Save. A damaged file whose previous version
+// is not readable either is an error, and an empty state.
+func Open(dir string) (s *State, err error) {
+	s = &State{file: safefile.New(filepath.Join(dir, FileName))}
+	s.Recovered, err = read(s.file, &s.data)
+	return s, err
 }
 
-// Save writes the state atomically.
+func read[T any](f *safefile.File, v *T) (*safefile.Recovery, error) {
+	r, err := safefile.ReadJSON(f, v)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		r.Aside = f.SetAside()
+		if b, err := json.Marshal(v); err == nil {
+			_ = f.Write(b)
+		}
+	}
+	return r, err
+}
+
+// Save writes the state.
 func (s *State) Save() error {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	for k, at := range s.data.Searched {
 		if time.Since(at) > SearchAgain {
 			delete(s.data.Searched, k)
 		}
 	}
 	b, err := json.MarshalIndent(s.data, "", " ")
-	s.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	return writeAtomic(s.path, b)
-}
-
-func writeAtomic(path string, b []byte) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return s.file.Write(b)
 }
 
 // Seeds returns a copy of the cross-seeds.

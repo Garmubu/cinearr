@@ -104,7 +104,7 @@ func imdbNumber(s string) int {
 	if m == nil {
 		return 0
 	}
-	n, _ := strconv.Atoi(m.GroupNum(1).Value)
+	n, _ := strconv.Atoi(rx.Text(m, "1"))
 	return n
 }
 

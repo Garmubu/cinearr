@@ -206,6 +206,7 @@ func (a *App) DeleteSeries(ctx context.Context, id int, deleteFiles bool) error 
 	dc := a.Downloader()
 	for _, d := range s.Downloads {
 		_ = dc.Remove(ctx, d.Hash, true)
+		a.abandon(d.Download)
 	}
 	if deleteFiles {
 		hashes := map[string]bool{}

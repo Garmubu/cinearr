@@ -4,15 +4,17 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
 	"cinearr/internal/i18n"
 )
 
-// What a download may hold. Its videos and its subtitles are imported, a file
-// that can run refuses it (FileRisk), and everything else is ignored: neither
-// imported, nor opened, nor taken for the film.
+// What a download may hold. Its videos and its subtitles are imported, or taken
+// from its RAR archives when it has no video beside them, a file that can run
+// refuses it (FileRisk), and everything else is ignored: neither imported, nor
+// opened, nor taken for the film. The same rules apply to what an archive holds.
 
 // File-type safety lists from Radarr's FileExtensions.
 var (
@@ -111,6 +113,49 @@ func FileRisk(p string, rejected []string) (risk, name string) {
 		return "archive", name
 	}
 	return "", name
+}
+
+// Refusal tells the user why a file of this risk refuses a release, "" when it
+// does not: an archive alone is judged by the caller.
+func Refusal(risk, name string) string {
+	switch risk {
+	case "dangerous":
+		return i18n.Tf("potentially dangerous file: %s", name)
+	case "executable":
+		return i18n.Tf("executable file: %s", name)
+	case "rejected":
+		return i18n.Tf("file with an extension refused in the settings: %s", name)
+	}
+	return ""
+}
+
+// IsSample reports whether a video, by its path in a download (with slashes), is
+// an extract of the film or of the episode: its name says so, or its folder.
+func IsSample(p string) bool {
+	p = strings.ToLower(p)
+	return strings.Contains(path.Base(p), "sample") || strings.HasPrefix(p, "sample/") || strings.Contains(p, "/sample/")
+}
+
+// rarPart is the number of a volume named "film.part01.rar"; the older names are
+// "film.rar" then "film.r00".
+var (
+	rarPart = regexp.MustCompile(`\.part(\d+)\.rar$`)
+	rarNext = regexp.MustCompile(`^\.[rs]\d\d$`)
+)
+
+// RARVolume reports whether a file is, by its name, a volume of a RAR archive, and
+// the one that opens it.
+func RARVolume(name string) (volume, first bool) {
+	ext := Extension(name)
+	if ext != ".rar" {
+		return rarNext.MatchString(ext), false
+	}
+	m := rarPart.FindStringSubmatch(strings.ToLower(strings.TrimRight(name, ". ")))
+	if m == nil {
+		return true, true
+	}
+	n, _ := strconv.Atoi(m[1])
+	return true, n == 1
 }
 
 var extensionSyntax = regexp.MustCompile(`^\.[a-z0-9][a-z0-9_-]{0,15}$`)

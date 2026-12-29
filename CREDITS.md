@@ -20,7 +20,28 @@ The Cinearr player (`packaging/player`) is made of two unmodified programs: [mpv
 
 Other supported players (not included in the executable; VLC and MPC-HC can be downloaded by Cinearr from their official sites, at the user's request): [VLC](https://www.videolan.org/vlc/) (GPL-2.0, VideoLAN), [MPC-HC](https://github.com/clsid2/mpc-hc) (GPL-3.0), [mpv](https://mpv.io) (GPL-2.0+ / LGPL).
 
-The .NET-compatible regular expression engine (`internal/rx`), the HTML/CSS selector engine (`internal/dom`, replacing AngleSharp) and the YAML reader (`internal/yaml`) were written for Cinearr so that the expressions and definitions above run unchanged.
+## Modules compiled into Cinearr
+
+Their complete licences are in `THIRD-PARTY-LICENSES.txt`, joined to every published file (`tools/licenses`).
+
+| Module | License | Used for |
+|---|---|---|
+| `Go` | BSD-3-Clause | The language and its standard library |
+| `github.com/dlclark/regexp2/v2` | MIT | The regular expressions of the projects above and of the indexer definitions: a port of the .NET engine they were written for (`internal/rx`) |
+| `golang.org/x/net` | BSD-3-Clause | The reading of the pages of the sites, corrected as in a browser (`internal/dom`) |
+| `github.com/andybalholm/cascadia` | BSD-2-Clause | The CSS selectors of the indexer definitions (`internal/dom`) |
+| `go.yaml.in/yaml/v4` | Apache-2.0 and MIT | The reading of the indexer definitions (`internal/indexer/cardigann`) |
+| `github.com/nwaples/rardecode/v2` | BSD-2-Clause | The releases in RAR archives (`internal/app/archive.go`) |
+| `github.com/fsnotify/fsnotify` | BSD-3-Clause | The changes in the films and series folders on macOS and Linux (`internal/watch`) |
+| `github.com/huin/goupnp` | BSD-2-Clause | The search of the DLNA televisions and their remote control (`internal/cast`) |
+| `github.com/hashicorp/mdns` | MIT | The search of the Chromecasts (`internal/cast`) |
+| `github.com/miekg/dns` | BSD-3-Clause | Used by mdns |
+| `golang.org/x/sync` | BSD-3-Clause | Used by goupnp |
+| `golang.org/x/sys` | BSD-3-Clause | Used by fsnotify, and by the watch of the folders on Windows (`internal/watch`) |
+
+## Other works
+
+The archives of `internal/app/testdata/rar`, written by RAR itself, are test files of [rarfile](https://github.com/markokr/rarfile) (ISC, Marko Kreen).
 
 The presentation page (`site/`) uses the font [Archivo](https://github.com/Omnibus-Type/Archivo) (SIL Open Font License 1.1, `site/fonts/OFL.txt`), which is not part of the application.
 

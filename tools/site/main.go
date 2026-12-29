@@ -237,7 +237,7 @@ func content(l language, all []language, base string, stable, beta *update.Relea
 	if beta != nil {
 		p.Credits = append(p.Credits, credit{Beta: true, Link: releasePage(beta), Role: t("In beta"),
 			Name: l.tf("Version %s", beta.Version()),
-			Text: t("Files checked more closely: a fake video is refused, and only the film and its subtitles enter the library. The downloads page also shows how much you have shared, and which site each torrent comes from.")})
+			Text: t("Send a film to a television or a Chromecast. Releases in RAR archives are extracted, the library follows the changes in your folders, and files are checked more closely: a fake video is refused.")})
 	}
 
 	get := func(label, asset string) file {

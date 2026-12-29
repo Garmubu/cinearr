@@ -2,7 +2,6 @@ package store
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"slices"
 	"sort"
 
@@ -40,7 +39,7 @@ func (s *Store) saveMoviesLocked() error {
 		list = append(list, m)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].TmdbID < list[j].TmdbID })
-	return writeJSON(filepath.Join(s.dir, "library.json"), list)
+	return s.save("library.json", list)
 }
 
 // PutMovie inserts or replaces a movie.
@@ -113,7 +112,7 @@ func cloneSeries(x *model.Series) model.Series {
 	}
 	c.Downloads = make([]model.SeriesDownload, len(x.Downloads))
 	for i, d := range x.Downloads {
-		d.Episodes = slices.Clone(d.Episodes)
+		d.Episodes, d.Placing = slices.Clone(d.Episodes), slices.Clone(d.Placing)
 		c.Downloads[i] = d
 	}
 	return c
@@ -128,6 +127,7 @@ func cloneMovie(m *model.Movie) model.Movie {
 	c.File = cloneFile(m.File)
 	if m.Download != nil {
 		d := *m.Download
+		d.Placing = slices.Clone(d.Placing)
 		c.Download = &d
 	}
 	return c
@@ -157,7 +157,7 @@ func (s *Store) saveSeriesLocked() error {
 		list = append(list, x)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].TmdbID < list[j].TmdbID })
-	return writeJSON(filepath.Join(s.dir, "series.json"), list)
+	return s.save("series.json", list)
 }
 
 // PutSeries inserts or replaces a series.

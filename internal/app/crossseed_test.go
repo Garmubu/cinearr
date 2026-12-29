@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -169,14 +170,15 @@ func (l testLog) Write(p []byte) (int, error) {
 }
 
 // freePort returns a port free in TCP and in UDP: Windows keeps some of them
-// in UDP only.
+// in UDP only. It is drawn at random, so that no connection takes it before
+// the client opens it.
 func freePort() int {
-	for range 50 {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
+	for range 200 {
+		port := 20000 + rand.IntN(28000) // below the ports given to the outgoing connections
+		ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 		if err != nil {
-			break
+			continue
 		}
-		port := ln.Addr().(*net.TCPAddr).Port
 		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: port})
 		ln.Close()
 		if err == nil {

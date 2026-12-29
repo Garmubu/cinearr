@@ -335,18 +335,21 @@ type Report struct {
 	Warnings    []string `json:"warnings"`
 	VideoFiles  int      `json:"videoFiles"`
 	LargestFile string   `json:"largestFile"`
+	// Archived: the video is in RAR archives, read at import.
+	Archived bool `json:"archived"`
 }
 
 // Inspect applies the rules of quality.FileRisk to a file list and adds
 // checks against common fakes (no video, tiny video, video "sample" only,
 // double extensions such as movie.mkv.exe). rejected are the extensions
 // refused by the user (".iso"). The files that are neither videos nor risks
-// are ignored, as at import (app.scanDownload).
+// are ignored, as at import (app.scanDownload). What RAR archives hold is only
+// known then: a torrent without another video is taken for them.
 func Inspect(files []File, rejected []string) Report {
 	r := Report{OK: true}
 	var largest int64
-	var videoBytes, total int64
-	hasArchive := false
+	var videoBytes, rarBytes, total int64
+	hasArchive, hasRAR := false, false
 	refuse := func(msg string) {
 		if !slices.Contains(r.Problems, msg) { // a folder is named once
 			r.Problems = append(r.Problems, msg)
@@ -355,16 +358,15 @@ func Inspect(files []File, rejected []string) Report {
 	for _, f := range files {
 		total += f.Size
 		risk, name := quality.FileRisk(f.Path, rejected)
-		switch risk {
-		case "dangerous":
-			refuse(i18n.Tf("potentially dangerous file: %s", name))
-		case "executable":
-			refuse(i18n.Tf("executable file: %s", name))
-		case "rejected":
-			refuse(i18n.Tf("file with an extension refused in the settings: %s", name))
-		case "archive":
+		if msg := quality.Refusal(risk, name); msg != "" {
+			refuse(msg)
+		} else if risk == "archive" {
 			hasArchive = true
 			r.Warnings = append(r.Warnings, i18n.Tf("archive to extract: %s", name))
+			if volume, first := quality.RARVolume(name); volume {
+				rarBytes += f.Size
+				hasRAR = hasRAR || first
+			}
 		}
 		lower := strings.ToLower(name)
 		// double extension "film.mkv.exe" / "film.mp4.lnk"
@@ -374,7 +376,7 @@ func Inspect(files []File, rejected []string) Report {
 				refuse(i18n.Tf("misleading double extension: %s", name))
 			}
 		}
-		if quality.IsDownloadVideo(name) && !strings.Contains(lower, "sample") {
+		if quality.IsDownloadVideo(name) && !quality.IsSample(f.Path) {
 			r.VideoFiles++
 			videoBytes += f.Size
 			if f.Size > largest {
@@ -385,13 +387,16 @@ func Inspect(files []File, rejected []string) Report {
 	}
 	if len(files) > 0 && r.VideoFiles == 0 {
 		// decided on the files, not on the translated warnings
-		if hasArchive {
+		switch {
+		case hasRAR:
+			r.Archived, videoBytes, largest = true, rarBytes, rarBytes
+		case hasArchive:
 			r.Problems = append(r.Problems, i18n.T("no video: the content is an archive (often a password trap)"))
-		} else {
+		default:
 			r.Problems = append(r.Problems, i18n.T("no video file in the torrent"))
 		}
 	}
-	if r.VideoFiles > 0 && largest < 50<<20 {
+	if (r.VideoFiles > 0 || r.Archived) && largest < 50<<20 {
 		r.Problems = append(r.Problems, i18n.T("the main video file is smaller than 50 MB: probably a fake"))
 	}
 	if total > 0 && videoBytes > 0 && float64(videoBytes)/float64(total) < 0.5 {

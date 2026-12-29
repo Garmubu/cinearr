@@ -77,7 +77,7 @@ function episodeLanguages(e) {
 function epStatus(e, d, can) {
   if (d) {
     const p = Math.floor((d.progress || 0) * 100);
-    if (d.importing || e.status === 'importing') return `<span class="badge importing">${esc(t('Importing'))}</span>`;
+    if (d.importing || e.status === 'importing') return `<span class="badge importing">${esc(d.extracting ? t('Extracting…') : t('Importing'))}</span>`;
     const st = d.state && d.state !== 'downloading' && DL_STATE()[d.state] ? DL_STATE()[d.state] : t('Downloading');
     const cls = d.state === 'error' ? 'failed' : d.state && d.state !== 'downloading' ? 'wanted' : 'downloading';
     return `<span class="badge ${cls}">${esc(st)} ${p} %</span>`;
@@ -132,8 +132,9 @@ function viewSeries(v, id) {
       if (e.file) {
         acts.push(canPlay() ? `<button class="primary play-btn" data-act="ep-play" ${attrs}>${ICON.play}${esc(t('Play'))}</button>`
           : `<a class="btn primary play-btn" href="/api/series/${s.tmdbId}/file?season=${e.season}&amp;episode=${e.number}" download title="${esc(t('Download the file'))}">${ICON.downloads}${esc(t('File'))}</a>`);
+        acts.push(castButton('ep-cast', attrs, true));
         acts.push(`<button data-act="ep-subs" ${attrs} title="${esc(t('Search subtitles'))}">${ICON.sub}${esc(t('Subtitles'))}</button>`);
-      } else if (d && d.checked && (d.progress || 0) > 0.03 && canPlay()) {
+      } else if (d && d.checked && !d.archived && (d.progress || 0) > 0.03 && canPlay()) {
         acts.push(`<button class="play-btn" data-act="ep-play-live" ${attrs} title="${esc(t('Play while downloading'))}">${ICON.play}${esc(t('Play'))}</button>`);
       }
       if (can) acts.push(`<button class="ghost" data-act="ep-manual" ${attrs} title="${esc(t('Manual search'))}" aria-label="${esc(t('Manual search'))}">${ICON.list}</button>`);
@@ -155,7 +156,7 @@ function viewSeries(v, id) {
     }).join('');
     const dls = (s.downloads || []).map((d) => {
       const p = Math.floor((d.progress || 0) * 100);
-      const st = d.importing ? t('Importing…') : `${p} % · ${speed(d.dlSpeed)} · ${eta(d.eta)}`;
+      const st = d.extracting ? t('Extracting…') : d.importing ? t('Importing…') : `${p} % · ${speed(d.dlSpeed)} · ${eta(d.eta)}`;
       return `<div class="item"><div class="grow"><div class="row"><b>${esc(d.label)}</b><span class="tag q">${esc(d.qualityName || '')}</span>
         ${d.state && d.state !== 'downloading' && DL_STATE()[d.state] ? `<span class="tag ${d.state === 'error' ? 'r' : ''}">${esc(DL_STATE()[d.state])}</span>` : ''}<span class="spacer"></span><span class="muted">${esc(st)}</span></div>
         <div class="progress" style="margin:8px 0 6px"><i style="width:${p}%"></i></div><div class="det rel-title">${esc(d.releaseTitle)}</div></div>
@@ -191,7 +192,7 @@ function viewSeries(v, id) {
           <button data-act="ep-manual-sel" ${nSel === 1 ? '' : 'disabled'} title="${esc(t('Select a single episode'))}">${ICON.list}${esc(t('Manual search'))}</button>
           ${cur > 0 ? `<button class="ghost" data-act="season-manual" title="${esc(t('Manual search of the whole season, season packs included'))}">${ICON.list}${esc(t('Season packs'))}</button>` : ''}
           ${selectable.length ? `<button class="ghost" data-act="season-watched" data-n="${cur}" data-on="${seasonWatched ? '' : '1'}">${ICON.check}${esc(seasonWatched ? t('Mark the season as not watched') : t('Mark the season as watched'))}</button>` : ''}
-          ${csOn() && eps.some((e) => e.file?.torrentHash) ? `<button class="ghost" data-act="cs-search" data-series="${id}" data-season="${cur}">${ICON.refresh}${esc(t('Find where to share'))}</button>` : ''}
+          ${csOn() && eps.some((e) => e.file?.torrentHash && !e.file.archived) ? `<button class="ghost" data-act="cs-search" data-series="${id}" data-season="${cur}">${ICON.refresh}${esc(t('Find where to share'))}</button>` : ''}
         </div>
         ${eps.length ? `<div class="card" style="padding:4px 0"><div class="scroll"><table class="eps"><thead><tr><th></th><th>#</th><th>${esc(t('Title'))}</th><th>${esc(t('Aired'))}</th><th>${esc(t('Status'))}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>` :
           `<div class="empty"><h2>${esc(t('No episode listed for this season yet'))}</h2></div>`}
@@ -314,6 +315,12 @@ Object.assign(actions, {
     // the list of the episode panel when it is open (the quick button of the row uses it too)
     const q = subQuery(`ep-sub-${el.dataset.season}-${el.dataset.episode}`);
     startPlayer(`/series/${movieId()}/play?season=${el.dataset.season}&episode=${el.dataset.episode}${q ? '&' + q : ''}`, t('Playback started in the player'));
+  },
+  'ep-cast': (el) => {
+    const e = seriesCache[movieId()]?.seasons?.find((x) => x.number === +el.dataset.season)?.episodes.find((x) => x.number === +el.dataset.episode);
+    if (!e) return;
+    castModal({ path: `/series/${movieId()}`, query: `season=${e.season}&episode=${e.number}`, title: `${seriesCache[movieId()].title} · ${epLabel(e.season, e.number)}`,
+      subs: e.subtitles, embedded: e.file?.embedded, pick: `ep-sub-${e.season}-${e.number}` });
   },
   'ep-play-live': (el) => startPlayer(`/series/${movieId()}/play?live=1&season=${el.dataset.season}&episode=${el.dataset.episode}`, t('Playing the file being downloaded')),
   'ep-subs': (el) => subtitleModal(`/series/${movieId()}/subtitles?season=${el.dataset.season}&episode=${el.dataset.episode}`, t('Subtitles · {label}', { label: epLabel(+el.dataset.season, +el.dataset.episode) })),

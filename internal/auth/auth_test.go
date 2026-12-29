@@ -161,3 +161,124 @@ func TestAPIKey(t *testing.T) {
 		t.Fatal("key still valid")
 	}
 }
+
+// damaged gives the content of an account file after a power cut.
+func damaged(b []byte) map[string][]byte {
+	return map[string][]byte{"emptied": nil, "cut": b[:len(b)/2], "zeros": make([]byte, len(b)), "nothing in it": []byte("{}"), "null": []byte("null")}
+}
+
+// TestDamagedAccount: an account that cannot be read is that of its previous
+// version or, without one, no account at all: never admin / admin again.
+func TestDamagedAccount(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, File)
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Change("", "jean", "the first password", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Change("the first password", "jean", "the second password", ""); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range damaged(b) {
+		t.Run(name, func(t *testing.T) {
+			if err := os.WriteFile(path, content, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			m, err := Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m.Recovered == nil || !m.Recovered.Previous || m.Public().DefaultLogin || m.MustChange() {
+				t.Errorf("%+v, %+v", m.Recovered, m.Public())
+			}
+			for _, c := range []struct {
+				user, password string
+				ok             bool
+			}{{"jean", "the second password", true}, {"jean", "the first password", false}, {DefaultUser, DefaultPassword, false}} {
+				if _, _, err := m.Login(c.user, c.password, c.password, false); (err == nil) != c.ok {
+					t.Errorf("%s / %s: %v", c.user, c.password, err)
+				}
+			}
+		})
+	}
+	for name, content := range damaged(b) {
+		t.Run(name+", alone", func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, File)
+			if err := os.WriteFile(path, content, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for range 2 { // the second start is refused as the first one
+				if m, err := Open(dir); err == nil || m != nil || !strings.Contains(err.Error(), "-reset-password") {
+					t.Fatalf("opened: %v", err)
+				}
+				if got, err := os.ReadFile(path); err != nil || string(got) != string(content) {
+					t.Fatalf("the file became %q, %v", got, err)
+				}
+			}
+			if err := Reset(dir); err != nil {
+				t.Fatal(err)
+			}
+			if m, err := Open(dir); err != nil || !m.MustChange() || m.Recovered != nil {
+				t.Errorf("after the reset: %v", err)
+			}
+		})
+	}
+}
+
+// TestNothingComesBack: the previous version of the file never holds a password,
+// a key or an account that was replaced.
+func TestNothingComesBack(t *testing.T) {
+	dir := t.TempDir()
+	m, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lose := func() *Manager {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, File), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		m, err := Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if err := m.Change("", "jean", "a long password", ""); err != nil {
+		t.Fatal(err)
+	}
+	if m = lose(); m.MustChange() {
+		t.Error("admin / admin is back")
+	}
+	old, err := m.NewAPIKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := m.NewAPIKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m = lose(); m.CheckAPIKey(old) || !m.CheckAPIKey(key) {
+		t.Error("the API key replaced is back")
+	}
+	if err := m.RemoveAPIKey(); err != nil {
+		t.Fatal(err)
+	}
+	if m = lose(); m.CheckAPIKey(key) {
+		t.Error("the API key removed is back")
+	}
+	if err := Reset(dir); err != nil {
+		t.Fatal(err)
+	}
+	if m = lose(); !m.MustChange() {
+		t.Error("the account before the reset is back")
+	}
+}

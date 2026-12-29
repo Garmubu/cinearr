@@ -83,13 +83,13 @@ func anidexParse(ix *Indexer, page string, cats catMap) []model.Release {
 	for _, row := range rows {
 		text := func(selector string) string {
 			if n, _ := dom.QuerySelector(row, selector); n != nil {
-				return strings.TrimSpace(n.TextContent())
+				return strings.TrimSpace(dom.Text(n))
 			}
 			return ""
 		}
 		attr := func(selector, name string) string {
 			if n, _ := dom.QuerySelector(row, selector); n != nil {
-				v, _ := n.Attr(name)
+				v, _ := dom.Attr(n, name)
 				return strings.TrimSpace(v)
 			}
 			return ""

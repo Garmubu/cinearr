@@ -72,6 +72,9 @@ for arch in "$@"; do
 	mounted="$work/image"
 	mkdir -p "$mounted"
 	hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mounted" "$dmg"
+	for f in LICENSE THIRD-PARTY-LICENSES.txt; do
+		[ -s "$mounted/Cinearr.app/Contents/Resources/$f" ] || { echo "::error::no $f in the image"; exit 1; }
+	done
 	engine="$mounted/Cinearr.app/Contents/Helpers/Cinearr Player.app/Contents/MacOS/cinearr-player"
 	if [ "$arch" = arm64 ] && [ "$(uname -m)" != arm64 ] || [ "$arch" = amd64 ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
 		echo "::notice::The $label player was not tried: this machine cannot run it."

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,31 +24,57 @@ import (
 	"cinearr/internal/tmdb"
 )
 
-// redactSettings replaces secrets (and identifiers) in a JSON value.
-func redactSettings(v any) any {
+// redacted returns a copy of a JSON value without its secrets: the name of
+// a field may tell them, and every text is cleaned like a line of the log.
+func redacted(r diag.Redactor, name string, v any) any {
 	switch x := v.(type) {
 	case map[string]any:
-		out := map[string]any{}
+		out := make(map[string]any, len(x))
 		for k, val := range x {
-			lk := strings.ToLower(k)
-			if s, ok := val.(string); ok && s != "" && (diag.IsSecret(k) || strings.Contains(lk, "user") || strings.Contains(lk, "login") || strings.Contains(lk, "email")) {
-				out[k] = fmt.Sprintf("*** (%d characters)", len(s))
-				continue
+			field := k
+			if name == "settings" { // those of an indexer, a list or a provider
+				field = "settings." + k
 			}
-			out[k] = redactSettings(val)
+			out[k] = redacted(r, field, val)
 		}
 		return out
 	case []any:
 		out := make([]any, len(x))
 		for i, e := range x {
-			out[i] = redactSettings(e)
+			out[i] = redacted(r, name, e)
 		}
 		return out
+	case string:
+		return r.Value(name, x)
 	}
 	return v
 }
 
-func (s *Server) diagnosticInfo() string {
+// usual are the names of accounts and the passwords that say nothing: an
+// address may hold these words for another reason.
+var usual = regexp.MustCompile(`(?i)^(?:.{0,2}|true|false|admin|transmission|qbittorrent|deluge|utorrent|jackett|prowlarr|radarr|sonarr|cinearr)$`)
+
+// addSecrets lists the values of the settings that their name tells to be
+// secret: an address may hold them too, such as the name of an account in
+// the path of a torrent client.
+func addSecrets(known map[string]bool, name string, v any) {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, val := range x {
+			addSecrets(known, k, val)
+		}
+	case []any:
+		for _, e := range x {
+			addSecrets(known, name, e)
+		}
+	case string:
+		if diag.IsSecret(name) && !usual.MatchString(x) {
+			known[x] = true
+		}
+	}
+}
+
+func (s *Server) diagnosticInfo(r diag.Redactor) string {
 	st := s.App.Store.Settings()
 	var b strings.Builder
 	fmt.Fprintf(&b, "Cinearr %s\nDate: %s\n", Version, time.Now().Format(time.RFC3339))
@@ -66,7 +93,7 @@ func (s *Server) diagnosticInfo() string {
 		b.WriteString("Window: nothing to draw it\n")
 	}
 	last, syncErr := s.App.SyncStatus()
-	fmt.Fprintf(&b, "Torrent client: %s %s, last contact %s, error: %q\n", dlclient.Name(st.Client.Kind), diag.RedactURL(st.Client.URL), last.Format(time.RFC3339), syncErr)
+	fmt.Fprintf(&b, "Torrent client: %s %s, last contact %s, error: %q\n", dlclient.Name(st.Client.Kind), r.URL(st.Client.URL), last.Format(time.RFC3339), syncErr)
 	fmt.Fprintf(&b, "TMDB configured: %v, built-in key: %v (language %s)\n", st.TMDBKey != "", tmdb.BuiltinKey != "", st.Language)
 	for _, p := range app.KeyProblems(st) {
 		fmt.Fprintf(&b, "Built-in key refused: %s\n", p.Service)
@@ -75,7 +102,7 @@ func (s *Server) diagnosticInfo() string {
 	fmt.Fprintf(&b, "Library: %s, series: %s, import %s\n", st.LibraryPath, st.SeriesPath, st.ImportMode)
 	fmt.Fprintf(&b, "Indexers: %d\n", len(st.Indexers))
 	for _, c := range st.Indexers {
-		fmt.Fprintf(&b, "  - %s [%s %s] enabled=%v priority=%d url=%s\n", c.Name, c.Kind, c.DefinitionID, c.Enabled, c.Priority, diag.RedactURL(c.BaseURL))
+		fmt.Fprintf(&b, "  - %s [%s %s] enabled=%v priority=%d url=%s\n", c.Name, c.Kind, c.DefinitionID, c.Enabled, c.Priority, r.URL(c.BaseURL))
 	}
 	counts := map[string]int{}
 	for _, m := range s.App.Store.Movies() {
@@ -103,17 +130,22 @@ func (s *Server) diagnostic(w http.ResponseWriter, r *http.Request) {
 			_, _ = f.Write(data)
 		}
 	}
+	// every file goes through the same cleaning
+	settings := plainJSON(s.App.Store.Settings())
+	clean := diag.Redactor{Known: map[string]bool{}}
+	addSecrets(clean.Known, "", settings)
+	addText := func(n, text string) { add(n, []byte(redactLog(clean, text))) }
 	addJSON := func(n string, v any) {
-		b, _ := json.MarshalIndent(v, "", "  ")
+		b, _ := json.MarshalIndent(redacted(clean, "", plainJSON(v)), "", "  ")
 		add(n, b)
 	}
 	dir := s.App.Store.Dir()
 
-	add("info.txt", []byte(s.diagnosticInfo()))
+	addText("info.txt", s.diagnosticInfo(clean))
 
 	for _, f := range []string{diag.PrevLogFile, diag.LogFile} {
 		if b, err := os.ReadFile(filepath.Join(dir, f)); err == nil {
-			add(f, []byte(redactLog(string(b))))
+			addText(f, string(b))
 		}
 	}
 	crashes, _ := filepath.Glob(filepath.Join(dir, "crash*.log"))
@@ -123,14 +155,11 @@ func (s *Server) diagnostic(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, f := range crashes {
 		if b, err := os.ReadFile(f); err == nil && len(b) > 0 {
-			add(filepath.Base(f), []byte(redactLog(string(b))))
+			addText(filepath.Base(f), string(b))
 		}
 	}
 
-	var settings any
-	raw, _ := json.Marshal(s.App.Store.Settings())
-	_ = json.Unmarshal(raw, &settings)
-	addJSON("settings.json", redactSettings(settings))
+	addJSON("settings.json", settings)
 
 	type movieSummary struct {
 		TmdbID  int    `json:"tmdbId"`
@@ -184,12 +213,19 @@ func (s *Server) diagnostic(w http.ResponseWriter, r *http.Request) {
 	diag.Printf("[diag] diagnostic exported (%s)", name)
 }
 
-func redactLog(s string) string {
+// plainJSON returns v as decoded JSON: a copy, that can be changed.
+func plainJSON(v any) (out any) {
+	b, _ := json.Marshal(v)
+	_ = json.Unmarshal(b, &out)
+	return out
+}
+
+func redactLog(r diag.Redactor, s string) string {
 	var b strings.Builder
 	sc := bufio.NewScanner(strings.NewReader(s))
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	for sc.Scan() {
-		b.WriteString(diag.RedactText(sc.Text()))
+		b.WriteString(r.Text(sc.Text()))
 		b.WriteByte('\n')
 	}
 	return b.String()

@@ -1,10 +1,10 @@
 package bt
 
 import (
-	"os"
 	"path/filepath"
 	"time"
 
+	"cinearr/internal/safefile"
 	"cinearr/internal/torrent"
 )
 
@@ -172,7 +172,7 @@ func (r *runner) metadataPiece(p *peer, i int, data []byte) bool {
 	r.t.meta, r.t.name = m, m.Name
 	r.s.dirty = true
 	r.s.mu.Unlock()
-	if err := os.WriteFile(filepath.Join(r.s.dir, m.HexHash()+".torrent"), m.TorrentFile(), 0o644); err != nil {
+	if err := safefile.Write(filepath.Join(r.s.dir, m.HexHash()+".torrent"), m.TorrentFile()); err != nil {
 		r.s.logf("[bt] metadata not saved: %v", err)
 	}
 	r.s.logf("[bt] %s: metadata received", m.Name)

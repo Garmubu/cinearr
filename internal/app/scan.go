@@ -2,10 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -15,14 +18,73 @@ import (
 	"cinearr/internal/model"
 	"cinearr/internal/parser"
 	"cinearr/internal/quality"
-	"cinearr/internal/store"
+	"cinearr/internal/safefile"
 )
 
 // Library scan (Radarr's and Sonarr's "rescan", Jellyfin's "scan library"):
-// the films and series folders are read at each launch and on demand, so
-// files added, moved or deleted by hand are taken into account. The films
-// folder may hold one folder per film ("Title (Year)/…") or the videos
-// directly; the series folder holds one folder per series.
+// the films and series folders are read at each launch and on demand, and what
+// changes there while Cinearr runs (watch.go), so files added, moved or deleted
+// by hand are taken into account. The films folder may hold one folder per film
+// ("Title (Year)/…") or the videos directly; the series folder holds one folder
+// per series.
+
+// entries are the only films or series of a library folder that a scan reads, by the
+// name of their folder in it, or of their file (pathKey): those that changed
+// (watch.go). nil stands for all of them.
+type entries map[string]bool
+
+// hold reports whether the file p of the folder root is, or was, in one of them.
+func (e entries) hold(root, p string) bool {
+	if e == nil {
+		return true
+	}
+	p, ok := rebase(p, root, root)
+	rel, err := filepath.Rel(root, p)
+	if !ok || err != nil {
+		return false
+	}
+	name, _, inFolder := strings.Cut(pathKey(rel), string(filepath.Separator))
+	if e[name] || inFolder {
+		return e[name]
+	}
+	for changed := range e { // a subtitle of a film that has no folder
+		if strings.HasPrefix(changed, strings.TrimSuffix(name, filepath.Ext(name))+".") {
+			return true
+		}
+	}
+	return false
+}
+
+// unplugged reports whether the library folder root is that of a disk that is not
+// connected: it is there, empty, while the library has files in it. When it held
+// something since Cinearr started, it is the user who emptied it.
+func (a *App) unplugged(root string) bool {
+	if !emptyFolder(root) || a.seenFull(root) {
+		return false
+	}
+	files, _, _ := a.libraryFiles()
+	return slices.ContainsFunc(files, func(p string) bool { return within(p, root) })
+}
+
+// seenFull reports whether the folder root is the one that held something since Cinearr
+// started, and not another one that took its place.
+func (a *App) seenFull(root string) bool {
+	a.mu.Lock()
+	seen := a.folders[root]
+	a.mu.Unlock()
+	fi, err := os.Stat(root)
+	return seen != nil && err == nil && os.SameFile(seen, fi)
+}
+
+func emptyFolder(p string) bool {
+	d, err := os.Open(p)
+	if err != nil {
+		return true
+	}
+	defer d.Close()
+	_, err = d.Readdirnames(1)
+	return errors.Is(err, io.EOF)
+}
 
 // ScanReport sums up the last scan.
 type ScanReport struct {
@@ -74,28 +136,41 @@ func (a *App) StartScan() bool {
 	return true
 }
 
-// reportRecovery records the data files that could not be read at
-// startup (see store.Open): the library ones are rebuilt by the scan.
-func (a *App) reportRecovery() {
-	for _, rc := range a.Store.Recovered() {
-		a.Log.Printf("[store] %s could not be read: %s", rc.File, diag.RedactText(rc.Err))
-		if rc.File == "library.json" || rc.File == "series.json" {
-			f, args := recoveryText(rc)
-			a.record(model.HistoryEvent{Kind: "warning"}, f, args...)
-		}
+// ReportRecovery records in the history a data file that could not be read (nil:
+// it was).
+func (a *App) ReportRecovery(rc *safefile.Recovery) {
+	if rc == nil {
+		return
 	}
+	a.Log.Printf("[store] %s could not be read: %s", rc.File, diag.RedactText(rc.Err))
+	f, args := recoveryText(*rc)
+	a.record(model.HistoryEvent{Kind: "warning"}, f, args...)
 }
 
-// recoveryText explains a damaged library file, for the history and the
-// report of the scan.
-func recoveryText(rc store.Recovery) (string, []any) {
-	if rc.Aside != "" {
+// recoveryText tells what became of a damaged data file, for the history and,
+// for the library, the report of the scan that rebuilds it.
+func recoveryText(rc safefile.Recovery) (string, []any) {
+	library := rc.File == "library.json" || rc.File == "series.json"
+	switch {
+	case rc.Previous && rc.Aside != "":
+		return "%s could not be read: its previous version is used (damaged file kept as %s)", []any{rc.File, rc.Aside}
+	case rc.Previous:
+		return "%s could not be read: its previous version is used", []any{rc.File}
+	case library && rc.Aside != "":
 		return "%s could not be read: %d entries recovered, the rest is rebuilt from the folders (damaged file kept as %s)", []any{rc.File, rc.Kept, rc.Aside}
+	case library:
+		return "%s could not be read: %d entries recovered, the rest is rebuilt from the folders", []any{rc.File, rc.Kept}
+	case rc.File == "settings.json" && rc.Aside != "":
+		return "%s could not be read: the setup wizard starts again (damaged file kept as %s)", []any{rc.File, rc.Aside}
+	case rc.Aside != "":
+		return "%s could not be read: %d entries recovered (damaged file kept as %s)", []any{rc.File, rc.Kept, rc.Aside}
 	}
-	return "%s could not be read: %d entries recovered, the rest is rebuilt from the folders", []any{rc.File, rc.Kept}
+	return "%s could not be read", []any{rc.File}
 }
 
 func (a *App) scanLibrary(ctx context.Context) ScanReport {
+	a.scanning.Lock()
+	defer a.scanning.Unlock()
 	var r ScanReport
 	for _, rc := range a.Store.Recovered() {
 		if rc.File == "library.json" || rc.File == "series.json" {
@@ -105,10 +180,10 @@ func (a *App) scanLibrary(ctx context.Context) ScanReport {
 	}
 	st := a.Store.Settings()
 	if st.LibraryPath != "" {
-		a.scanFilms(ctx, st.LibraryPath, &r)
+		a.scanFilms(ctx, st.LibraryPath, nil, &r)
 	}
 	if st.SeriesPath != "" {
-		a.scanSeries(ctx, st.SeriesPath, &r)
+		a.scanSeries(ctx, st.SeriesPath, nil, &r)
 	}
 	sort.Strings(r.Unknown)
 	return r
@@ -203,7 +278,7 @@ func libraryVideos(dir string) []video {
 			return nil
 		}
 		base := strings.ToLower(d.Name())
-		if hidden(base) || strings.HasSuffix(base, ".partial") || extrasFile.MatchString(base) ||
+		if hidden(base) || strings.HasSuffix(base, partialExt) || extrasFile.MatchString(base) ||
 			!quality.IsMediaExtension(filepath.Ext(base)) {
 			return nil
 		}
@@ -211,7 +286,7 @@ func libraryVideos(dir string) []video {
 		if err != nil || (strings.Contains(base, "sample") && fi.Size() < 400<<20) {
 			return nil
 		}
-		out = append(out, video{p, fi.Size()})
+		out = append(out, video{path: p, size: fi.Size()})
 		return nil
 	})
 	return out

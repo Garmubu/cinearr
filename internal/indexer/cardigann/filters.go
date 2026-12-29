@@ -35,12 +35,12 @@ func ApplyFilters(data string, filters []FilterBlock, vars Vars) (string, error)
 				return "", err
 			}
 			if m := re.FindStringMatch(data); m != nil {
-				data = m.GroupNum(1).Value
+				data = rx.Text(m, "1")
 			} else {
 				data = ""
 			}
 		case "re_replace":
-			a := f.ArgList()
+			a := f.Args
 			if len(a) < 2 {
 				return "", fmt.Errorf("re_replace needs 2 arguments")
 			}
@@ -54,7 +54,7 @@ func ApplyFilters(data string, filters []FilterBlock, vars Vars) (string, error)
 			}
 			data = re.ReplaceAllString(data, repl)
 		case "split":
-			a := f.ArgList()
+			a := f.Args
 			if len(a) < 2 || a[0] == "" {
 				return "", fmt.Errorf("split needs 2 arguments")
 			}
@@ -71,7 +71,7 @@ func ApplyFilters(data string, filters []FilterBlock, vars Vars) (string, error)
 			}
 			data = parts[pos]
 		case "replace":
-			a := f.ArgList()
+			a := f.Args
 			if len(a) < 2 {
 				return "", fmt.Errorf("replace needs 2 arguments")
 			}
@@ -149,7 +149,7 @@ func ApplyFilters(data string, filters []FilterBlock, vars Vars) (string, error)
 			}
 			data = parser.RemoveAccent(data)
 		case "jsonjoinarray":
-			a := f.ArgList()
+			a := f.Args
 			if len(a) < 2 {
 				return "", fmt.Errorf("jsonjoinarray needs 2 arguments")
 			}

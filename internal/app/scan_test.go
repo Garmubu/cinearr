@@ -177,7 +177,9 @@ func TestRebuildDamagedLibrary(t *testing.T) {
 		t.Fatalf("Open refused the damaged library: %v", err)
 	}
 	a := New(st, log.New(io.Discard, "", 0))
-	a.reportRecovery()
+	for _, rc := range st.Recovered() {
+		a.ReportRecovery(&rc)
+	}
 	a.StartScan()
 	for i := 0; i < 100 && a.LastScan().Running; i++ {
 		time.Sleep(20 * time.Millisecond)
@@ -294,7 +296,7 @@ func TestScanYearOfFolder(t *testing.T) {
 	_ = st.SaveSettings(s)
 	scan := func() ScanReport {
 		var r ScanReport
-		a.scanFilms(context.Background(), films, &r)
+		a.scanFilms(context.Background(), films, nil, &r)
 		return r
 	}
 	rename := func(from, to string) {

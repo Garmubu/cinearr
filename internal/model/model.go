@@ -105,6 +105,7 @@ type MovieFile struct {
 	Languages    []string  `json:"languages,omitempty"`
 	Imported     time.Time `json:"imported"`
 	TorrentHash  string    `json:"torrentHash,omitempty"` // still seeding in qBittorrent
+	Archived     bool      `json:"archived,omitempty"`    // the torrent holds it in RAR archives
 	// Embedded are the subtitle tracks inside the video; TracksRead tells
 	// that the video was read (it may have none).
 	Embedded   []EmbeddedSubtitle `json:"embedded,omitempty"`
@@ -147,6 +148,21 @@ type Download struct {
 	Uploaded   *int64   `json:"uploaded,omitempty"` // in all
 	Ratio      *float64 `json:"ratio,omitempty"`
 	Checked    bool     `json:"checked"` // file list verified for dangerous content
+	// Archived: its videos are in RAR archives, read and extracted (Extracting)
+	// by the import; nothing can be played before.
+	Archived   bool `json:"archived,omitempty"`
+	Extracting bool `json:"extracting,omitempty"`
+	// Placing are the videos that its import puts in the library, noted
+	// before: an import that is interrupted is finished from there.
+	Placing []Placement `json:"placing,omitempty"`
+}
+
+// Placement is a video of a download and its place in the library.
+type Placement struct {
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Size    int64  `json:"size"`
+	Archive string `json:"archive,omitempty"` // that From is in: it never leaves it
 }
 
 // SubtitleFile is a subtitle saved next to the movie file.

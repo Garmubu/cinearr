@@ -100,7 +100,7 @@ func (ix *Indexer) loginRefused(resp *http.Response, message string) error {
 // find gives the text of the first element of a selector, "" without any.
 func find(n *dom.Node, selector string) string {
 	if e, _ := dom.QuerySelector(n, selector); e != nil {
-		return strings.TrimSpace(e.TextContent())
+		return strings.TrimSpace(dom.Text(e))
 	}
 	return ""
 }
@@ -108,7 +108,7 @@ func find(n *dom.Node, selector string) string {
 // findAttr gives an attribute of the first element of a selector.
 func findAttr(n *dom.Node, selector, name string) string {
 	if e, _ := dom.QuerySelector(n, selector); e != nil {
-		v, _ := e.Attr(name)
+		v, _ := dom.Attr(e, name)
 		return strings.TrimSpace(v)
 	}
 	return ""

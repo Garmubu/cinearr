@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -37,24 +36,24 @@ func mapEpisodeFiles(videos []video, s model.Series, d model.SeriesDownload) map
 		seasons[k.Season] = true
 	}
 	for _, v := range videos {
-		base := filepath.Base(v.path)
-		pe := decision.ReadEpisode(base, s, single(d.Episodes))
-		if pe == nil || len(pe.Episodes) == 0 {
-			// the folder may carry the numbers ("S02E05/file.mkv")
-			pe = decision.ReadEpisode(filepath.Base(filepath.Dir(v.path)), s, single(d.Episodes))
-		}
-		if pe != nil && len(pe.Episodes) > 0 {
+		numbered := false
+		for _, name := range numberedNames(v.path, v.archive) {
+			pe := decision.ReadEpisode(name, s, single(d.Episodes))
+			if pe == nil || len(pe.Episodes) == 0 {
+				continue
+			}
 			for _, e := range pe.Episodes {
 				if k := (model.EpisodeKey{Season: pe.Season, Episode: e}); wanted[k] {
 					out[k] = v.path
 				}
 			}
+			numbered = true
+			break
+		}
+		if numbered || len(seasons) != 1 {
 			continue
 		}
-		if len(seasons) != 1 {
-			continue
-		}
-		if m := leadingNumber.FindStringSubmatch(parser.RemoveFileExtension(base)); m != nil {
+		if m := leadingNumber.FindStringSubmatch(parser.RemoveFileExtension(filepath.Base(v.path))); m != nil {
 			n, _ := strconv.Atoi(m[1])
 			for s := range seasons {
 				if k := (model.EpisodeKey{Season: s, Episode: n}); wanted[k] {
@@ -80,6 +79,9 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 	dl := *s.DownloadByHash(hash)
 	st := a.Store.Settings()
 	fail := func(msg string, block bool) {
+		if _, ok := a.download(SeriesRef(id), hash); !ok {
+			return // cancelled meanwhile
+		}
 		if block {
 			_ = a.Downloader().Remove(ctx, t.Hash, true)
 			a.failDownload(SeriesRef(id), dl.Download, dl.Episodes, msg, true)
@@ -102,23 +104,9 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		fail(i18n.T("series folder not configured (Settings › Library)"), false)
 		return
 	}
-	content, msg := a.locate(t)
-	if msg != "" {
-		fail(msg, false)
-		return
-	}
-	files, err := a.downloadFiles(ctx, t, content)
-	if err != nil {
-		fail(unreadable(err).Error(), false)
-		return
-	}
-	videos, problem, err := a.scanDownload(ctx, t, content, files, 150<<20)
-	if err != nil {
-		fail(err.Error(), false)
-		return
-	}
+	content, files, videos, problem, refused := a.readDownload(ctx, dl.Download, t, 150<<20)
 	if problem != "" {
-		fail(problem, true)
+		fail(problem, refused)
 		return
 	}
 	mapped := mapEpisodeFiles(videos, s, dl)
@@ -140,12 +128,18 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 	for k, v := range mapped {
 		byFile[v] = append(byFile[v], k)
 	}
+	byPath := map[string]video{}
+	for _, v := range videos {
+		byPath[v.path] = v
+	}
+	files, packed := withPackedSubtitles(files, videos)
 	type done struct {
 		file model.MovieFile
 		subs []model.SubtitleFile
 	}
 	results := map[model.EpisodeKey]done{}
 	var errs []string
+	moved, extracted := false, false
 	for _, src := range slices.Sorted(maps.Keys(byFile)) {
 		keys := byFile[src]
 		slices.SortFunc(keys, model.CompareEpisodes)
@@ -169,21 +163,20 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		if q.ID != quality.Unknown.ID {
 			name += " [" + q.Name + "]"
 		}
-		dest := filepath.Join(seriesDir, seasonFolder(keys[0].Season), name+strings.ToLower(filepath.Ext(src)))
-		seed, err := a.place(src, dest, first.File, t.Hash)
+		dest := filepath.Join(seriesDir, seasonFolder(keys[0].Season), name+quality.Extension(filepath.Base(src)))
+		v := byPath[src]
+		defer a.mine(dest)() // until the end of the import: its subtitles come with it
+		seed, err := a.place(SeriesRef(id), t.Hash, v, dest, first.File)
 		if err != nil {
 			errs = append(errs, err.Error())
 			continue
 		}
-		var size int64
-		if fi, err := os.Stat(dest); err == nil {
-			size = fi.Size()
-		}
-		f := model.MovieFile{Path: dest, Size: size, QualityID: q.ID, QualityName: q.Name, ReleaseTitle: dl.ReleaseTitle,
-			ReleaseGroup: group, Languages: langs, Imported: time.Now(), TorrentHash: seed}
+		moved, extracted = moved || seed == "", extracted || v.archive != ""
+		f := model.MovieFile{Path: dest, Size: v.size, QualityID: q.ID, QualityName: q.Name, ReleaseTitle: dl.ReleaseTitle,
+			ReleaseGroup: group, Languages: langs, Imported: time.Now(), TorrentHash: seed, Archived: v.archive != ""}
 		readTracks(&f) // the subtitles inside the video
 		subs := a.replaceFile(first.File, dest, first.Subtitles)
-		subs = importReleaseSubtitles(releaseSubtitles(content, files, src, keys[0].Season, keys[0].Episode, len(byFile) == 1), src, dest, subs)
+		subs = importReleaseSubtitles(releaseSubtitles(content, files, packed, src, keys[0].Season, keys[0].Episode, len(byFile) == 1), packed, src, dest, subs)
 		for _, k := range keys {
 			results[k] = done{f, subs}
 		}
@@ -196,7 +189,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		fail(msg, false)
 		return
 	}
-	if st.ImportMode == "move" {
+	if moved {
 		_ = a.Downloader().Remove(ctx, t.Hash, false)
 	}
 	notFound := i18n.T("Not found in the download")
@@ -229,7 +222,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		a.seriesHistory(id, "imported", "%s %s: %d episodes imported (%s)", s.Title, dl.Label, len(results), relQ.Name)
 	}
 	imported := slices.SortedFunc(maps.Keys(results), model.CompareEpisodes)
-	if st.ImportMode != "move" {
+	if !moved && !extracted {
 		a.crossSeedAfterImport(SeriesRef(id), t.Hash, dl.Indexer, imported)
 	}
 	refs := make([]Ref, len(imported))

@@ -197,6 +197,9 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) (any, erro
 	if v.SetupDone && (moved || !cur.SetupDone) {
 		s.App.StartScan()
 	}
+	if !v.Player.Cast {
+		s.App.StopCast()
+	}
 	diag.SetDebug(v.Debug || s.ForceDebug)
 	i18n.SetLanguage(v.UILanguage)
 	return s.App.Store.Settings(), nil

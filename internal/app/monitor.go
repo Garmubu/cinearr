@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -17,10 +18,9 @@ import (
 
 // followed is a download of a film or a series being followed.
 type followed struct {
-	ref       Ref
-	dl        model.Download
-	episodes  []model.EpisodeKey // those a download of a series covers
-	importing bool
+	ref      Ref
+	dl       model.Download
+	episodes []model.EpisodeKey // those a download of a series covers
 }
 
 // syncDownloads polls the torrent client: progress, safety check of magnet
@@ -35,7 +35,7 @@ func (a *App) syncDownloads(ctx context.Context) {
 	seeding := map[string]Ref{} // imported torrents still seeding
 	for _, m := range a.Store.Movies() {
 		if m.Download != nil && m.Download.Hash != "" {
-			list = append(list, followed{ref: MovieRef(m.TmdbID), dl: *m.Download, importing: m.Status == model.StatusImporting})
+			list = append(list, followed{ref: MovieRef(m.TmdbID), dl: *m.Download})
 		}
 		if s.RemoveAfterImport && m.File != nil && m.File.TorrentHash != "" {
 			seeding[strings.ToUpper(m.File.TorrentHash)] = MovieRef(m.TmdbID)
@@ -44,7 +44,7 @@ func (a *App) syncDownloads(ctx context.Context) {
 	for _, x := range a.Store.AllSeries() {
 		for _, d := range x.Downloads {
 			if d.Hash != "" {
-				list = append(list, followed{ref: SeriesRef(x.TmdbID), dl: d.Download, episodes: d.Episodes, importing: d.Importing})
+				list = append(list, followed{ref: SeriesRef(x.TmdbID), dl: d.Download, episodes: d.Episodes})
 			}
 		}
 		if !s.RemoveAfterImport {
@@ -125,12 +125,16 @@ func (a *App) gone(hash string, present bool) bool {
 	return true
 }
 
-// importDue lets an import run at most every five minutes per torrent: a
-// failed import is retried once the user fixed a folder or a path mapping,
-// not on every poll.
-func (a *App) importDue(hash string) bool {
+// importDue lets the import of a complete torrent run at most every five
+// minutes: a failed import is retried once the user fixed a folder or a path
+// mapping, not on every poll.
+func (a *App) importDue(hash string, complete bool) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if !complete {
+		delete(a.imported, hash)
+		return false
+	}
 	if last, ok := a.imported[hash]; ok && time.Since(last) < 5*time.Minute {
 		return false
 	}
@@ -138,21 +142,30 @@ func (a *App) importDue(hash string) bool {
 	return true
 }
 
+// importLater leaves alone a download whose import ended with err, when its archive
+// is to blame, until its client downloads it again or Cinearr is restarted: it may
+// be extracted for a long time before it proves damaged.
+func (a *App) importLater(hash string, err error) {
+	if !errors.As(err, new(badArchive)) {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.imported[strings.ToUpper(hash)] = time.Now().AddDate(1, 0, 0)
+}
+
 // checkContent inspects the file list of a magnet download once the client
 // knows it. checked is false while the list is not available yet.
-func checkContent(ctx context.Context, dc dlclient.Client, hash string, rejected []string) (checked bool, problems string) {
+func checkContent(ctx context.Context, dc dlclient.Client, hash string, rejected []string) (rep torrent.Report, checked bool) {
 	files, err := dc.Files(ctx, hash)
 	if err != nil || len(files) == 0 {
-		return false, ""
+		return rep, false
 	}
 	tf := make([]torrent.File, 0, len(files))
 	for _, f := range files {
 		tf = append(tf, torrent.File{Path: f.Path, Size: f.Size})
 	}
-	if rep := torrent.Inspect(tf, rejected); !rep.OK {
-		return true, strings.Join(rep.Problems, " ; ")
-	}
-	return true, ""
+	return torrent.Inspect(tf, rejected), true
 }
 
 func clientError(dc dlclient.Client, t dlclient.Torrent) string {
@@ -185,30 +198,41 @@ func told[T int | int64 | float64](v T) *T {
 func (a *App) syncDownload(ctx context.Context, dc dlclient.Client, byHash map[string]dlclient.Torrent, f followed) {
 	h := strings.ToUpper(f.dl.Hash)
 	t, ok := byHash[h]
-	if a.gone(h, ok) {
+	importing := a.isImporting(h)
+	if !importing && len(movedVideos(f.dl)) > 0 {
+		// interrupted once files had left the download: the torrent may be in
+		// error, or no longer there
+		if t.Hash = h; a.importDue(h, true) {
+			a.startImport(f, h, t)
+		}
+		return
+	}
+	if !importing && a.gone(h, ok) {
 		a.forgetDownload(f.ref, f.dl, dc.Name())
 		return
 	}
 	if !ok {
 		return
 	}
-	checked := f.dl.Checked
+	checked, archived := f.dl.Checked, false
 	if !checked && t.Status != "metadata" {
-		var problems string
-		if checked, problems = checkContent(ctx, dc, h, a.Store.Settings().RejectedExtensions); problems != "" {
+		var rep torrent.Report
+		if rep, checked = checkContent(ctx, dc, h, a.Store.Settings().RejectedExtensions); checked && !rep.OK {
 			_ = dc.Remove(ctx, h, true)
-			a.failDownload(f.ref, f.dl, f.episodes, i18n.Tf("dangerous or suspicious content: %s", problems), true)
+			a.failDownload(f.ref, f.dl, f.episodes, i18n.Tf("dangerous or suspicious content: %s", strings.Join(rep.Problems, " ; ")), true)
 			return
 		}
+		archived = rep.Archived
 	}
 	a.updateDownload(f.ref, h, func(d *model.Download) {
 		progress(d, t)
-		d.Checked = d.Checked || checked
+		d.Checked, d.Archived = d.Checked || checked, d.Archived || archived
 	})
 	switch {
+	case importing: // its end decides
 	case t.Status == "error":
 		a.failDownload(f.ref, f.dl, f.episodes, clientError(dc, t), false)
-	case t.Completed && checked && !f.importing && a.importDue(h):
+	case checked && a.importDue(h, t.Completed):
 		a.startImport(f, h, t)
 	}
 }
@@ -234,23 +258,114 @@ func (a *App) updateDownload(r Ref, hash string, fn func(*model.Download)) {
 // in the background.
 func (a *App) startImport(f followed, hash string, t dlclient.Torrent) {
 	if !f.ref.isSeries() {
-		id := f.ref.Movie
-		a.Store.UpdateMovie(id, func(mv *model.Movie) { mv.Status = model.StatusImporting })
-		diag.Go("import", func() { a.importDownload(context.Background(), id, t) })
+		a.runImport(f.ref, hash, func() { a.importDownload(context.Background(), f.ref.Movie, t) })
 		return
 	}
-	id := f.ref.Series
-	a.Store.UpdateSeries(id, func(s *model.Series) {
-		if d := s.DownloadByHash(hash); d != nil {
-			d.Importing = true
+	a.runImport(f.ref, hash, func() { a.importSeriesDownload(context.Background(), f.ref.Series, hash, t) })
+}
+
+// runImport runs the import of the download hash of r, unless it is already
+// running. Whether one runs is only known here, never read from the library,
+// where an import that a stop of Cinearr interrupted is still noted.
+func (a *App) runImport(r Ref, hash string, run func()) {
+	a.mu.Lock()
+	running := a.importing[hash]
+	a.importing[hash] = true
+	a.mu.Unlock()
+	if running {
+		return
+	}
+	a.markImporting(r, hash)
+	diag.Go("import of "+r.String(), func() {
+		defer func() {
+			a.importAgain(r, hash) // when it ended on an unexpected error
+			a.mu.Lock()
+			delete(a.importing, hash)
+			a.mu.Unlock()
+		}()
+		run()
+	})
+}
+
+func (a *App) isImporting(hash string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.importing[strings.ToUpper(hash)]
+}
+
+// markImporting shows the download hash of r as being imported.
+func (a *App) markImporting(r Ref, hash string) {
+	if !r.isSeries() {
+		a.Store.UpdateMovie(r.Movie, func(m *model.Movie) {
+			if m.Download != nil {
+				m.Status = model.StatusImporting
+			}
+		})
+		return
+	}
+	a.Store.UpdateSeries(r.Series, func(s *model.Series) {
+		d := s.DownloadByHash(hash)
+		if d == nil {
+			return
 		}
-		for _, k := range f.episodes {
+		d.Importing = true
+		for _, k := range d.Episodes {
 			if e := s.Episode(k.Season, k.Episode); e != nil && strings.EqualFold(e.DownloadHash, hash) {
 				e.Status = model.StatusImporting
 			}
 		}
 	})
-	diag.Go("series import", func() { a.importSeriesDownload(context.Background(), id, hash, t) })
+}
+
+// importAgain gives back to the monitoring the download hash of r ("" for all
+// of them) when it is still shown as being imported: its import stopped before
+// the end.
+func (a *App) importAgain(r Ref, hash string) {
+	// what the download becomes, or without one what the file tells
+	status := func(followed bool, file *model.MovieFile) string {
+		switch {
+		case followed:
+			return model.StatusDownloading
+		case file != nil:
+			return model.StatusAvailable
+		}
+		return model.StatusWanted
+	}
+	if !r.isSeries() {
+		a.Store.UpdateMovie(r.Movie, func(m *model.Movie) {
+			if m.Download != nil {
+				m.Download.Extracting = false
+			}
+			if m.Status == model.StatusImporting {
+				m.Status = status(m.Download != nil, m.File)
+			}
+		})
+		return
+	}
+	is := func(h string) bool { return hash == "" || strings.EqualFold(h, hash) }
+	a.Store.UpdateSeries(r.Series, func(s *model.Series) {
+		for i := range s.Downloads {
+			if is(s.Downloads[i].Hash) {
+				s.Downloads[i].Importing, s.Downloads[i].Extracting = false, false
+			}
+		}
+		for e := range s.AllEpisodes() {
+			if e.Status == model.StatusImporting && is(e.DownloadHash) {
+				e.Status = status(s.DownloadByHash(e.DownloadHash) != nil, e.File)
+			}
+		}
+	})
+}
+
+// resumeImports is called when Cinearr starts, while no import runs: those
+// that a stop interrupted are done again.
+func (a *App) resumeImports() {
+	for _, m := range a.Store.Movies() {
+		a.importAgain(MovieRef(m.TmdbID), "")
+	}
+	for _, s := range a.Store.AllSeries() {
+		a.importAgain(SeriesRef(s.TmdbID), "")
+	}
 }
 
 // cleanSeeding removes from the client the imported torrents that finished

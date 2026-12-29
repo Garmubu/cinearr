@@ -15,6 +15,7 @@ import (
 
 	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
+	"cinearr/internal/safefile"
 )
 
 const (
@@ -335,7 +336,7 @@ func (d *Discover) keep(key string, tab savedTab) {
 	}
 }
 
-// writeFile replaces a JSON file: it is never seen half written.
+// writeFile replaces a JSON file of the cache.
 func writeFile(file string, v any) error {
 	data, err := json.Marshal(v)
 	if err != nil {
@@ -344,8 +345,5 @@ func writeFile(file string, v any) error {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(file+".tmp", data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(file+".tmp", file)
+	return safefile.Write(file, data)
 }

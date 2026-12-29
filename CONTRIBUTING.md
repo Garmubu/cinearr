@@ -16,7 +16,7 @@ Never post your settings file or a log exported by other means: they may contain
 
 ## Development setup
 
-You only need **Go 1.23 or newer**. The project has no external dependency.
+You only need **Go 1.26 or newer** (an older one, from 1.21, downloads it by itself). The few modules used are downloaded by the first build.
 
 ```bash
 git clone https://github.com/<you>/cinearr && cd cinearr
@@ -28,21 +28,24 @@ Useful options: `-browser` (open in your browser), `-no-window`, `-listen 127.0.
 | Command | What it does |
 |---|---|
 | `make test` | `go vet` for Linux, Windows and macOS, then `go test ./...` |
-| `make lint` | golangci-lint v2 with the configuration in `.golangci.yml` (optional) |
+| `make lint` | golangci-lint with the configuration in `.golangci.yml` (the version is the one of `.github/workflows/ci.yml`) |
+| `go test -race ./...` | The same tests, looking for data used by two parts of the application at the same time (needs a C compiler) |
 | `make e2e` | End-to-end tests (see below) |
 | `make release` | Builds every release file into `dist/` (`tools/release/package.sh`) |
 | `gofmt -l .` | Must print nothing |
+
+GitHub makes these checks on each pull request, which is merged once they pass: `test`, `e2e`, `lint` (`gofmt` and golangci-lint), `race`, `player-linux`, `docker` and `keys`.
 
 ### End-to-end tests
 
 `tools/e2e` starts the real application on `http://127.0.0.1:7980` against local fakes: TMDB (films and the series *Twin Peaks*), a Cardigann tracker that also serves a malicious release, qBittorrent and Transmission that “download” sparse files, and a fake VLC that records its arguments. Nothing goes to the network.
 
 ```bash
-pip install playwright && playwright install chromium
+pip install -r tools/e2e/requirements.txt && playwright install chromium
 make e2e
 ```
 
-It runs `series_api.py` (series flow through the API), `drive_ui.py` (setup wizard, films, series, settings, reset, in French) and `server_ui.py` (server mode and its login), and fails on any error, including JavaScript console errors. Screenshots land in `e2e-shots/`.
+It runs `series_api.py` (series flow through the API), `drive_ui.py` (setup wizard, films, series, settings, reset, in French), `discover_ui.py` (Discover with a slow TMDB) and `server_ui.py` (server mode and its login), and fails on any error, including JavaScript console errors. Screenshots land in `e2e-shots/`.
 
 You can also start the harness alone and use the interface by hand:
 
@@ -58,10 +61,11 @@ The page that presents Cinearr is in `site/`: `go run ./tools/site` builds it in
 
 ## Ground rules
 
-- **Standard library only**, `CGO_ENABLED=0`, and the six targets must keep building. Put OS-specific code in files with build constraints.
+- **Few dependencies, chosen**: a module replaces code that is hard to maintain or makes a requested feature possible. Ask before adding one, in an issue. It must be pure Go, maintained, under a licence compatible with the GPL-3.0, and bring few other modules; name it in `CREDITS.md`.
+- `CGO_ENABLED=0`, and the six targets must keep building. Put OS-specific code in files with build constraints.
 - **Interface**: plain JavaScript, HTML and CSS in `web/static/`, no framework or build step. The content security policy forbids inline handlers: use `data-act` attributes and the `actions` object (`web/static/js/`, one script per view).
 - **Safety**: never execute a downloaded file; keep the content checks; never log secrets.
-- **Faithful ports**: logic taken from Radarr, Sonarr, Prowlarr or Bazarr keeps its behaviour and its regular expressions (they run on `internal/rx`, a .NET-compatible engine). Mention the source in a comment and in [CREDITS.md](CREDITS.md).
+- **Faithful ports**: logic taken from Radarr, Sonarr, Prowlarr or Bazarr keeps its behaviour and its regular expressions (they run on `internal/rx`, which uses a port of the .NET engine). Mention the source in a comment and in [CREDITS.md](CREDITS.md).
 - **Tests without network**: use `httptest` servers for every remote service.
 - **Small, focused pull requests**, with tests for new behaviour and a description of what you checked.
 

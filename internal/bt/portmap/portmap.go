@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"cinearr/internal/safefile"
 )
 
 const (
@@ -447,11 +449,7 @@ func (m *Mapper) save() {
 	if err != nil {
 		return
 	}
-	tmp := m.file + ".tmp"
-	if err = os.WriteFile(tmp, b, 0o600); err == nil {
-		err = os.Rename(tmp, m.file)
-	}
-	if err != nil {
+	if err := safefile.Write(m.file, b); err != nil {
 		m.logf("[bt] router: openings not saved: %v", err)
 	}
 }

@@ -4,7 +4,7 @@ This file describes Cinearr for AI assistants (Codex, Claude Code, Gemini CLI, C
 
 ## The project in one paragraph
 
-Cinearr is a single executable that does the job of Radarr (films), Sonarr (series), Prowlarr (indexers) and Bazarr (subtitles). It drives the user's own torrent client (qBittorrent, Transmission, Deluge, µTorrent) or downloads by itself with its integrated client (beta), and plays the videos in the Cinearr player (mpv and uosc) or in VLC, MPC-HC or mpv. It is a desktop application (Windows, macOS, Linux); in server mode, which the Docker image uses, it runs on a NAS or a server and is used from a browser, with a login. It is written in **Go with the standard library only**; the interface is a **vanilla JavaScript single-page app** embedded in the binary, shown on the desktop in a window drawn by WebView2 (Windows) or by a Chromium-based browser in application mode (macOS, Linux). Much of the logic is **ported** from the *arr projects and Bazarr (see `CREDITS.md`).
+Cinearr is a single executable that does the job of Radarr (films), Sonarr (series), Prowlarr (indexers) and Bazarr (subtitles). It drives the user's own torrent client (qBittorrent, Transmission, Deluge, µTorrent) or downloads by itself with its integrated client (beta), and plays the videos in the Cinearr player (mpv and uosc) or in VLC, MPC-HC or mpv. It is a desktop application (Windows, macOS, Linux); in server mode, which the Docker image uses, it runs on a NAS or a server and is used from a browser, with a login. It is written in **Go, with few dependencies**; the interface is a **vanilla JavaScript single-page app** embedded in the binary, shown on the desktop in a window drawn by WebView2 (Windows) or by a Chromium-based browser in application mode (macOS, Linux). Much of the logic is **ported** from the *arr projects and Bazarr (see `CREDITS.md`).
 
 ## Commands
 
@@ -12,7 +12,8 @@ Cinearr is a single executable that does the job of Radarr (films), Sonarr (seri
 go build ./...                 # build everything
 go run ./cmd/cinearr -debug    # run the app (opens a window; -browser / -no-window)
 make test                      # go vet (linux, windows, darwin) + go test ./...
-make lint                      # golangci-lint v2, configured in .golangci.yml (if installed)
+make lint                      # golangci-lint, configured in .golangci.yml (if installed; its version: ci.yml)
+go test -race ./internal/app   # data used by two goroutines at once (or ./..., longer)
 make fuzz                      # random contents for what reads the data of others (FUZZTIME=1m for each)
 make e2e                       # end-to-end: fake TMDB/tracker/torrent clients + Playwright
 make release                   # every release file into dist/ (tools/release/package.sh)
@@ -20,16 +21,16 @@ go run ./tools/site            # the presentation page into dist/site (reads the
 gofmt -l .                     # must print nothing
 ```
 
-Before declaring a change done: `gofmt -l .` is empty, `make test` passes and, for anything touching searches, downloads, import or the interface, `make e2e` passes (needs Python 3 and `pip install playwright && playwright install chromium`). Say what you ran and its result. Unit tests never use the network: they rely on `httptest` servers.
+Before declaring a change done: `gofmt -l .` is empty, `make test` passes and, for anything touching searches, downloads, import or the interface, `make e2e` passes (needs Python 3 and `pip install -r tools/e2e/requirements.txt && playwright install chromium`). GitHub runs them all on each pull request, with `golangci-lint` and `go test -race ./...`: the jobs `test`, `e2e`, `lint` and `race` of `.github/workflows/ci.yml`. Say what you ran and its result. Unit tests never use the network: they rely on `httptest` servers.
 
 ## Hard rules
 
-1. **No new dependencies.** `go.mod` has no `require`; keep it so. No npm, no bundler, no framework for the interface. No telemetry.
+1. **Few dependencies, chosen.** A module is added only with the agreement of the maintainer, when it replaces code that is hard to maintain or makes a requested feature possible. It is pure Go, maintained, under a licence compatible with the GPL-3.0, and brings few other modules. Use it directly, without an engine of our own around it. Name it in `CREDITS.md` with its licence, whose text goes with the published files by itself (`tools/licenses`). The integrated BitTorrent client stays ours. No npm, no bundler, no framework for the interface. No telemetry.
 2. **CGO_ENABLED=0** must keep working on Windows, macOS and Linux (amd64 and arm64). OS-specific code goes in files with build constraints (`*_windows.go`, `*_other.go`, `disk_unix.go`).
-3. **Safety is a feature.** Never execute downloaded files. The content of a release is checked several times on purpose: before it is sent (`torrent.Inspect` in `app/release.go`), on the metadata of a magnet link (`app/monitor.go`), at import (`app/importer.go`) and, for the video, before a player opens it (`playable` in `app/playback.go`); keep them all. Do not weaken the API guard (localhost only, `X-Cinearr: 1` header on non-GET requests), the content security policy (`internal/api/api.go`) or, in server mode, the login (`internal/api/auth.go`, `internal/auth`): a new route is protected by default, and only the login page and what it loads are in `publicPaths`.
-4. **Secrets.** Settings hold passwords, API keys and cookies; the address of a tracker holds a passkey. Never log them nor send a tracker address to the interface: the log writer cleans every line with `diag.RedactText`, URLs go through `diag.RedactURL`, the links of a free text through `diag.RedactLinks`; add a rule in `internal/diag/redact.go` (with a test) for any new kind of secret. The application keys of OpenSubtitles.com and TMDB are injected at build time from the `OPENSUBTITLES_API_KEY` and `TMDB_API_KEY` environment variables (repository secrets for releases, BuildKit secrets and never build arguments in the `Dockerfile`) and must never be committed. A key the user enters always comes first; when a service refuses a built-in key, the error says so and leads to the settings (`app.KeyProblems`).
+3. **Safety is a feature.** Never execute downloaded files. The content of a release is checked several times on purpose: before it is sent (`torrent.Inspect` in `app/release.go`), on the metadata of a magnet link (`app/monitor.go`), at import (`app/importer.go`, and `app/archive.go` for what is in an archive) and, for the video, before a player opens it (`playable` in `app/playback.go`); keep them all. Do not weaken the API guard (localhost only, `X-Cinearr: 1` header on non-GET requests), the content security policy (`internal/api/api.go`) or, in server mode, the login (`internal/api/auth.go`, `internal/auth`): a new route is protected by default, and only the login page and what it loads are in `publicPaths`. The server of the televisions (`internal/cast/server.go`) stays apart from the interface: open during a playback only, for one video and one device, at an address that cannot be guessed.
+4. **Secrets.** Settings hold passwords, API keys and cookies; the address of a tracker holds a passkey. Never log them nor send a tracker address to the interface: the log writer cleans every line with `diag.RedactText`, URLs go through `diag.RedactURL`, the links of a free text through `diag.RedactLinks`; add a rule in `internal/diag/redact.go` (with a test) for any new kind of secret. The diagnostic is made to be attached to a public issue: every file of its zip goes through `addText` or `addJSON` (`api/diagnostic.go`), which clean it. The application keys of OpenSubtitles.com and TMDB are injected at build time from the `OPENSUBTITLES_API_KEY` and `TMDB_API_KEY` environment variables (repository secrets for releases, BuildKit secrets and never build arguments in the `Dockerfile`) and must never be committed. A key the user enters always comes first; when a service refuses a built-in key, the error says so and leads to the settings (`app.KeyProblems`).
 5. **Every user-facing string is translated** (see Translations). English is the source language.
-6. **Ported code stays faithful** (`parser`, `decision`, `quality`, `indexer/cardigann`, `indexer/native`, the subtitle scores): its likeness to the original lets fixes be carried over. Regular expressions from Radarr, Sonarr and Prowlarr use .NET syntax and run on `internal/rx`: do not rewrite them for Go's `regexp`. Name the original class or file in a comment, and add new borrowings to `CREDITS.md`.
+6. **Ported code stays faithful** (`parser`, `decision`, `quality`, `indexer/cardigann`, `indexer/native`, the subtitle scores): its likeness to the original lets fixes be carried over. Regular expressions from Radarr, Sonarr and Prowlarr use .NET syntax and run on `internal/rx` (regexp2, a port of the .NET engine): do not rewrite them for Go's `regexp`. Name the original class or file in a comment, and add new borrowings to `CREDITS.md`.
 7. **A private torrent is only told to its trackers** (`Torrent.open` in `internal/bt`): no DHT, no exchange with the peers, for a torrent marked private, a release of a private indexer or a cross-seed. Through the proxy (VPN), the integrated client sends no UDP packet and asks nothing to the router. `TestDHTPrivacy`, `TestUTPSilent` and `TestRouterSilent` count the packets. What a peer sends is checked before it is used (`runner.wellFormed`): a number, a position or a length that makes no sense drops the peer, never the application.
 8. **The user's files are precious.** Nothing deletes library files unless the user ticked “also delete the files”, and even then they go through the recycle bin (`app/recycle.go`). The reset (`Store.Reset`) empties the settings and the library lists but never touches files. The integrated client never writes in a file of another torrent nor of the library (`Session.taken` in `internal/bt/place.go`).
 9. **Old data stays readable.** Keep the migrations: a user may update from any version (`internal/app/olddata_test.go` opens the data of older ones).
@@ -50,27 +51,31 @@ internal/
   decision/             decision engine: films (Radarr), episodes (Sonarr)
   parser/, quality/     release names (numbered.go: the episode numbers of the animes and the soaps, read through decision.ReadEpisode); quality catalogue, what a download may hold (files.go: the videos taken, the files that refuse it)
   indexer/              manager (parallel searches, progress as each indexer answers), Prowlarr definitions, Torznab
-  indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions, templates, filters, login, requests, parsing
+  indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions (read by go-yaml), templates, filters, login, requests, parsing
   indexer/native/       built-in indexers ported from the C# of Prowlarr, for the sites with no YAML definition
   dlclient/             torrent clients behind one interface; builtin.go is the integrated one; crossseed.go adds paused torrents over existing data (never used by Add)
   bt/                   integrated BitTorrent client: session.go (queue, one download at a time), runner.go (loop of a torrent), storage.go (files, single writer), place.go (folder of a torrent), malformed.go (checks of what the peers send), udp.go (UDP port shared by the DHT and µTP, search in the DHT), pex.go (exchange of peers), fast.go (Fast Extension: requests refused, pieces given to a choked peer); dht/: our node of the DHT; mse/: encryption of the connections; utp/: connections over UDP (µTP); portmap/: opening of the port on the router (UPnP, NAT-PMP, PCP), with portmaptest/, the fake router of the tests
   crossseed/            comparison of two torrents, records, reports and pace of the requests of the cross-seed
   tmdb/, lists/         TMDB client (gate.go: pace of the requests; discover.go: rows of Discover kept in cache/discover.json, with the posters of posters.go); import lists (Radarr's and Sonarr's)
   subtitles/            Bazarr scores, provider catalog, providers, language of a file name or of a text
-  mediainfo/            what is a video (video.go) and the subtitle tracks inside it (Matroska and MP4), no external tool
+  mediainfo/            what is a video (video.go), its format and codecs (format.go) and the subtitle tracks inside it (Matroska and MP4), no external tool
   player/               detection, launch and installation of the players; cinearr.go: the Cinearr player, engine*.go: what it needs of the system; mpvipc/: JSON interface of mpv
   store/                persistence as JSON files in the data folder, settings and their migrations, backups
+  safefile/             writing of the data files: on the disk before it replaces the old one, previous version (.bak) read when one is damaged
   auth/                 server mode: account, sessions, API key, failed logins
+  cast/                 videos on the televisions of the network: dlna.go (goupnp), chromecast.go (found with hashicorp/mdns) and castv2.go (its protocol), server.go (the server that a television reads the video from), network.go (`System`, all it uses of the network); casttest/: the fake television and the fake Chromecast of the tests
+  watch/                what changes in a folder and below it: fsnotify on macOS and Linux, one request for the whole tree on Windows (a folder watched by itself there keeps the user from renaming the one above); files that a program still writes
   update/               latest release of a channel (stable or beta), version comparison, checked downloads
   desktop/              application window (window_windows.go: ours, drawn by WebView2; window_other.go: a browser), native dialogs, folder picker
   webview2/             WebView2 through COM, without cgo nor DLL; its detection and its silent installation, signature checked
   model/, i18n/, diag/  shared types; translations; log, crash capture, redaction of the secrets
   proxy/, backoff/      HTTP/SOCKS5 proxy (local addresses direct); pause of the sources that keep failing
-  rx/, dom/, yaml/, torrent/  .NET regular expressions; HTML and CSS selectors; YAML; bencode, magnets, safety inspection
+  rartest/              RAR archives written for the tests
+  rx/, dom/, torrent/   .NET regular expressions (regexp2, with a limited time); HTML, XML and CSS selectors (x/net/html and cascadia, with what the definitions expect besides); bencode, magnets, safety inspection
 packaging/              icons, Windows resources and installer (Inno Setup), Info.plist, Linux scripts, player/ (Cinearr player)
 site/                   presentation page published on GitHub Pages: template, style, script, font, locales/ (its own six catalogs)
 deploy/docker/          compose.yaml and .env.example; the Dockerfile is at the root (distroless, nonroot, /config)
-tools/                  e2e/ (end-to-end harness), release/ (package.sh, macos-dmg.sh, test-setup.ps1), site/ (builds the presentation page), veille-prowlarr/ (weekly watch of Prowlarr)
+tools/                  e2e/ (end-to-end harness), licenses/ (licences of the modules, joined to the published files), release/ (package.sh, macos-dmg.sh, test-setup.ps1), site/ (builds the presentation page), veille-prowlarr/ (weekly watch of Prowlarr)
 ```
 
 `internal/app` is where most changes happen:
@@ -79,7 +84,10 @@ tools/                  e2e/ (end-to-end harness), release/ (package.sh, macos-d
 - Films: `movies.go`. Series: `series.go`, `series_search.go` (searches, season packs, grab).
 - `release.go` (fetch, check, send) → `monitor.go` (one loop follows the torrent client) → `importer.go` (`import_movie.go`, `import_series.go`) → `subtitles.go`, `playback.go`, with `media.go` for what both read of a film or an episode.
 - `playing.go`: the Cinearr player while it is open. Its script (`cinearr-ui.lua`) sends messages that start with `cinearr`, about the ids Cinearr gave it, never a path; every other message is ignored. `playing_search.go`: the search of subtitles during the film; the script asks for a search or for the result number n, the providers and their keys stay in Cinearr. `watched.go`: the marks *watched* (`model.Viewing`), by hand or by the player; nothing else may depend on them: no file, download or sharing.
-- `scan.go` (`scan_movies.go`, `scan_series.go`): reading of the library folders. `folders.go`: folders that are refused.
+- `cast.go`: a film played on a television, one at a time, with its status for the interface. While the option is off, nothing runs: no request, no open port (`TestCastOff` counts them). What is played counts for the marks *watched* as in the Cinearr player.
+- `archive.go`: releases in RAR archives (rardecode), read and extracted by the import. A file of an archive has a path made of that of the archive and of its name (`packedPath`): nothing is there on the disk. `internal/rartest` writes archives for the tests.
+- `scan.go` (`scan_movies.go`, `scan_series.go`): reading of the library folders, or of some `entries` of them only. The disk is read before the library is locked. A library folder found empty is that of a disk not connected (`unplugged`): nothing is removed. `folders.go`: folders that are refused.
+- `watch.go`: the two folders watched while Cinearr runs; a film or a series that changed is read once it is quiet. Whatever Cinearr writes, renames or deletes in the library is announced with `App.mine`, so that it is not read again.
 - `recycle.go`, `recycle_bin.go`: the bins are emptied by the ids of the listing, never by a path, and links are never followed.
 - `downloads.go`: rows of the Downloads page. `shares.go`: deletion of the sharing files, never a file of the library (`keeper`).
 - `crossseed.go`, `crossseed_activity.go`: the cross-seed. While the option is off, nothing runs: no request, no file, no entry in the history.
@@ -91,7 +99,8 @@ tools/                  e2e/ (end-to-end harness), release/ (package.sh, macos-d
 
 ### State and persistence
 
-- `store.Store` keeps everything in memory and writes JSON files atomically.
+- `store.Store` keeps everything in memory and writes JSON files.
+- A data file is written by `internal/safefile` only: `safefile.File` for what the user would lose (it keeps the previous version), `safefile.Write` for a cache. Read an important one through `File.Read`, which goes back to the previous version, and report it (`App.ReportRecovery`); `powercut_test.go` damages each of them.
 - Getters return **copies**. Change data only through `Store.UpdateMovie(id, fn)` / `Store.UpdateSeries(id, fn)`, which run `fn` under the lock and save only when something changed. Never keep a pointer into the store.
 - Old settings are migrated in `Settings.migrate()` (called on load and save); add migrations there when a field changes.
 - Film status: `wanted → downloading → importing → available` (or `failed`). Episode status: `""` (nothing asked) then the same values; a series download (`model.SeriesDownload`) lists the episodes it covers.
@@ -141,7 +150,7 @@ tools/                  e2e/ (end-to-end harness), release/ (package.sh, macos-d
 - `internal/parser/testdata/radarr_cases.json` holds 683 cases extracted from Radarr's NUnit fixtures: they must all pass.
 - `internal/app` and `internal/api` tests start from `testApp`, `useTMDB` and `fakeQBittorrent` (`helpers_test.go`), and `newServer` (`auth_test.go`).
 - `tools/e2e/main.go` starts the real application on `127.0.0.1:7980` with a fake TMDB, a fake Cardigann tracker (including a malicious release), fake qBittorrent and Transmission that “download” sparse files, and a real seed for the integrated client (`swarm.go`); `fakebin/vlc` is a fake player that records its arguments. `make e2e` runs `series_api.py` (series through the API), `drive_ui.py` (the whole interface, in French; any console error fails), `discover_ui.py` (Discover with a slow TMDB, restarts included) and `server_ui.py` (server mode).
-- `CINEARR_TEST_LIBTORRENT=<Python with the module libtorrent> go test -run TestLibtorrent ./internal/bt` exchanges torrents with libtorrent, the engine of qBittorrent (`python3-libtorrent` on Debian). The tests set `dht.Bootstrap` to nil and `portmap.System` to an empty network: they never use the real DHT nor the real router.
+- `CINEARR_TEST_LIBTORRENT=<Python with the module libtorrent> go test -run TestLibtorrent ./internal/bt` exchanges torrents with libtorrent, the engine of qBittorrent (`python3-libtorrent` on Debian). The tests set `dht.Bootstrap` to nil and `portmap.System` to an empty network: they never use the real DHT nor the real router. Those of the televisions set `cast.System` to the network of `casttest.Television` or `casttest.Chromecast`, or of both (`casttest.Together`).
 - The window of Windows is tested by `go test ./internal/desktop ./internal/webview2` on Windows (it opens for real), and by `tools/release/test-setup.ps1` before each release. The value `cinearr.exe` = `--remote-debugging-port=9333` in the key `HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments` lets Playwright drive its page.
 - The strict CSP forbids Playwright's `wait_for_function`: wait for a selector or a text.
 

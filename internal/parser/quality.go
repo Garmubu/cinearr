@@ -106,7 +106,7 @@ func ParseQualityName(name string) QualityModel {
 	sourceMatch := sourceRegex.LastMatch(normalized)
 	resolution := parseResolution(normalized)
 	codec := codecRegex.FindStringMatch(normalized)
-	codecHas := func(g string) bool { return codec != nil && codec.Success(g) }
+	codecHas := func(g string) bool { return codec != nil && rx.Has(codec, g) }
 	remuxMatch := remuxRegex.MatchString(normalized) || germanRemuxRegex.MatchString(normalized)
 	brDiskMatch := brDiskRegex.MatchString(normalized)
 
@@ -117,7 +117,7 @@ func ParseQualityName(name string) QualityModel {
 	}
 
 	if sourceMatch != nil {
-		g := sourceMatch.Success
+		g := func(group string) bool { return rx.Has(sourceMatch, group) }
 		switch {
 		case g("bluray"):
 			if brDiskMatch {
@@ -341,10 +341,10 @@ func ParseQualityName(name string) QualityModel {
 	}
 
 	if m := otherSourceRegex.FindStringMatch(normalized); m != nil {
-		if m.Success("sdtv") {
+		if rx.Has(m, "sdtv") {
 			return set(quality.SDTV)
 		}
-		if m.Success("hdtv") {
+		if rx.Has(m, "hdtv") {
 			return set(quality.HDTV720p)
 		}
 	}
@@ -359,23 +359,23 @@ func parseResolution(name string) int {
 	}
 	if m != nil {
 		switch {
-		case m.Success("R360p"):
+		case rx.Has(m, "R360p"):
 			return r360p
-		case m.Success("R480p"):
+		case rx.Has(m, "R480p"):
 			return r480p
-		case m.Success("R540p"):
+		case rx.Has(m, "R540p"):
 			return r540p
-		case m.Success("R576p"):
+		case rx.Has(m, "R576p"):
 			return r576p
-		case m.Success("R720p"):
+		case rx.Has(m, "R720p"):
 			return r720p
-		case m.Success("R1080p"):
+		case rx.Has(m, "R1080p"):
 			return r1080p
-		case m.Success("R2160p"):
+		case rx.Has(m, "R2160p"):
 			return r2160p
 		}
 	}
-	if alt != nil && alt.Success("R2160p") {
+	if alt != nil && rx.Has(alt, "R2160p") {
 		return r2160p
 	}
 	return resUnknown
@@ -385,7 +385,7 @@ func parseQualityModifiers(name, normalized string) QualityModel {
 	result := QualityModel{Quality: quality.Unknown, Revision: Revision{Version: 1}}
 	vm := versionRegex.FindStringMatch(normalized)
 	version := func() int {
-		v, _ := strconv.Atoi(vm.Value("version"))
+		v, _ := strconv.Atoi(rx.Text(vm, "version"))
 		return v
 	}
 	if vm != nil {

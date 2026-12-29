@@ -4,6 +4,11 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+- **Releases in RAR archives**, in one or several volumes (`.rar` and `.r00`, `.part01.rar`), films and whole seasons: they are no longer refused. The import extracts the video and its subtitles to the library, and nothing else; *Extracting…* is shown meanwhile, and the torrent goes on seeding. An archive with a password, a program, another archive or no real video refuses the release like a dangerous one; one that is damaged or not whole is an import error. The other formats (`.zip`, `.7z`…) are still refused.
+- **Films and episodes on a television** (*Settings › Player › Send to a television*, off by default): a button next to **Play** lists the televisions and players of the network (DLNA) and the Chromecasts, and sends them the film or the episode, without the player of the computer. A bar gives the pause, the position, the volume and the stop. The subtitle chosen goes with the film, which is marked as watched by the same rule as in the Cinearr player. The file is not converted: when the television does not read its format, the reason is given.
+- **The films and series folders are watched** while Cinearr runs: a film, an episode or a subtitle added, renamed or deleted by hand is taken into account by itself, once its copy is finished. Only the folder of that film or that series is read. The scan of the launch and **Update the library** remain, for the changes that another computer makes in a network folder in particular.
+- A disk that is unplugged no longer empties the library when its folder stays there, empty: the films and episodes keep their files, and what changed meanwhile is read when the disk is back.
+- A film or an episode replaced by hand by another file of the same name takes the size and the subtitles of the new one.
 - **The videos are checked by their content**: at import, the start of each video is read, and a release whose video is not one is refused like a dangerous one (removed with its files, blocklisted, the reason in the history). Before playback, with any player, a file that is not a video is not opened; it stays where it is.
 - **Only the videos and their subtitles are taken from a download**, by the same rules before it and at import. The other files (links to a site, web pages, images, playlists, disc images, unknown types) are ignored and do not refuse the release; programs, scripts and shortcuts still do, with a longer list. A disc image or a playlist is not a film: alone, it refuses the release. Nothing changes for the files already in the library.
 - qBittorrent set not to create a folder for each torrent: the import looks at the files of the torrent only, not at those of the others in the same folder.
@@ -12,7 +17,17 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - Integrated client: everything the other clients send is checked before it is used. A peer whose messages make no sense is dropped, with a line in the log, and the downloads go on with the others.
 - Manual search: a note explains two tags when the pointer is on them, the group that made the release and *freeleech*.
 - *Downloads* page: two more columns, *Shared* (the total amount sent for a torrent, whatever the torrent client) and *Indexer* (the site it comes from). Both can be sorted.
+- **Export a diagnostic**: the keys, the passwords and the names of accounts written in an address (before the site, in the path or in a parameter) are hidden in every file of the zip, the copy of the settings included. The site stays readable.
 - Import: a download that cannot be read (disk unplugged, permissions) is an import error, tried again later: it is neither removed nor blocklisted.
+- Import: when Cinearr is closed or stopped during an import, the import is done again at the next launch. The film or the episode stayed *Importing* until its download was cancelled; those left so by an earlier version are imported too.
+- Import: a new release with the same name as the film or the episode it replaces takes its place only once it is complete in the library. An import that fails (not enough space, protected folder) no longer leaves the library without the old file, with or without the recycle bin.
+- **Data files that withstand a power cut**: the settings, the library, the history, the account of the server mode, the torrents of the integrated client and the records of the cross-seed each keep their previous version. When one is damaged, Cinearr starts with its previous version, keeps the damaged file beside it and says so in the history. Damaged settings without a previous version start the setup wizard again, and the torrents of the integrated client are never replaced by an empty list.
+- Server mode: an account that can no longer be read stays closed until `-reset-password` is used.
+- HUNO (hawke-uno) indexer: its releases are found. The rule that cleans their names was not understood.
+- RuTor indexer: the size of its releases is read. Diablo Torrent, eStone and World-In-HD: a login refused by the site is reported as such.
+- Magnetissimo and Marine Tracker indexers: their definitions are read to the end. They were cut at a quotation mark, which left Magnetissimo without its search.
+- The names of the releases are read about twice as fast, and an expression too slow of an indexer definition no longer holds a search: it is left after a second.
+- The licences of the works that Cinearr is built with are joined to every download, in `THIRD-PARTY-LICENSES.txt`.
 
 ## [0.9.0]
 
