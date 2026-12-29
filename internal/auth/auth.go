@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"cinearr/internal/i18n"
+	"cinearr/internal/safefile"
 )
 
 // File is the name of the state file in the data folder.
@@ -75,7 +76,10 @@ type state struct {
 
 // Manager holds the account, the sessions and the failed logins.
 type Manager struct {
-	path     string
+	// Recovered is set when the previous version of a damaged file was read.
+	Recovered *safefile.Recovery
+
+	file     *safefile.File
 	mu       sync.Mutex
 	st       state
 	failures map[string][]time.Time
@@ -85,29 +89,32 @@ type Manager struct {
 }
 
 // Open reads the state from the data folder, or creates the default
-// account (admin / admin, to be changed at the first login).
+// account (admin / admin, to be changed at the first login) when there is none.
+// An account that cannot be read, nor its previous version, is an error: it
+// never becomes the default one.
 func Open(dir string) (*Manager, error) {
-	m := &Manager{path: filepath.Join(dir, File), failures: map[string][]time.Time{}, now: time.Now}
-	b, err := os.ReadFile(m.path)
-	switch {
-	case err == nil:
-		if err := json.Unmarshal(b, &m.st); err != nil {
-			return nil, fmt.Errorf("%s: %w", File, err)
+	m := newManager(dir)
+	r, err := m.file.Read(func(b []byte) error {
+		var st state
+		if err := json.Unmarshal(b, &st); err != nil {
+			return err
 		}
+		if st.Username == "" || st.PasswordHash == "" {
+			return errors.New("no account in it")
+		}
+		m.st = st
+		return nil
+	})
+	switch {
 	case errors.Is(err, os.ErrNotExist):
 		m.st = defaultState()
 		if err := m.save(); err != nil {
 			return nil, err
 		}
-	default:
-		return nil, err
+	case err != nil:
+		return nil, i18n.Errorf("the account (%s) could not be read: %w. Run Cinearr once with -reset-password to go back to admin / admin", File, err)
 	}
-	if m.st.Username == "" || m.st.PasswordHash == "" {
-		m.st = defaultState()
-		if err := m.save(); err != nil {
-			return nil, err
-		}
-	}
+	m.Recovered = r
 	m.defaultLogin = m.st.Username == DefaultUser && Verify(m.st.PasswordHash, DefaultPassword)
 	return m, nil
 }
@@ -119,15 +126,26 @@ func defaultState() state {
 // Reset puts back the default account and ends every session
 // (cinearr -reset-password).
 func Reset(dir string) error {
-	m := &Manager{path: filepath.Join(dir, File), st: defaultState()}
-	return m.save()
+	m := newManager(dir)
+	m.st = defaultState()
+	return m.saveBoth()
 }
 
-func (m *Manager) save() error {
+func newManager(dir string) *Manager {
+	return &Manager{file: safefile.New(filepath.Join(dir, File)), failures: map[string][]time.Time{}, now: time.Now}
+}
+
+func (m *Manager) save() error { return m.write(m.file.Write) }
+
+// saveBoth is save for a password or a key that changed: the previous version of
+// the file must not bring back the old one.
+func (m *Manager) saveBoth() error { return m.write(m.file.WriteBoth) }
+
+func (m *Manager) write(write func([]byte) error) error {
 	// the expired sessions go
 	keep := m.st.Sessions[:0]
 	for _, s := range m.st.Sessions {
-		if s.Expires.After(m.clock()) {
+		if s.Expires.After(m.now()) {
 			keep = append(keep, s)
 		}
 	}
@@ -136,18 +154,7 @@ func (m *Manager) save() error {
 	if err != nil {
 		return err
 	}
-	tmp := m.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, m.path)
-}
-
-func (m *Manager) clock() time.Time {
-	if m.now == nil {
-		return time.Now()
-	}
-	return m.now()
+	return write(b)
 }
 
 // State is what the login page and the settings show.
@@ -176,7 +183,7 @@ func (m *Manager) Account() (State, string) {
 func (m *Manager) Login(user, password, addr string, remember bool) (string, time.Duration, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	now := m.clock()
+	now := m.now()
 	recent := m.failures[addr][:0]
 	for _, t := range m.failures[addr] {
 		if now.Sub(t) < FailureWindow {
@@ -211,7 +218,7 @@ func (m *Manager) Check(token string) bool {
 	h := tokenHash(token)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	now := m.clock()
+	now := m.now()
 	for _, s := range m.st.Sessions {
 		if subtle.ConstantTimeCompare([]byte(s.Hash), []byte(h)) == 1 && s.Expires.After(now) {
 			return true
@@ -278,7 +285,7 @@ func (m *Manager) Change(current, user, password, keep string) error {
 		}
 	}
 	m.st.Sessions = sessions
-	return m.save()
+	return m.saveBoth()
 }
 
 // NewAPIKey creates (or replaces) the API key and returns it.
@@ -286,7 +293,7 @@ func (m *Manager) NewAPIKey() (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.st.APIKey = randomToken()
-	return m.st.APIKey, m.save()
+	return m.st.APIKey, m.saveBoth()
 }
 
 // RemoveAPIKey removes the API key.
@@ -294,7 +301,7 @@ func (m *Manager) RemoveAPIKey() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.st.APIKey = ""
-	return m.save()
+	return m.saveBoth()
 }
 
 func randomToken() string {

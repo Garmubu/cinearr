@@ -2,14 +2,13 @@ package crossseed
 
 import (
 	"encoding/json"
-	"errors"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"cinearr/internal/safefile"
 )
 
 // ReportsFile is the file of the reports of the searches and of the
@@ -112,8 +111,10 @@ var retryPeriods = []time.Duration{time.Hour, 3 * time.Hour, 6 * time.Hour, 12 *
 
 // Reports is the content of crossseed-reports.json.
 type Reports struct {
+	Recovered *safefile.Recovery // set when the file was damaged
+
 	mu   sync.Mutex
-	path string
+	file *safefile.File
 	data reportsFile
 }
 
@@ -122,29 +123,22 @@ type reportsFile struct {
 	Retries []Retry  `json:"retries,omitempty"`
 }
 
-// OpenReports reads the reports of the data folder dir; a missing file is
-// an empty list, and nothing is written until Save.
-func OpenReports(dir string) (*Reports, error) {
-	r := &Reports{path: filepath.Join(dir, ReportsFile)}
-	b, err := os.ReadFile(r.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return r, nil
-	}
-	if err == nil {
-		err = json.Unmarshal(b, &r.data)
-	}
+// OpenReports reads the reports of the data folder dir, as Open does.
+func OpenReports(dir string) (r *Reports, err error) {
+	r = &Reports{file: safefile.New(filepath.Join(dir, ReportsFile))}
+	r.Recovered, err = read(r.file, &r.data)
 	return r, err
 }
 
-// Save writes the reports atomically.
+// Save writes the reports.
 func (r *Reports) Save() error {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	b, err := json.MarshalIndent(r.data, "", " ")
-	r.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	return writeAtomic(r.path, b)
+	return r.file.Write(b)
 }
 
 // List returns the reports, the most recent first.

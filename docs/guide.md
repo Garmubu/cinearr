@@ -425,6 +425,8 @@ The player opens the chosen file and its subtitles, nothing else: an MKV some of
 
 The folder is listed in [Install, update and uninstall](#install-update-and-uninstall). It holds `settings.json`, `library.json`, `series.json`, `history.json`, `blocklist.json`, `lists.json` (state of the import lists), the state of the integrated client (`torrents`), the records of the cross-seed once it runs, the account of the server mode (`auth.json`), the cache of the indexer definitions, the installed players, the log and the copies made before a beta or a return to an older version (`backups`). **Portable mode**: create a folder named `data` next to the executable and everything is stored there.
 
+The settings, the library, the history, the account, the state of the integrated client and the records of the cross-seed keep their previous version beside them (`settings.json.bak`…). When a file is damaged, after a power cut for instance, Cinearr starts with that version and says so in *Activity › History*; the damaged file is kept under the name `<file>.unreadable-<date>`. Without a previous version, the films and the series are rebuilt from the folders, and damaged settings start the setup wizard again.
+
 ### Command line
 
 ```
@@ -449,7 +451,7 @@ Cinearr can run on a NAS or a home server and be used from a browser on another 
 - **Login**: every page asks for a user name and a password. At the first login, use `admin` / `admin`: Cinearr then asks for a new password (8 characters at least, other than `admin`) before anything else. *Stay signed in* keeps the session for 30 days; otherwise it ends with the browser session, and in any case after 24 hours. **Sign out** is in the sidebar.
 - **Account**: *Settings › General › Access* changes the user name and the password (the current password is asked; the other sessions end) and creates an **API key** for scripts, sent in the `X-Api-Key` header.
 - **Failed logins**: after 5 failures from one address, that address is refused for 15 minutes; failures are written to the log.
-- **Forgotten password**: stop Cinearr and run it once with `-reset-password` (with Docker: `docker compose stop cinearr`, `docker compose run --rm cinearr -reset-password`, `docker compose start cinearr`), then sign in with `admin` / `admin`.
+- **Forgotten password**: stop Cinearr and run it once with `-reset-password` (with Docker: `docker compose stop cinearr`, `docker compose run --rm cinearr -reset-password`, `docker compose start cinearr`), then sign in with `admin` / `admin`. An account that can no longer be read (damaged file, without a previous version) stays closed: Cinearr does not start until this is done.
 - **No player on the server**: the films and episodes show **Download the file** instead of **Play** (the download can resume, and a player can open the link directly). The *Player* tab, the installation of players and the folder dialogs are hidden: type the paths of the folders as the server sees them.
 - **Updates**: with Docker, the update notice gives the command to run: `docker compose pull && docker compose up -d`.
 - **HTTPS**: put Cinearr behind a reverse proxy (Caddy, Nginx, Traefik) to reach it from outside your network. The session cookie is marked *Secure* when the proxy sends `X-Forwarded-Proto: https`.

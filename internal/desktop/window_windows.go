@@ -15,6 +15,7 @@ import (
 	"unsafe"
 
 	"cinearr/internal/diag"
+	"cinearr/internal/safefile"
 	"cinearr/internal/webview2"
 )
 
@@ -507,8 +508,7 @@ func (w *Window) save() {
 	if err != nil {
 		return
 	}
-	file := filepath.Join(w.dataDir, viewFolder, placeFile)
-	if os.WriteFile(file+".new", b, 0o644) == nil && os.Rename(file+".new", file) == nil {
+	if safefile.Write(filepath.Join(w.dataDir, viewFolder, placeFile), b) == nil {
 		w.saved = w.place
 	}
 }

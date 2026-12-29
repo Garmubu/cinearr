@@ -56,10 +56,8 @@ func (a *App) crossReports() *crossseed.Reports {
 	a.cs.mu.Lock()
 	defer a.cs.mu.Unlock()
 	if a.cs.reports == nil {
-		r, err := crossseed.OpenReports(a.Store.Dir())
-		if err != nil {
-			a.Log.Printf("[cross-seed] %s not read: %v", crossseed.ReportsFile, err)
-		}
+		r, _ := crossseed.OpenReports(a.Store.Dir())
+		a.ReportRecovery(r.Recovered)
 		a.cs.reports = r
 	}
 	return a.cs.reports

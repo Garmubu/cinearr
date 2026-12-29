@@ -69,10 +69,8 @@ func (a *App) crossState() *crossseed.State {
 	a.cs.mu.Lock()
 	defer a.cs.mu.Unlock()
 	if a.cs.st == nil {
-		st, err := crossseed.Open(a.Store.Dir())
-		if err != nil {
-			a.Log.Printf("[cross-seed] %s not read: %v", crossseed.FileName, err)
-		}
+		st, _ := crossseed.Open(a.Store.Dir())
+		a.ReportRecovery(st.Recovered)
 		a.cs.st = st
 	}
 	return a.cs.st

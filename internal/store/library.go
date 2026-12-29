@@ -2,7 +2,6 @@ package store
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"slices"
 	"sort"
 
@@ -40,7 +39,7 @@ func (s *Store) saveMoviesLocked() error {
 		list = append(list, m)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].TmdbID < list[j].TmdbID })
-	return writeJSON(filepath.Join(s.dir, "library.json"), list)
+	return s.save("library.json", list)
 }
 
 // PutMovie inserts or replaces a movie.
@@ -158,7 +157,7 @@ func (s *Store) saveSeriesLocked() error {
 		list = append(list, x)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].TmdbID < list[j].TmdbID })
-	return writeJSON(filepath.Join(s.dir, "series.json"), list)
+	return s.save("series.json", list)
 }
 
 // PutSeries inserts or replaces a series.

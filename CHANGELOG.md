@@ -16,6 +16,8 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - Import: a download that cannot be read (disk unplugged, permissions) is an import error, tried again later: it is neither removed nor blocklisted.
 - Import: when Cinearr is closed or stopped during an import, the import is done again at the next launch. The film or the episode stayed *Importing* until its download was cancelled; those left so by an earlier version are imported too.
 - Import: a new release with the same name as the film or the episode it replaces takes its place only once it is complete in the library. An import that fails (not enough space, protected folder) no longer leaves the library without the old file, with or without the recycle bin.
+- **Data files that withstand a power cut**: the settings, the library, the history, the account of the server mode, the torrents of the integrated client and the records of the cross-seed each keep their previous version. When one is damaged, Cinearr starts with its previous version, keeps the damaged file beside it and says so in the history. Damaged settings without a previous version start the setup wizard again, and the torrents of the integrated client are never replaced by an empty list.
+- Server mode: an account that can no longer be read stays closed until `-reset-password` is used.
 
 ## [0.9.0]
 

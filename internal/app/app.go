@@ -133,8 +133,12 @@ func (a *App) Downloader() dlclient.Client {
 		if s.Kind == dlclient.Builtin {
 			e := a.engineLocked()
 			e.Configure(cfg)
+			started := e.Started()
 			if err := e.Start(); err != nil {
 				a.Log.Printf("[bt] not started: %v", err)
+			}
+			if !started {
+				a.ReportRecovery(e.Recovered())
 			}
 			a.dc = dlclient.NewBuiltin(e, s, a.keepFile)
 		} else {
@@ -368,7 +372,9 @@ func (a *App) Run(ctx context.Context) {
 		}()
 		if !a.startScan {
 			a.startScan = true
-			a.reportRecovery()
+			for _, rc := range a.Store.Recovered() {
+				a.ReportRecovery(&rc)
+			}
 			if a.Store.Settings().SetupDone {
 				// the folders are read at each launch: files added, moved or
 				// deleted by hand while Cinearr was closed are taken into account

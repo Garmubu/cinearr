@@ -3,10 +3,14 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"runtime/debug"
+	"strings"
 	"testing"
 
+	"cinearr/internal/diag"
 	"cinearr/internal/dlclient"
 	"cinearr/internal/model"
+	"cinearr/internal/safefile"
 	"cinearr/internal/subtitles"
 )
 
@@ -101,7 +105,8 @@ func TestDamagedLibrary(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("library.json", `[{"tmdbId":1,"title":"A"},{"tmdbId":2,"title":"B"},{"tmdbId":3,"ti`) // cut in the middle
+	const cut = `[{"tmdbId":1,"title":"A"},{"tmdbId":2,"title":"B"},{"tmdbId":3,"ti`
+	write("library.json", cut)
 	write("series.json", "\x00\x00garbage")
 	write("history.json", "")
 	st, err := Open(dir)
@@ -118,16 +123,10 @@ func TestDamagedLibrary(t *testing.T) {
 	if len(rs) != 3 || rs[0].File != "library.json" || rs[0].Kept != 2 || rs[0].Aside == "" || rs[1].File != "series.json" || rs[1].Kept != 0 {
 		t.Fatalf("recovered = %+v", rs)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "library.json")); !os.IsNotExist(err) {
-		t.Fatal("damaged file not set aside")
+	if b, err := os.ReadFile(filepath.Join(dir, rs[0].Aside)); err != nil || string(b) != cut {
+		t.Fatalf("damaged copy: %q, %v", b, err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, rs[0].Aside)); err != nil {
-		t.Fatalf("damaged copy: %v", err)
-	}
-	// the next save writes a clean file
-	if err := st.PutMovie(st.Movies()[0]); err != nil {
-		t.Fatal(err)
-	}
+	// what was kept is already written
 	st2, err := Open(dir)
 	if err != nil || len(st2.Movies()) != 2 || len(st2.Recovered()) != 0 {
 		t.Fatalf("reopen: %v %d %+v", err, len(st2.Movies()), st2.Recovered())
@@ -150,8 +149,13 @@ func TestReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := st.Settings()
-	s.SetupDone, s.LibraryPath, s.TMDBKey = true, filepath.Join(dir, "Films"), "key"
-	if err := st.SaveSettings(s); err != nil {
+	s.SetupDone, s.LibraryPath, s.TMDBKey = true, filepath.Join(dir, "Films"), "my own key"
+	for range 2 {
+		if err := st.SaveSettings(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "data", "settings.json"+safefile.Aside+"20260101-000000"), []byte("my own key"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.PutMovie(model.Movie{TmdbID: 27205, Title: "Inception", File: &model.MovieFile{Path: video}}); err != nil {
@@ -163,6 +167,12 @@ func TestReset(t *testing.T) {
 	st.AddHistory(model.HistoryEvent{Kind: "grabbed", Message: "x"})
 	if err := st.Reset(); err != nil {
 		t.Fatal(err)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "data", "*"))
+	for _, p := range files {
+		if b, _ := os.ReadFile(p); strings.Contains(string(b), "my own key") || strings.Contains(string(b), "Inception") {
+			t.Errorf("left in %s", filepath.Base(p))
+		}
 	}
 	reopened, err := Open(filepath.Join(dir, "data"))
 	if err != nil {
@@ -263,5 +273,86 @@ func TestListStates(t *testing.T) {
 	}
 	if s2.ListState("a").Items != 0 {
 		t.Fatal("state kept by the reset")
+	}
+}
+
+// A change that cannot be written stays in memory, and the log tells it once.
+func TestNotSaved(t *testing.T) {
+	logs := t.TempDir()
+	_, closeLog := diag.Setup(logs, false)
+	defer func() {
+		closeLog()
+		_ = debug.SetCrashOutput(nil, debug.CrashOptions{}) // else Windows keeps the folder
+	}()
+	dir := filepath.Join(t.TempDir(), "data")
+	st, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutMovie(model.Movie{TmdbID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(dir, dir+"-gone"); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		st.UpdateMovie(1, func(m *model.Movie) { m.Title += "x" })
+	}
+	if m, _ := st.Movie(1); m.Title != "xxx" {
+		t.Errorf("title %q", m.Title)
+	}
+	if err := os.Rename(dir+"-gone", dir); err != nil {
+		t.Fatal(err)
+	}
+	st.UpdateMovie(1, func(m *model.Movie) { m.Title += "x" })
+	b, _ := os.ReadFile(filepath.Join(logs, diag.LogFile))
+	if log := string(b); strings.Count(log, "library.json not saved") != 1 || strings.Count(log, "library.json saved again") != 1 {
+		t.Errorf("log:\n%s", log)
+	}
+	if again, err := Open(dir); err != nil || again.Movies()[0].Title != "xxxx" {
+		t.Errorf("%v", err)
+	}
+}
+
+// Damaged settings without a previous version: the setup wizard, and no other
+// file is lost.
+func TestDamagedSettings(t *testing.T) {
+	for name, content := range map[string]string{"emptied": "", "cut": `{"setupDone":true,"tmdbKey":"k`, "zeros": "\x00\x00\x00", "other": `{"port":"a text"}`} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			for file, b := range map[string]string{"settings.json": content, "library.json": `[{"tmdbId":1,"title":"A"}]`} {
+				if err := os.WriteFile(filepath.Join(dir, file), []byte(b), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			st, err := Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := st.Recovered()
+			if st.Settings().SetupDone || st.Settings().TMDBKey != "" || len(st.Movies()) != 1 || len(r) != 1 || r[0].File != "settings.json" || r[0].Previous {
+				t.Fatalf("%+v, %d films, %+v", st.Settings(), len(st.Movies()), r)
+			}
+			if b, err := os.ReadFile(filepath.Join(dir, r[0].Aside)); err != nil || string(b) != content {
+				t.Errorf("set aside: %q, %v", b, err)
+			}
+			if again, err := Open(dir); err != nil || len(again.Recovered()) != 0 || again.Settings().SetupDone {
+				t.Errorf("at the next start: %v", err)
+			}
+		})
+	}
+}
+
+// Settings that Cinearr has no right to read are not damaged ones.
+func TestUnreadableSettings(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "settings.json"), 0o700); err != nil { // a folder cannot be read as a file
+		t.Fatal(err)
+	}
+	if _, err := Open(dir); err == nil {
+		t.Error("opened")
+	}
+	if fi, err := os.Stat(filepath.Join(dir, "settings.json")); err != nil || !fi.IsDir() {
+		t.Errorf("moved: %v", err)
 	}
 }

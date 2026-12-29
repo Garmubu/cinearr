@@ -157,18 +157,23 @@ func main() {
 		url = "http://" + ln.Addr().String() + "/"
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	a := app.New(st, logger)
-	diag.Go("download monitoring", func() { a.Run(ctx) })
-
-	apiServer := &api.Server{App: a, UI: web.Files(), Quit: cancel, ForceDebug: *debugMode,
-		AllowAnyHost: serverMode, ServerMode: serverMode, Docker: docker}
+	var account *auth.Manager
 	if serverMode {
-		if apiServer.Auth, err = auth.Open(dir); err != nil {
+		if account, err = auth.Open(dir); err != nil {
 			fatal(err)
 		}
 	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a := app.New(st, logger)
+	if account != nil {
+		a.ReportRecovery(account.Recovered)
+	}
+	diag.Go("download monitoring", func() { a.Run(ctx) })
+
+	apiServer := &api.Server{App: a, UI: web.Files(), Quit: cancel, ForceDebug: *debugMode,
+		AllowAnyHost: serverMode, ServerMode: serverMode, Docker: docker, Auth: account}
 	srv := &http.Server{Handler: apiServer.Handler(), ReadHeaderTimeout: 10 * time.Second, ErrorLog: logger}
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

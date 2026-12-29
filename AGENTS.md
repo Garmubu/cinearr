@@ -60,6 +60,7 @@ internal/
   mediainfo/            what is a video (video.go) and the subtitle tracks inside it (Matroska and MP4), no external tool
   player/               detection, launch and installation of the players; cinearr.go: the Cinearr player, engine*.go: what it needs of the system; mpvipc/: JSON interface of mpv
   store/                persistence as JSON files in the data folder, settings and their migrations, backups
+  safefile/             writing of the data files: on the disk before it replaces the old one, previous version (.bak) read when one is damaged
   auth/                 server mode: account, sessions, API key, failed logins
   update/               latest release of a channel (stable or beta), version comparison, checked downloads
   desktop/              application window (window_windows.go: ours, drawn by WebView2; window_other.go: a browser), native dialogs, folder picker
@@ -91,7 +92,8 @@ tools/                  e2e/ (end-to-end harness), release/ (package.sh, macos-d
 
 ### State and persistence
 
-- `store.Store` keeps everything in memory and writes JSON files atomically.
+- `store.Store` keeps everything in memory and writes JSON files.
+- A data file is written by `internal/safefile` only: `safefile.File` for what the user would lose (it keeps the previous version), `safefile.Write` for a cache. Read an important one through `File.Read`, which goes back to the previous version, and report it (`App.ReportRecovery`); `powercut_test.go` damages each of them.
 - Getters return **copies**. Change data only through `Store.UpdateMovie(id, fn)` / `Store.UpdateSeries(id, fn)`, which run `fn` under the lock and save only when something changed. Never keep a pointer into the store.
 - Old settings are migrated in `Settings.migrate()` (called on load and save); add migrations there when a field changes.
 - Film status: `wanted → downloading → importing → available` (or `failed`). Episode status: `""` (nothing asked) then the same values; a series download (`model.SeriesDownload`) lists the episodes it covers.

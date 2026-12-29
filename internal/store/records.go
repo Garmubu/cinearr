@@ -1,7 +1,6 @@
 package store
 
 import (
-	"path/filepath"
 	"slices"
 	"time"
 
@@ -37,7 +36,7 @@ func (s *Store) SetListState(id string, x model.ListState) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lists[id] = cloneListState(x)
-	return writeJSON(filepath.Join(s.dir, "lists.json"), s.lists)
+	return s.save("lists.json", s.lists)
 }
 
 // KeepListStates forgets the state of the lists that are no longer in the
@@ -55,7 +54,7 @@ func (s *Store) KeepListStates(ids []string) error {
 	if !changed {
 		return nil
 	}
-	return writeJSON(filepath.Join(s.dir, "lists.json"), s.lists)
+	return s.save("lists.json", s.lists)
 }
 
 // Blocklist returns the blocklist.
@@ -73,7 +72,7 @@ func (s *Store) AddBlocklist(e model.BlocklistEntry) error {
 		e.Date = time.Now()
 	}
 	s.blocklist = append(s.blocklist, e)
-	return writeJSON(filepath.Join(s.dir, "blocklist.json"), s.blocklist)
+	return s.save("blocklist.json", s.blocklist)
 }
 
 // RemoveBlocklist deletes entry i.
@@ -84,7 +83,7 @@ func (s *Store) RemoveBlocklist(i int) error {
 		return i18n.New("blocklist entry not found")
 	}
 	s.blocklist = append(s.blocklist[:i], s.blocklist[i+1:]...)
-	return writeJSON(filepath.Join(s.dir, "blocklist.json"), s.blocklist)
+	return s.save("blocklist.json", s.blocklist)
 }
 
 // AddHistory records an event (the last 500 are kept).
@@ -98,7 +97,7 @@ func (s *Store) AddHistory(e model.HistoryEvent) {
 	if len(s.history) > 500 {
 		s.history = s.history[len(s.history)-500:]
 	}
-	_ = writeJSON(filepath.Join(s.dir, "history.json"), s.history)
+	_ = s.save("history.json", s.history)
 }
 
 // History returns events, newest first.
