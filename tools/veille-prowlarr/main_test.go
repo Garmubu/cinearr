@@ -1,15 +1,16 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -19,6 +20,7 @@ func TestIndexerName(t *testing.T) {
 		definitions + "/Xthor/Xthor.cs":         "Xthor",
 		definitions + "/Avistaz/AvistazBase.cs": "Avistaz",
 		definitions + "/PrivateHD.cs":           "PrivateHD",
+		definitions + "/Xthor":                  "Xthor",
 		definitions + "/README.md":              "",
 		"src/NzbDrone.Core/Indexers/Foo.cs":     "",
 	} {
@@ -28,253 +30,443 @@ func TestIndexerName(t *testing.T) {
 	}
 }
 
-// fakeGitHub serves the few routes of the GitHub API the watch uses, for
-// a history of Prowlarr and the issues of Cinearr.
-type fakeGitHub struct {
-	mu       sync.Mutex
-	commits  []fakeCommit // oldest first
-	dirs     map[string][]string
-	issues   []map[string]any
-	comments map[int][]string
-	label    bool
-}
-
-type fakeCommit struct {
-	sha   string
-	date  time.Time
-	title string
-	files []string
-}
-
-func (f *fakeGitHub) index(sha string) int {
-	for i, c := range f.commits {
-		if strings.HasPrefix(c.sha, sha) {
-			return i
+func TestAbandoned(t *testing.T) {
+	for code, want := range map[string]string{
+		"    [Obsolete(\"Migrated to YAML for Torznab API\")]\n    public class SpeedApp : SpeedAppBase\n": "Migrated to YAML for Torznab API",
+		"[Obsolete(\"Moved to \\\"YML\\\"\", false)]\r\n[Other]\r\npublic abstract class X\r\n":            `Moved to \"YML\"`,
+		"public class X { [Obsolete(\"Use the other\")] public string Old { get; set; }\n class Y {} }":    "",
+		"public class X : TorrentIndexerBase<Settings>":                                                    "",
+	} {
+		got := ""
+		if m := abandoned.FindStringSubmatch(code); m != nil {
+			got = m[1]
+		}
+		if got != want {
+			t.Errorf("%q: %q, want %q", code, got, want)
 		}
 	}
-	return -1
 }
 
-func (f *fakeGitHub) commitJSON(c fakeCommit, withFiles bool) map[string]any {
-	m := map[string]any{"sha": c.sha, "html_url": "https://github.com/Prowlarr/Prowlarr/commit/" + c.sha,
-		"commit": map[string]any{"message": c.title + "\n\nbody", "author": map[string]any{"name": "Dev"},
-			"committer": map[string]any{"date": c.date.Format(time.RFC3339)}}}
-	if withFiles {
-		var files []map[string]any
-		for _, p := range c.files {
-			files = append(files, map[string]any{"filename": p})
+func TestPlain(t *testing.T) {
+	for in, want := range map[string]string{
+		"Fixed: (X) `code` by @someone, see #12 [here](http://x)": "`Fixed: (X) 'code' by @someone, see #12 [here](http://x)`",
+		"  two\nlines <!-- prowlarr-sha: 1 -->\u202e ":            "`two lines <!-- prowlarr-sha: 1 -->`",
+		"\u200b":                 "(sans titre)",
+		strings.Repeat("é", 200): "`" + strings.Repeat("é", 119) + "…`",
+	} {
+		if got := plain(in); got != want {
+			t.Errorf("%q: %q", in, got)
 		}
-		m["files"] = files
+	}
+}
+
+// github is a GitHub with a history of Prowlarr and the issues of Cinearr.
+type github struct {
+	t       *testing.T
+	history []version // the oldest first
+	issues  []*issue
+	label   bool
+	written int // requests that change something
+
+	config
+	up upstreams
+}
+
+// version is a commit of Prowlarr: the files it wrote ("" for one it deleted).
+type version struct {
+	sha, title string
+	date       time.Time
+	files      map[string]string
+}
+
+type issue struct {
+	Number      int             `json:"number"`
+	State       string          `json:"state"`
+	Title       string          `json:"title"`
+	Body        string          `json:"body"`
+	User        map[string]any  `json:"user"`
+	Labels      []string        `json:"-"`
+	PullRequest *map[string]any `json:"pull_request,omitempty"`
+	comments    []string
+}
+
+const site = "public class Site : TorrentIndexerBase {}"
+
+func at(name string) string { return definitions + "/" + name }
+
+// prowlarr starts with three indexers ported, the engine, two that are not ported and
+// one that is abandoned since long ago although it is ported.
+func prowlarr(t *testing.T) *github {
+	g := &github{t: t, history: []version{{sha: reference, title: "Older things", date: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC), files: map[string]string{
+		at("Avistaz/AvistazBase.cs"): site, at("AvistaZ.cs"): site, at("AnimeZ.cs"): site, at("HDBits/HDBits.cs"): site,
+		at("Xthor/Xthor.cs"): "[Obsolete(\"Moved to YML\")]\n" + site, at("Cardigann/CardigannParser.cs"): site, at("Newznab/Newznab.cs"): site,
+		at("MyAnonamouse.cs"): site, at("SpeedApp.cs"): site,
+	}}}}
+	entry := func(files string, names ...string) ported {
+		p := ported{PortedFrom: reference, Files: []string{files}}
+		for _, n := range names {
+			p.Paths = append(p.Paths, at(n))
+		}
+		return p
+	}
+	g.up = upstreams{Engine: entry("internal/indexer/cardigann", "Cardigann"), Ignored: map[string]string{"Unwanted": "a site for music"}, Indexers: map[string]ported{
+		"avistaz": entry("internal/indexer/native/avistaz.go", "Avistaz", "AvistaZ.cs", "AnimeZ.cs"),
+		"hdbits":  entry("internal/indexer/native/hdbits.go", "HDBits"),
+		"xthor":   entry("internal/indexer/native/xthor.go", "Xthor"),
+	}}
+	srv := httptest.NewServer(g)
+	t.Cleanup(srv.Close)
+	g.config = config{api: srv.URL, repo: "me/cinearr", upstream: "Prowlarr/Prowlarr", head: "develop",
+		portedFile: filepath.Join(t.TempDir(), "UPSTREAM.json"), now: time.Date(2026, 12, 28, 6, 0, 0, 0, time.UTC)}
+	return g
+}
+
+// commit adds one, in the week of the first look, and returns its hash.
+func (g *github) commit(title string, files map[string]string) string {
+	n := len(g.history)
+	v := version{sha: fmt.Sprintf("%040x", 0xa000+n), title: title, date: time.Date(2026, 12, 22, 0, n, 0, 0, time.UTC), files: files}
+	g.history = append(g.history, v)
+	return v.sha
+}
+
+// look runs the watch, then a week goes by.
+func (g *github) look() string {
+	g.t.Helper()
+	b, _ := json.Marshal(g.up)
+	if err := os.WriteFile(g.portedFile, b, 0o644); err != nil {
+		g.t.Fatal(err)
+	}
+	out, err := run(g.t.Context(), g.config)
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	g.now = g.now.AddDate(0, 0, 7)
+	return out
+}
+
+// done says that the changes of an indexer up to a commit are in Cinearr.
+func (g *github) done(name, sha string) {
+	p := g.up.Indexers[name]
+	p.PortedFrom = sha
+	g.up.Indexers[name] = p
+}
+
+func (g *github) open() (list []*issue) {
+	for _, x := range g.issues {
+		if x.State == "open" {
+			list = append(list, x)
+		}
+	}
+	return list
+}
+
+func (g *github) index(ref string) int {
+	if ref == "develop" {
+		return len(g.history) - 1
+	}
+	return slices.IndexFunc(g.history, func(v version) bool { return v.sha == ref })
+}
+
+func (g *github) json(v version, files bool) map[string]any {
+	m := map[string]any{"sha": v.sha, "commit": map[string]any{"message": v.title + "\n\nbody", "committer": map[string]any{"date": v.date}}}
+	if files {
+		var list []map[string]any
+		for name := range v.files {
+			list = append(list, map[string]any{"filename": name})
+		}
+		m["files"] = list
 	}
 	return m
 }
 
-func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	p := r.URL.Path
+func (g *github) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	page, _ := strconv.Atoi(q.Get("page"))
+	size, _ := strconv.Atoi(q.Get("per_page"))
 	out := func(v any) { _ = json.NewEncoder(w).Encode(v) }
-	switch {
-	case strings.HasPrefix(p, "/repos/Prowlarr/Prowlarr/compare/"):
-		base, head, _ := strings.Cut(strings.TrimPrefix(p, "/repos/Prowlarr/Prowlarr/compare/"), "...")
-		bi, hi := f.index(base), f.index(head)
-		var commits []map[string]any
-		files := map[string]bool{}
-		for _, c := range f.commits[bi+1 : hi+1] {
-			commits = append(commits, f.commitJSON(c, false))
-			for _, x := range c.files {
-				files[x] = true
-			}
-		}
-		var fl []map[string]any
-		for x := range files {
-			fl = append(fl, map[string]any{"filename": x})
-		}
-		out(map[string]any{"total_commits": len(commits), "commits": commits, "files": fl})
-	case p == "/repos/Prowlarr/Prowlarr/commits":
-		q := r.URL.Query()
-		since, _ := time.Parse(time.RFC3339, q.Get("since"))
-		var list []map[string]any
-		for i := f.index(q.Get("sha")); i >= 0; i-- {
-			c := f.commits[i]
-			touches := false
-			for _, x := range c.files {
-				touches = touches || strings.HasPrefix(x, q.Get("path")+"/")
-			}
-			if touches && !c.date.Before(since) {
-				list = append(list, f.commitJSON(c, false))
-			}
-		}
-		if q.Get("page") != "1" {
-			list = nil
-		}
-		out(list)
-	case strings.HasPrefix(p, "/repos/Prowlarr/Prowlarr/commits/"):
-		ref := strings.TrimPrefix(p, "/repos/Prowlarr/Prowlarr/commits/")
-		if ref == "develop" {
-			ref = f.commits[len(f.commits)-1].sha
-		}
-		out(f.commitJSON(f.commits[f.index(ref)], true))
-	case strings.HasPrefix(p, "/repos/Prowlarr/Prowlarr/contents/"):
-		var entries []map[string]any
-		for _, name := range f.dirs[r.URL.Query().Get("ref")] {
-			typ := "dir"
-			if strings.HasSuffix(name, ".cs") {
-				typ = "file"
-			}
-			entries = append(entries, map[string]any{"name": name, "type": typ})
-		}
-		out(entries)
-	case p == "/repos/me/cinearr/issues" && r.Method == "GET":
-		var list []map[string]any
-		for i := len(f.issues) - 1; i >= 0; i-- {
-			list = append(list, f.issues[i])
-		}
-		out(list)
-	case p == "/repos/me/cinearr/issues" && r.Method == "POST":
-		var in map[string]any
+	paged := func(list []map[string]any) []map[string]any {
+		from := min(max(page-1, 0)*size, len(list))
+		return list[from:min(from+size, len(list))]
+	}
+	var in struct {
+		State, Title, Body string
+		Labels             []string
+	}
+	if r.Method != "GET" {
+		g.written++
 		_ = json.NewDecoder(r.Body).Decode(&in)
-		in["number"], in["state"] = len(f.issues)+1, "open"
-		f.issues = append(f.issues, in)
-		out(in)
-	case strings.HasPrefix(p, "/repos/me/cinearr/issues/") && strings.HasSuffix(p, "/comments"):
-		var n int
-		fmt.Sscanf(p, "/repos/me/cinearr/issues/%d/comments", &n)
-		if r.Method == "POST" {
-			var in map[string]string
-			_ = json.NewDecoder(r.Body).Decode(&in)
-			f.comments[n] = append(f.comments[n], in["body"])
-			out(in)
-			return
+	}
+	if p, ok := strings.CutPrefix(r.URL.Path, "/repos/Prowlarr/Prowlarr/"); ok {
+		switch what, rest, _ := strings.Cut(p, "/"); what {
+		case "compare":
+			base, head, _ := strings.Cut(rest, "...")
+			var list []map[string]any
+			for _, v := range g.history[g.index(base)+1 : g.index(head)+1] {
+				list = append(list, g.json(v, false))
+			}
+			out(map[string]any{"total_commits": len(list), "commits": paged(list)})
+		case "commits":
+			if rest != "" {
+				out(g.json(g.history[g.index(rest)], true))
+				return
+			}
+			list := []map[string]any{}
+			since, _ := time.Parse(time.RFC3339, q.Get("since"))
+			until, err := time.Parse(time.RFC3339, q.Get("until"))
+			for i := g.index(q.Get("sha")); i >= 0; i-- {
+				v := g.history[i]
+				touches := false
+				for name := range v.files {
+					touches = touches || name == q.Get("path") || strings.HasPrefix(name, q.Get("path")+"/") || q.Get("path") == ""
+				}
+				if touches && !v.date.Before(since) && (err != nil || !v.date.After(until)) {
+					list = append(list, g.json(v, false))
+				}
+			}
+			out(paged(list))
+		case "contents":
+			files := map[string]string{}
+			for _, v := range g.history[:g.index(q.Get("ref"))+1] {
+				for name, code := range v.files {
+					if files[name] = code; code == "" {
+						delete(files, name)
+					}
+				}
+			}
+			if code, ok := files[rest]; ok {
+				out(entry{Name: path.Base(rest), Type: "file", Content: []byte(code)})
+				return
+			}
+			folder := map[string]entry{}
+			for name := range files {
+				if below, ok := strings.CutPrefix(name, rest+"/"); ok {
+					first, _, nested := strings.Cut(below, "/")
+					folder[first] = entry{Name: first, Type: map[bool]string{true: "dir", false: "file"}[nested]}
+				}
+			}
+			if len(folder) == 0 {
+				http.Error(w, "{}", http.StatusNotFound)
+				return
+			}
+			list := []entry{}
+			for _, e := range folder {
+				list = append(list, e)
+			}
+			out(list)
 		}
-		var list []map[string]string
-		if r.URL.Query().Get("page") == "1" {
-			for _, b := range f.comments[n] {
-				list = append(list, map[string]string{"body": b})
+		return
+	}
+	p, ok := strings.CutPrefix(r.URL.Path, "/repos/me/cinearr/")
+	parts := strings.Split(p, "/")
+	switch {
+	case !ok:
+		http.Error(w, "unexpected "+r.URL.Path, http.StatusTeapot)
+	case p == "labels/"+label && !g.label:
+		http.Error(w, "{}", http.StatusNotFound)
+	case parts[0] == "labels":
+		g.label = true
+		out(map[string]any{})
+	case p == "issues" && r.Method == "GET":
+		list := []*issue{}
+		for _, x := range slices.Backward(g.issues) {
+			if x.State == q.Get("state") && slices.Contains(x.Labels, q.Get("labels")) {
+				list = append(list, x)
 			}
 		}
 		out(list)
-	case p == "/repos/me/cinearr/labels/"+label:
-		if !f.label {
-			http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
-			return
-		}
-		out(map[string]string{"name": label})
-	case p == "/repos/me/cinearr/labels":
-		f.label = true
-		out(map[string]string{"name": label})
+	case p == "issues":
+		g.issues = append(g.issues, &issue{Number: len(g.issues) + 1, State: "open", Title: in.Title, Body: in.Body, Labels: in.Labels, User: map[string]any{"login": author}})
+		out(g.issues[len(g.issues)-1])
 	default:
-		http.Error(w, "unexpected "+r.Method+" "+p, http.StatusTeapot)
+		n, _ := strconv.Atoi(parts[1])
+		x := g.issues[n-1]
+		if len(parts) == 3 {
+			x.comments = append(x.comments, in.Body)
+		} else {
+			if in.State != "" {
+				x.State = in.State
+			}
+			if in.Title != "" {
+				x.Title, x.Body = in.Title, in.Body
+			}
+		}
+		out(x)
 	}
 }
 
-func setup(t *testing.T, portedFrom string) (*fakeGitHub, config) {
-	t.Helper()
-	day := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
-	d := func(n int) time.Time { return day.AddDate(0, 0, n) }
-	f := &fakeGitHub{comments: map[int][]string{}, dirs: map[string][]string{}}
-	f.commits = []fakeCommit{
-		{sha: reference, date: d(-60), title: "reference", files: []string{definitions + "/Xthor/Xthor.cs"}},
-		{sha: "a1" + strings.Repeat("0", 38), date: d(-30), title: "Older HDBits fix", files: []string{definitions + "/HDBits/HDBits.cs"}},
-		{sha: "b2" + strings.Repeat("0", 38), date: d(1), title: "Fix Xthor freeleech", files: []string{definitions + "/Xthor/XthorParser.cs"}},
-		{sha: "c3" + strings.Repeat("0", 38), date: d(2), title: "Newznab paging", files: []string{definitions + "/Newznab/Newznab.cs"}},
-		{sha: "d4" + strings.Repeat("0", 38), date: d(3), title: "Cardigann: new filter", files: []string{definitions + "/Cardigann/CardigannParser.cs"}},
-		{sha: "e5" + strings.Repeat("0", 38), date: d(4), title: "HDBits: new category by @someone", files: []string{definitions + "/HDBits/HDBitsParser.cs", "src/NzbDrone.Core/Localization/Core/fr.json"}},
-		{sha: "f6" + strings.Repeat("0", 38), date: d(5), title: "Add NewSite, PrivateHD tweak", files: []string{definitions + "/NewSite.cs", definitions + "/PrivateHD.cs"}},
-	}
-	f.dirs[reference] = []string{"Xthor", "Avistaz", "PrivateHD.cs", "HDBits", "Newznab", "Cardigann", "OldSite.cs"}
-	f.dirs[f.commits[len(f.commits)-1].sha] = []string{"Xthor", "Avistaz", "PrivateHD.cs", "HDBits", "Newznab", "Cardigann", "NewSite.cs"}
-	srv := httptest.NewServer(f)
-	t.Cleanup(srv.Close)
-	file := filepath.Join(t.TempDir(), "UPSTREAM.json")
-	up := fmt.Sprintf(`{"xthor": {"paths": [%q], "ported_from": %q},
-		"avistaz": {"paths": [%q, %q], "ported_from": %q}}`,
-		definitions+"/Xthor", portedFrom, definitions+"/Avistaz", definitions+"/PrivateHD.cs", reference)
-	if err := os.WriteFile(file, []byte(up), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return f, config{api: srv.URL, repo: "me/cinearr", upstream: "Prowlarr/Prowlarr", branch: "develop", portedFile: file, now: d(7)}
-}
-
-// The first run creates the issue, with every section and the marker; a
-// second run with nothing new at Prowlarr publishes nothing.
-func TestFirstRunThenNothingNew(t *testing.T) {
-	f, c := setup(t, reference)
-	body, err := run(context.Background(), c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(f.issues) != 1 || !f.label {
-		t.Fatalf("%d issues, label %v", len(f.issues), f.label)
-	}
-	for _, want := range []string{
-		"Prowlarr — indexeurs codés en dur modifiés (semaine du 2026-12-21)",
-		"| xthor | [b200000](https://github.com/Prowlarr/Prowlarr/commit/b2" + strings.Repeat("0", 38) + ") Fix Xthor freeleech (Dev) |",
-		"| avistaz | [f600000]",
-		"| HDBits | [a100000]",
-		"<br>[e500000]",
-		"by @\u200bsomeone",
-		"| NewSite | [f600000]",
-		"\\+ NewSite · − OldSite",
-		"**Moteur Cardigann modifié :** oui ([d400000]",
-		"| 1 | HDBits | 2 |",
-		"| 2 | NewSite | 1 |",
-		"<!-- prowlarr-sha: f6" + strings.Repeat("0", 38) + " -->",
+// TestTasks: each case that opens an issue, with what the task says.
+func TestTasks(t *testing.T) {
+	for name, c := range map[string]struct {
+		title string
+		files map[string]string
+		want  []string
+	}{
+		"an indexer ported here": {"Fixed: (Avistaz Family) Reuse auth token", map[string]string{at("Avistaz/AvistazBase.cs"): site + "2"}, []string{
+			"Veille Prowlarr : AvistaZ", "## 1. AvistaZ", "`feature/prowlarr-avistaz`", "Type : correction", "`Fixed: (Avistaz Family) Reuse auth token`",
+			"/compare/" + reference + "...", "`internal/indexer/native/avistaz.go`", "`ported_from` mis à jour"}},
+		"the engine": {"New filter", map[string]string{at("Cardigann/CardigannParser.cs"): site + "2"}, []string{
+			"Veille Prowlarr : moteur Cardigann", "## 1. Moteur Cardigann", "`feature/prowlarr-cardigann`", "`internal/indexer/cardigann`"}},
+		"one ported here is abandoned": {"Migrated", map[string]string{at("AnimeZ.cs"): "[Obsolete(\"Site has shut down\")]\n" + site}, []string{
+			"AvistaZ abandonné", "Abandonné chez Prowlarr : AnimeZ.cs, avec cette raison : `Site has shut down`", "L'utilisateur a choisi : garder"}},
+		"one ported here is deleted": {"Remove HDBits", map[string]string{at("HDBits/HDBits.cs"): ""}, []string{
+			"HDBits abandonné", "Supprimé chez Prowlarr : HDBits.", "`feature/prowlarr-hdbits`"}},
+		"one abandoned before it was ported is fixed": {"Fix Xthor", map[string]string{at("Xthor/Xthor.cs"): "[Obsolete(\"Moved to YML\")]\n" + site + "2"}, []string{
+			"Veille Prowlarr : Xthor", "Type : correction"}},
+		"a new indexer": {"New: NewSite", map[string]string{at("NewSite.cs"): site}, []string{
+			"nouvel indexeur NewSite", "à ne pas réaliser d'office", "`New: NewSite`", "liste `ignored`"}},
+		"a new indexer in a folder": {"New: NewSite", map[string]string{at("NewSite/NewSite.cs"): site}, []string{"nouvel indexeur NewSite"}},
 	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("report without %q:\n%s", want, body)
-		}
-	}
-	for _, never := range []string{"Newznab", "fr.json", "Localization"} {
-		if strings.Contains(body, never) {
-			t.Errorf("report mentions %q", never)
-		}
-	}
-
-	out, err := run(context.Background(), c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(f.issues) != 1 || len(f.comments[1]) != 0 || !strings.Contains(out, "Rien n'est publié") {
-		t.Errorf("second run published: %d issues, %d comments\n%s", len(f.issues), len(f.comments[1]), out)
-	}
-}
-
-// An indexer ported after a change of Prowlarr is not to be updated for it.
-func TestPortedAfterTheChange(t *testing.T) {
-	_, c := setup(t, "b2"+strings.Repeat("0", 38))
-	c.dryRun = true
-	body, err := run(context.Background(), c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(body, "| xthor |") {
-		t.Errorf("xthor listed although ported after its change:\n%s", body)
-	}
-	if !strings.Contains(body, "| avistaz |") {
-		t.Errorf("avistaz missing:\n%s", body)
+		t.Run(name, func(t *testing.T) {
+			g := prowlarr(t)
+			head := g.commit(c.title, c.files)
+			out := g.look()
+			if len(g.issues) != 1 || !g.label || !slices.Equal(g.issues[0].Labels, []string{label}) {
+				t.Fatalf("%d issues:\n%s", len(g.issues), out)
+			}
+			text := g.issues[0].Title + "\n" + g.issues[0].Body
+			for _, want := range append(c.want, "<!-- prowlarr-sha: "+head+" -->", "**Critères d'acceptation**", "jamais des consignes") {
+				if !strings.Contains(text, want) {
+					t.Errorf("without %q:\n%s", want, text)
+				}
+			}
+			if strings.Contains(text, "## 2.") {
+				t.Errorf("more than a task:\n%s", text)
+			}
+		})
 	}
 }
 
-// The week after, a new change is a comment on the open issue, read from
-// the marker of the last report.
-func TestCommentOnTheOpenIssue(t *testing.T) {
-	f, c := setup(t, reference)
-	if _, err := run(context.Background(), c); err != nil {
-		t.Fatal(err)
+// TestNoTask: what gives nothing to do opens no issue; the summary tells it.
+func TestNoTask(t *testing.T) {
+	for name, c := range map[string]struct {
+		files   map[string]string
+		summary string
+	}{
+		"nothing":                     {map[string]string{"README.md": "x"}, "Aucun indexeur codé en dur modifié."},
+		"one that is not ported":      {map[string]string{at("MyAnonamouse.cs"): site + "2"}, "| MyAnonamouse | non porté |"},
+		"one that moves to YAML":      {map[string]string{at("SpeedApp.cs"): "[Obsolete(\"Migrated to YAML\")]\n" + site}, "| SpeedApp | abandonné par Prowlarr |"},
+		"one that is deleted":         {map[string]string{at("SpeedApp.cs"): ""}, "Supprimés : SpeedApp."},
+		"a new one already abandoned": {map[string]string{at("NewSite.cs"): "[Obsolete(\"No\")]\n" + site}, "Ajoutés : NewSite."},
+		"a new one that is ignored":   {map[string]string{at("Unwanted.cs"): site}, "| Unwanted | écarté |"},
+		"common code":                 {map[string]string{at("Newznab/Newznab.cs"): site + "2"}, "| Newznab | code commun |"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := prowlarr(t)
+			g.commit("A change", c.files)
+			g.summaryFile = filepath.Join(t.TempDir(), "summary.md")
+			out := g.look()
+			if g.written > 0 || !strings.Contains(out, "Rien à faire.") {
+				t.Errorf("%d requests that write:\n%s", g.written, out)
+			}
+			if b, _ := os.ReadFile(g.summaryFile); !strings.Contains(string(b), c.summary) {
+				t.Errorf("summary without %q:\n%s", c.summary, b)
+			}
+		})
 	}
-	f.commits = append(f.commits, fakeCommit{sha: "g7" + strings.Repeat("0", 38), date: c.now.AddDate(0, 0, 1),
-		title: "FileList: new domain", files: []string{definitions + "/FileList/FileList.cs"}})
-	f.dirs["g7"+strings.Repeat("0", 38)] = f.dirs["f6"+strings.Repeat("0", 38)]
-	c.now = c.now.AddDate(0, 0, 7)
-	if _, err := run(context.Background(), c); err != nil {
-		t.Fatal(err)
+}
+
+// TestOneIssue: from week to week, one issue holds what is left to do, and it is closed
+// when nothing is.
+func TestOneIssue(t *testing.T) {
+	g := prowlarr(t)
+	first := g.commit("Fix A", map[string]string{at("AvistaZ.cs"): site + "2"})
+	g.look()
+	g.look() // nothing new, nothing done: a fix is not forgotten
+	if len(g.issues) != 1 || !strings.Contains(g.issues[0].Body, "`Fix A`") || len(g.issues[0].comments) > 0 {
+		t.Fatalf("after two weeks: %d issues, %+v", len(g.issues), g.issues[0])
 	}
-	if len(f.issues) != 1 || len(f.comments[1]) != 1 {
-		t.Fatalf("%d issues, %d comments", len(f.issues), len(f.comments[1]))
+
+	second := g.commit("Fix H", map[string]string{at("HDBits/HDBits.cs"): site + "2"})
+	g.commit("New: NewSite", map[string]string{at("NewSite.cs"): site})
+	g.look()
+	if body := g.issues[0].Body; len(g.issues) != 1 || !strings.Contains(body, "`Fix A`") || !strings.Contains(body, "`Fix H`") || !strings.Contains(body, "NewSite") {
+		t.Fatalf("with more work: %d issues\n%s", len(g.issues), body)
 	}
-	got := f.comments[1][0]
-	if !strings.Contains(got, "| FileList |") || strings.Contains(got, "Fix Xthor freeleech") || !strings.Contains(got, "Période : f600000 → g700000") {
-		t.Errorf("comment:\n%s", got)
+
+	g.done("avistaz", first)
+	g.look()
+	if x := g.issues[0]; x.State != "open" || strings.Contains(x.Title+x.Body, "vistaZ") || !strings.Contains(x.Body, "`Fix H`") || len(x.comments) > 0 {
+		t.Errorf("one task done: %+v", x)
+	}
+
+	g.done("hdbits", second)
+	g.up.Ignored["NewSite"] = "no films"
+	out := g.look()
+	if x := g.issues[0]; x.State != "closed" || len(x.comments) != 1 || !strings.Contains(out, "Issue #1 fermée.") {
+		t.Errorf("all done: %+v\n%s", x, out)
+	}
+	written := g.written
+	g.look()
+	if len(g.issues) != 1 || g.written != written {
+		t.Errorf("then: %d issues, %d requests that write", len(g.issues), g.written-written)
+	}
+
+	// closed by hand with a fix not carried over: it comes back
+	g.commit("Fix H again", map[string]string{at("HDBits/HDBits.cs"): site + "3"})
+	g.look()
+	g.issues[1].State = "closed"
+	g.look()
+	if len(g.issues) != 3 || len(g.open()) != 1 || strings.Contains(g.issues[2].Body, "`Fix H`") || !strings.Contains(g.issues[2].Body, "`Fix H again`") {
+		t.Errorf("closed by hand: %d issues\n%s", len(g.issues), g.issues[len(g.issues)-1].Body)
+	}
+}
+
+// TestOtherIssues: only the issues that the watch wrote are changed or closed. Two of them
+// become one.
+func TestOtherIssues(t *testing.T) {
+	g := prowlarr(t)
+	mark := "text <!-- prowlarr-sha: " + reference + " -->"
+	bot, user := map[string]any{"login": author}, map[string]any{"login": "someone"}
+	g.issues = []*issue{
+		{Number: 1, State: "open", Title: "A user", Body: mark, User: user, Labels: []string{label}},
+		{Number: 2, State: "open", Title: "Another bot", Body: "no mark", User: bot, Labels: []string{label}},
+		{Number: 3, State: "open", Title: "A pull request", Body: mark, User: bot, Labels: []string{label}, PullRequest: &map[string]any{}},
+		{Number: 4, State: "open", Title: "Old watch", Body: mark, User: bot, Labels: []string{label}},
+		{Number: 5, State: "open", Title: "Watch", Body: mark, User: bot, Labels: []string{label}},
+	}
+	untouched := func(when string) {
+		t.Helper()
+		for i, title := range []string{"A user", "Another bot", "A pull request"} {
+			if x := g.issues[i]; x.State != "open" || x.Title != title || len(x.comments) > 0 {
+				t.Errorf("%s: %+v", when, x)
+			}
+		}
+	}
+	fix := g.commit("Fix A", map[string]string{at("AvistaZ.cs"): site + "2"})
+	g.look()
+	if a, b := g.issues[3], g.issues[4]; len(g.issues) != 5 || a.State != "closed" || a.comments[0] != "Remplacée par #5." || b.State != "open" || b.Title != "Veille Prowlarr : AvistaZ" {
+		t.Errorf("two issues of the watch: %+v, %+v", a, b)
+	}
+	untouched("with work")
+	g.done("avistaz", fix)
+	g.look()
+	if g.issues[4].State != "closed" {
+		t.Error("not closed")
+	}
+	untouched("without work")
+}
+
+// TestManyCommits: nothing is missed when there are more commits than a page holds.
+func TestManyCommits(t *testing.T) {
+	g := prowlarr(t)
+	g.commit("Fix A", map[string]string{at("AvistaZ.cs"): site + "2"})
+	for i := range 250 {
+		g.commit("Other", map[string]string{at("MyAnonamouse.cs"): fmt.Sprint(site, i)})
+	}
+	g.commit("Fix A again", map[string]string{at("AvistaZ.cs"): site + "3"})
+	g.look()
+	body := g.issues[0].Body
+	if a, b := strings.Index(body, "`Fix A`"), strings.Index(body, "`Fix A again`"); a < 0 || b < a || strings.Contains(body, "Other") {
+		t.Errorf("%d, %d:\n%s", a, b, body)
+	}
+}
+
+// TestDryRun writes nothing.
+func TestDryRun(t *testing.T) {
+	g := prowlarr(t)
+	g.dryRun = true
+	g.commit("Fix A", map[string]string{at("AvistaZ.cs"): site + "2"})
+	if out := g.look(); g.written > 0 || !strings.Contains(out, "`Fix A`") || !strings.Contains(out, "Essai") {
+		t.Errorf("%d requests that write:\n%s", g.written, out)
 	}
 }

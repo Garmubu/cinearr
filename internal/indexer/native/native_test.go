@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -401,22 +402,43 @@ func TestUpstream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var entries map[string]struct {
+	type entry struct {
 		Paths      []string `json:"paths"`
+		Files      []string `json:"files"`
 		PortedFrom string   `json:"ported_from"`
 	}
-	if err := json.Unmarshal(b, &entries); err != nil {
+	var up struct {
+		Engine   entry             `json:"engine"`
+		Indexers map[string]entry  `json:"indexers"`
+		Ignored  map[string]string `json:"ignored"`
+	}
+	if err := json.Unmarshal(b, &up); err != nil {
 		t.Fatal(err)
 	}
-	sha := regexp.MustCompile(`^[0-9a-f]{40}$`)
 	for _, d := range All() {
-		e, ok := entries[d.Upstream]
-		if !ok || len(e.Paths) == 0 || !sha.MatchString(e.PortedFrom) {
-			t.Errorf("%s: entry %q of UPSTREAM.json missing or incomplete", d.ID, d.Upstream)
+		if _, ok := up.Indexers[d.Upstream]; !ok {
+			t.Errorf("%s: entry %q of UPSTREAM.json missing", d.ID, d.Upstream)
+		}
+	}
+	for name, why := range up.Ignored {
+		if why == "" {
+			t.Errorf("%s is ignored without a reason", name)
+		}
+	}
+	sha := regexp.MustCompile(`^[0-9a-f]{40}$`)
+	up.Indexers["the engine"] = up.Engine
+	for name, e := range up.Indexers {
+		if len(e.Paths) == 0 || len(e.Files) == 0 || !sha.MatchString(e.PortedFrom) {
+			t.Errorf("%s: incomplete entry", name)
 		}
 		for _, p := range e.Paths {
 			if !strings.HasPrefix(p, "src/NzbDrone.Core/Indexers/Definitions/") {
-				t.Errorf("%s: path %s outside the definitions of Prowlarr", d.ID, p)
+				t.Errorf("%s: path %s outside the definitions of Prowlarr", name, p)
+			}
+		}
+		for _, f := range e.Files {
+			if _, err := os.Stat(filepath.Join("..", "..", "..", filepath.FromSlash(f))); err != nil {
+				t.Errorf("%s: %v", name, err)
 			}
 		}
 	}
