@@ -12,6 +12,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - Integrated client: everything the other clients send is checked before it is used. A peer whose messages make no sense is dropped, with a line in the log, and the downloads go on with the others.
 - Manual search: a note explains two tags when the pointer is on them, the group that made the release and *freeleech*.
 - *Downloads* page: two more columns, *Shared* (the total amount sent for a torrent, whatever the torrent client) and *Indexer* (the site it comes from). Both can be sorted.
+- **Export a diagnostic**: the keys, the passwords and the names of accounts written in an address (before the site, in the path or in a parameter) are hidden in every file of the zip, the copy of the settings included. The site stays readable.
 - Import: a download that cannot be read (disk unplugged, permissions) is an import error, tried again later: it is neither removed nor blocklisted.
 
 ## [0.9.0]
