@@ -29,3 +29,4 @@ window.addEventListener('hashchange', route);
   setTimeout(updateNotice, 2000);
   setInterval(refreshStatus, 3000);
 })();
+console.error('trial of the checks, never merged');
