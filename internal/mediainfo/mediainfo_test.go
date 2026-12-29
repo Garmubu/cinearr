@@ -79,5 +79,6 @@ func FuzzSubtitleTracks(f *testing.F) {
 			t.Fatal(err)
 		}
 		_, _ = SubtitleTracks(p)
+		_, _ = ReadFormat(p)
 	})
 }

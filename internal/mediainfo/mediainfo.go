@@ -1,7 +1,7 @@
 // Package mediainfo reads video files with the standard library only: whether
-// a file is one (video.go), and the subtitle tracks stored inside it
-// (Matroska/WebM and MP4/MOV), with their language, name and flags, as the
-// players list them.
+// a file is one (video.go), its format (format.go), and the subtitle tracks
+// stored inside it (Matroska/WebM and MP4/MOV), with their language, name and
+// flags, as the players list them.
 package mediainfo
 
 import (
@@ -9,7 +9,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -22,7 +24,17 @@ type Track struct {
 	Default  bool
 	Forced   bool
 	HI       bool // for the deaf and hard of hearing
+
+	kind    uint64 // as Matroska numbers them, 0 for another
+	private []byte // Matroska: what the codec needs besides
 }
+
+// The kinds of tracks.
+const (
+	videoTrack    = 1
+	audioTrack    = 2
+	subtitleTrack = 17
+)
 
 // ErrFormat is returned for a file that is neither Matroska nor MP4.
 var ErrFormat = errors.New("not a Matroska or MP4 file")
@@ -38,20 +50,8 @@ func SubtitleTracks(path string) ([]Track, error) {
 	if err != nil {
 		return nil, err
 	}
-	var head [12]byte
-	if _, err := f.ReadAt(head[:], 0); err != nil {
-		return nil, ErrFormat
-	}
-	var tracks []Track
-	switch {
-	case bytes.Equal(head[:4], []byte{0x1A, 0x45, 0xDF, 0xA3}):
-		tracks, err = matroska(f, st.Size())
-	case string(head[4:8]) == "ftyp" || string(head[4:8]) == "moov" || string(head[4:8]) == "mdat" ||
-		string(head[4:8]) == "free" || string(head[4:8]) == "wide":
-		tracks, err = mp4(f, st.Size())
-	default:
-		return nil, ErrFormat
-	}
+	tracks, _, err := readTracks(f, st.Size())
+	tracks = slices.DeleteFunc(tracks, func(t Track) bool { return t.kind != subtitleTrack })
 	for i := range tracks {
 		tracks[i].Index = i
 		name := strings.ToLower(tracks[i].Name)
@@ -63,6 +63,23 @@ func SubtitleTracks(path string) ([]Track, error) {
 		}
 	}
 	return tracks, err
+}
+
+// readTracks lists the tracks of a Matroska or MP4 file, and gives its duration in
+// seconds (0 when it does not say).
+func readTracks(r io.ReaderAt, size int64) (tracks []Track, duration float64, err error) {
+	var head [12]byte
+	if _, err := r.ReadAt(head[:], 0); err != nil {
+		return nil, 0, ErrFormat
+	}
+	if bytes.Equal(head[:4], []byte{0x1A, 0x45, 0xDF, 0xA3}) {
+		return matroska(r, size)
+	}
+	switch string(head[4:8]) {
+	case "ftyp", "moov", "mdat", "free", "wide":
+		return mp4(r, size)
+	}
+	return nil, 0, ErrFormat
 }
 
 func containsWord(s string, words ...string) bool {
@@ -89,10 +106,14 @@ const (
 	mkvSeek          = 0x4DBB
 	mkvSeekID        = 0x53AB
 	mkvSeekPosition  = 0x53AC
+	mkvInfo          = 0x1549A966
+	mkvTimestamp     = 0x2AD7B1 // the unit of the duration, in nanoseconds
+	mkvDuration      = 0x4489
 	mkvTracks        = 0x1654AE6B
 	mkvTrackEntry    = 0xAE
 	mkvTrackType     = 0x83
 	mkvCodecID       = 0x86
+	mkvCodecPrivate  = 0x63A2
 	mkvName          = 0x536E
 	mkvLanguage      = 0x22B59C
 	mkvLanguageBCP47 = 0x22B59D
@@ -100,7 +121,6 @@ const (
 	mkvFlagForced    = 0x55AA
 	mkvFlagHI        = 0x55AB
 	mkvCluster       = 0x1F43B675
-	mkvSubtitleType  = 17
 )
 
 // ebmlReader reads EBML elements at given offsets of the file.
@@ -200,25 +220,26 @@ func (e ebmlReader) str(data, size int64) string {
 	return strings.TrimRight(string(e.bytes(data, size)), "\x00")
 }
 
-func matroska(r io.ReaderAt, fileSize int64) ([]Track, error) {
+func matroska(r io.ReaderAt, fileSize int64) (tracks []Track, duration float64, err error) {
 	e := ebmlReader{r, fileSize}
 	_, data, size, err := e.element(0) // EBML header
 	if err != nil || size < 0 {
-		return nil, ErrFormat
+		return nil, 0, ErrFormat
 	}
 	id, segData, segSize, err := e.element(data + size)
 	if err != nil || id != mkvSegment {
-		return nil, ErrFormat
+		return nil, 0, ErrFormat
 	}
 	segEnd := fileSize
 	if segSize >= 0 {
 		segEnd = segData + segSize
 	}
 	tracksAt := int64(-1)
-	var tracks []Track
 	found := false
 	err = e.children(segData, segEnd, func(id uint64, data, size int64) bool {
 		switch id {
+		case mkvInfo: // before the tracks
+			duration = e.duration(data, size)
 		case mkvTracks:
 			tracks, found = e.tracks(data, size), true
 			return false
@@ -254,13 +275,36 @@ func matroska(r io.ReaderAt, fileSize int64) ([]Track, error) {
 		}
 	}
 	if !found {
-		if err != nil {
-			return nil, err
-		}
-		return nil, nil
+		return nil, duration, err
 	}
-	return tracks, nil
+	return tracks, duration, nil
 }
+
+// duration reads the information on a Matroska file.
+func (e ebmlReader) duration(data, size int64) float64 {
+	unit, length := 1e6, 0.0
+	e.children(data, data+size, func(id uint64, d, s int64) bool {
+		switch id {
+		case mkvTimestamp:
+			unit = float64(e.uint(d, s))
+		case mkvDuration:
+			switch v := e.uint(d, s); s {
+			case 4:
+				length = float64(math.Float32frombits(uint32(v)))
+			case 8:
+				length = math.Float64frombits(v)
+			}
+		}
+		return true
+	})
+	if v := length * unit / 1e9; v > 0 && v < maxDuration {
+		return v
+	}
+	return 0
+}
+
+// maxDuration, in seconds: above, a file does not make sense.
+const maxDuration = 100 * 60 * 60
 
 func (e ebmlReader) tracks(data, size int64) []Track {
 	var out []Track
@@ -269,14 +313,15 @@ func (e ebmlReader) tracks(data, size int64) []Track {
 			return true
 		}
 		t := Track{Default: true} // the default of the format
-		kind := uint64(0)
-		lang, bcp47 := "eng", "" // Language defaults to English in Matroska
+		lang, bcp47 := "eng", ""  // Language defaults to English in Matroska
 		e.children(d, d+s, func(id uint64, d2, s2 int64) bool {
 			switch id {
 			case mkvTrackType:
-				kind = e.uint(d2, s2)
+				t.kind = e.uint(d2, s2)
 			case mkvCodecID:
 				t.Codec = e.str(d2, s2)
+			case mkvCodecPrivate:
+				t.private = e.bytes(d2, min(s2, 64))
 			case mkvName:
 				t.Name = e.str(d2, s2)
 			case mkvLanguage:
@@ -292,16 +337,14 @@ func (e ebmlReader) tracks(data, size int64) []Track {
 			}
 			return true
 		})
-		if kind == mkvSubtitleType {
-			t.Language = lang
-			if bcp47 != "" {
-				t.Language = bcp47
-			}
-			if t.Language == "und" {
-				t.Language = ""
-			}
-			out = append(out, t)
+		t.Language = lang
+		if bcp47 != "" {
+			t.Language = bcp47
 		}
+		if t.Language == "und" {
+			t.Language = ""
+		}
+		out = append(out, t)
 		return true
 	})
 	return out
@@ -369,13 +412,19 @@ func read(r io.ReaderAt, b box, max int64) []byte {
 	return buf
 }
 
-func mp4(r io.ReaderAt, fileSize int64) ([]Track, error) {
+// mp4Kinds are the kinds of the tracks of an MP4. "text" is left out: QuickTime keeps
+// the chapters in such tracks.
+var mp4Kinds = map[string]uint64{"vide": videoTrack, "soun": audioTrack, "sbtl": subtitleTrack, "subt": subtitleTrack}
+
+func mp4(r io.ReaderAt, fileSize int64) (out []Track, duration float64, err error) {
 	moov, ok := find(boxes(r, 0, fileSize), "moov")
 	if !ok {
-		return nil, ErrFormat
+		return nil, 0, ErrFormat
 	}
-	var out []Track
 	for _, trak := range boxes(r, moov.data, moov.data+moov.size) {
+		if trak.kind == "mvhd" {
+			duration = mp4Duration(read(r, trak, 64))
+		}
 		if trak.kind != "trak" {
 			continue
 		}
@@ -390,11 +439,10 @@ func mp4(r io.ReaderAt, fileSize int64) ([]Track, error) {
 		if !ok || len(h) < 12 {
 			continue
 		}
-		// "text" is left out: QuickTime keeps the chapters in such tracks
-		if kind := string(h[8:12]); kind != "sbtl" && kind != "subt" {
+		t := Track{kind: mp4Kinds[string(h[8:12])]}
+		if t.kind == 0 {
 			continue
 		}
-		t := Track{}
 		if len(h) > 24 {
 			t.Name = strings.TrimRight(string(h[24:]), "\x00")
 		}
@@ -440,5 +488,23 @@ func mp4(r io.ReaderAt, fileSize int64) ([]Track, error) {
 		}
 		out = append(out, t)
 	}
-	return out, nil
+	return out, duration, nil
+}
+
+// mp4Duration reads the header of a film.
+func mp4Duration(b []byte) float64 {
+	var unit, length uint64
+	switch {
+	case len(b) >= 32 && b[0] == 1:
+		unit, length = uint64(binary.BigEndian.Uint32(b[20:])), binary.BigEndian.Uint64(b[24:])
+	case len(b) >= 20:
+		unit, length = uint64(binary.BigEndian.Uint32(b[12:])), uint64(binary.BigEndian.Uint32(b[16:]))
+	}
+	if unit == 0 {
+		return 0
+	}
+	if v := float64(length) / float64(unit); v < maxDuration {
+		return v
+	}
+	return 0
 }

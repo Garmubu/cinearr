@@ -32,7 +32,7 @@ flowchart LR
 5. **Download**: the release is sent to your torrent client (or downloaded by the [integrated one](#integrated-client-beta)) and followed every few seconds (progress, paused or stalled state, errors, torrents you delete in the client).
 6. **Import**: when it is finished, the files are checked again, then hard-linked into your library (the torrent keeps seeding without using twice the disk space), copied or moved.
 7. **Subtitles**: the missing languages are searched on your providers and the best one above your score threshold is saved next to the video (none for a film in its original version when that version is in your language).
-8. **Play**: the *Play* button opens the film or the episode in your player, with your audio and subtitle languages.
+8. **Play**: the *Play* button opens the film or the episode in your player, with your audio and subtitle languages. It can also be sent [to a television](#on-a-television).
 
 ## Install, update and uninstall
 
@@ -151,7 +151,7 @@ When the wizard ends, the films and series folders are read and their videos are
 ### Library and downloads
 
 - **Library** has two tabs, *Films* and *Series*, with filters (available, not watched, in progress, wanted, failed, missing episodes, complete) and a text filter.
-- **Watched films and episodes**: **Mark as watched** on the page of a film, the check mark on the row of an episode, or **Mark the season as watched**; the same button takes the mark away. The poster of a watched film carries a check mark, and that of a series the number of episodes not watched yet. With the [Cinearr player](#cinearr-player), a film or an episode is marked by itself once 90 % of its duration is reached, provided that it was really played for at least 3 minutes (a quarter of the duration for a short film), in one or several times; *Settings › Player* turns this off. The mark is only shown: nothing is deleted, downloaded or stopped because of it. It stays when a better release takes the place of the file.
+- **Watched films and episodes**: **Mark as watched** on the page of a film, the check mark on the row of an episode, or **Mark the season as watched**; the same button takes the mark away. The poster of a watched film carries a check mark, and that of a series the number of episodes not watched yet. With the [Cinearr player](#cinearr-player) and [on a television](#on-a-television), a film or an episode is marked by itself once 90 % of its duration is reached, provided that it was really played for at least 3 minutes (a quarter of the duration for a short film), in one or several times; *Settings › Player* turns this off. The mark is only shown: nothing is deleted, downloaded or stopped because of it. It stays when a better release takes the place of the file.
 - The **sort** button, left of the text filter, orders the films or series. It combines with the filters.
   - The sorts: *Alphabetical order*, *By date added*, *By genre*, *By decade of release*, *By country of origin*.
   - The genre, the decade (the 1990s, the 2000s…) and the country group the titles under headings, with the number of titles of each. A title counts under its first genre and its first country of origin; titles without one come last.
@@ -427,6 +427,21 @@ The player opens the chosen file and its subtitles, nothing else: an MKV some of
 
 **Choice of the player**: the Cinearr player is used by default, unless you chose another player. On macOS and Linux, this goes for the new installations: an existing one keeps the player it had, and the Cinearr player is one click away. *Settings › Player* changes it at any time. If it does not start, Cinearr offers another installed player. The *Extra player options* are not given to it. Its files are in the `player` folder of the installation folder (inside the application on macOS), with their licences; a personal mpv keeps its configuration, which the Cinearr player neither reads nor changes. Back to a version of Cinearr without this player, playback uses another installed player.
 
+### On a television
+
+*Settings › Player › Send to a television*, off by default, adds a button next to **Play** on the page of a film and on the row of an episode. It lists the televisions and the players of your network that follow DLNA (most connected televisions, Kodi, some set-top boxes). The one you choose reads the film from Cinearr: there is nothing to install, and the player of the computer is not used.
+
+- **During the film**, a bar at the bottom of the window gives the pause, the position, the volume and **Stop**, on every page of Cinearr. The remote control of the television works too. One film is played at a time.
+- **Cinearr must stay open** until the end of the film: closing it stops the playback. The computer does not go to sleep meanwhile.
+- **Subtitles**: the list above the televisions starts on the subtitle chosen on the page. A subtitle file goes with the film, converted when it has to be (`.srt`, `.vtt`, `.ass`, `.ssa`), with the synchronization set in the Cinearr player. Some televisions do not show it. The subtitles inside the video are chosen on the television itself.
+- **Watched**: the film or the episode is marked by the same rule as in the Cinearr player.
+- **Formats**: the file is sent as it is, never converted. When the television does not play it, Cinearr gives the reason or the most likely one, such as DTS audio. Some televisions show the image without the sound, and say so on their screen.
+- Only the films and episodes of the library are sent, not those being downloaded nor the disc images.
+- **Permissions**: Windows may ask, the first time, whether Cinearr can use the network: accept it for the private networks, as the television reads the film on this computer. Some televisions also ask on their screen before the first film.
+- The computer and the television are on the same local network. A VPN that cuts the local network off prevents it.
+
+While the option is off, Cinearr sends nothing on the network for it and opens no port.
+
 ### Data folder
 
 The folder is listed in [Install, update and uninstall](#install-update-and-uninstall). It holds `settings.json`, `library.json`, `series.json`, `history.json`, `blocklist.json`, `lists.json` (state of the import lists), the state of the integrated client (`torrents`), the records of the cross-seed once it runs, the account of the server mode (`auth.json`), the cache of the indexer definitions, the installed players, the log and the copies made before a beta or a return to an older version (`backups`). **Portable mode**: create a folder named `data` next to the executable and everything is stored there.
@@ -458,7 +473,7 @@ Cinearr can run on a NAS or a home server and be used from a browser on another 
 - **Account**: *Settings › General › Access* changes the user name and the password (the current password is asked; the other sessions end) and creates an **API key** for scripts, sent in the `X-Api-Key` header.
 - **Failed logins**: after 5 failures from one address, that address is refused for 15 minutes; failures are written to the log.
 - **Forgotten password**: stop Cinearr and run it once with `-reset-password` (with Docker: `docker compose stop cinearr`, `docker compose run --rm cinearr -reset-password`, `docker compose start cinearr`), then sign in with `admin` / `admin`. An account that can no longer be read (damaged file, without a previous version) stays closed: Cinearr does not start until this is done.
-- **No player on the server**: the films and episodes show **Download the file** instead of **Play** (the download can resume, and a player can open the link directly). The *Player* tab, the installation of players and the folder dialogs are hidden: type the paths of the folders as the server sees them.
+- **No player on the server**: the films and episodes show **Download the file** instead of **Play** (the download can resume, and a player can open the link directly). They can also be sent [to a television](#on-a-television) of the network of the server, the only option of the *Player* tab. The installation of players and the folder dialogs are hidden: type the paths of the folders as the server sees them.
 - **Updates**: with Docker, the update notice gives the command to run: `docker compose pull && docker compose up -d`.
 - **HTTPS**: put Cinearr behind a reverse proxy (Caddy, Nginx, Traefik) to reach it from outside your network. The session cookie is marked *Secure* when the proxy sends `X-Forwarded-Proto: https`.
 
@@ -489,6 +504,7 @@ Then open `http://SERVER:7979` and sign in with `admin` / `admin`; a new passwor
 
 - **Folders**: create them before the first start, owned by `PUID`:`PGID`; a folder created by Docker belongs to root and Cinearr cannot write to it. In the wizard, type the paths as the container sees them (`/data/media/movies`, `/data/torrents`).
 - **Torrent client**: the integrated client works as is. With the qBittorrent of the compose file, use the address `http://qbittorrent:8080`, the user name and the temporary password shown by `docker compose logs qbittorrent`, and `/data/torrents` as its download folder. A VPN container (gluetun) is given as an example in comments.
+- **Televisions**: to send films [to a television](#on-a-television), the container needs the network of the host. Replace `ports` and `networks` by `network_mode: host`; the address of another container, such as `http://qbittorrent:8080`, then becomes `http://localhost:8080`.
 - **No credentials** go into the compose file or the environment: the account is created at the first login.
 - **Update**: `docker compose pull && docker compose up -d`. The update notice of Cinearr gives this command. For the beta versions, set `CINEARR_TAG=beta` in the `.env` file (see [Beta versions](#beta-versions)).
 - **Health**: the image checks `GET /api/health` (`cinearr -healthcheck`); `docker ps` shows *healthy*.
@@ -504,6 +520,7 @@ Torrent sites are a common way to spread malware (fake films as `.exe`, `.lnk` s
 - **RAR archives** are read through before anything is written. A password, a program or another archive inside, or no real video refuse the release like a dangerous one. Only the video and its subtitles are extracted, under the names Cinearr gives them; what is extracted is limited to the size announced, for which there must be room on the disk, then the video is checked again.
 - **Before playback**, whatever the player, in the library as during the download: a file that is not a video is not opened. It is not deleted.
 - **Cinearr player**: it opens the chosen film and its subtitles only, never another file or an internet address that the video would name.
+- **Televisions** (off by default): the television reads the film from a small server that is separate from the interface. It is only open during the playback, gives this film and its subtitle only, at an address that cannot be guessed, and answers this television only.
 - **Your own rules**: *Settings › Library › Import checks* adds file extensions to refuse in the downloads of films and series (for instance `.url`, `.iso`, `.wmv`), and sets the free space to keep on the library disk (100 MB by default, checked when choosing a release and before every copy).
 - **Subtitles**: every subtitle is checked before it is saved: a web page (captcha, login), an empty file or a file without any timed line is refused, and the extension follows the real format. The language code given by a provider is checked too, so a subtitle is always written in the folder of its video.
 - **Player installation**: VLC and MPC-HC are installed only when their published SHA-256 checksum matches; without a published checksum, the installation stops.

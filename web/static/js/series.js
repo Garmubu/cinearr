@@ -132,6 +132,7 @@ function viewSeries(v, id) {
       if (e.file) {
         acts.push(canPlay() ? `<button class="primary play-btn" data-act="ep-play" ${attrs}>${ICON.play}${esc(t('Play'))}</button>`
           : `<a class="btn primary play-btn" href="/api/series/${s.tmdbId}/file?season=${e.season}&amp;episode=${e.number}" download title="${esc(t('Download the file'))}">${ICON.downloads}${esc(t('File'))}</a>`);
+        acts.push(castButton('ep-cast', attrs, true));
         acts.push(`<button data-act="ep-subs" ${attrs} title="${esc(t('Search subtitles'))}">${ICON.sub}${esc(t('Subtitles'))}</button>`);
       } else if (d && d.checked && !d.archived && (d.progress || 0) > 0.03 && canPlay()) {
         acts.push(`<button class="play-btn" data-act="ep-play-live" ${attrs} title="${esc(t('Play while downloading'))}">${ICON.play}${esc(t('Play'))}</button>`);
@@ -314,6 +315,12 @@ Object.assign(actions, {
     // the list of the episode panel when it is open (the quick button of the row uses it too)
     const q = subQuery(`ep-sub-${el.dataset.season}-${el.dataset.episode}`);
     startPlayer(`/series/${movieId()}/play?season=${el.dataset.season}&episode=${el.dataset.episode}${q ? '&' + q : ''}`, t('Playback started in the player'));
+  },
+  'ep-cast': (el) => {
+    const e = seriesCache[movieId()]?.seasons?.find((x) => x.number === +el.dataset.season)?.episodes.find((x) => x.number === +el.dataset.episode);
+    if (!e) return;
+    castModal({ path: `/series/${movieId()}`, query: `season=${e.season}&episode=${e.number}`, title: `${seriesCache[movieId()].title} · ${epLabel(e.season, e.number)}`,
+      subs: e.subtitles, embedded: e.file?.embedded, pick: `ep-sub-${e.season}-${e.number}` });
   },
   'ep-play-live': (el) => startPlayer(`/series/${movieId()}/play?live=1&season=${el.dataset.season}&episode=${el.dataset.episode}`, t('Playing the file being downloaded')),
   'ep-subs': (el) => subtitleModal(`/series/${movieId()}/subtitles?season=${el.dataset.season}&episode=${el.dataset.episode}`, t('Subtitles · {label}', { label: epLabel(+el.dataset.season, +el.dataset.episode) })),

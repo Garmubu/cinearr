@@ -1,6 +1,6 @@
 // Command e2e runs Cinearr against local fakes (TMDB, a Cardigann tracker,
-// qBittorrent, Transmission) so the whole flow can be exercised without network access:
-// setup, indexer, search, safety checks, grab, download, import, playback.
+// qBittorrent, Transmission, a television) so the whole flow can be exercised without
+// network access: setup, indexer, search, safety checks, grab, download, import, playback.
 //
 //	go run ./tools/e2e -addr 127.0.0.1:7980
 package main
@@ -25,6 +25,8 @@ import (
 
 	"cinearr/internal/api"
 	"cinearr/internal/app"
+	"cinearr/internal/cast"
+	"cinearr/internal/cast/casttest"
 	"cinearr/internal/diag"
 	"cinearr/internal/rartest"
 	"cinearr/internal/store"
@@ -63,6 +65,11 @@ func main() {
 	listsURL := serve(fakeLists())
 	fakeSwarm(*root)
 	tmdb.APIBase = tmdbURL
+	tv := &casttest.Television{Name: "Salon"}
+	if err := tv.Start(); err != nil {
+		log.Fatal(err)
+	}
+	cast.System = tv.Network()
 
 	defs := map[string]string{"demotracker": definition, "offline": offlineDefinition, "members": membersDefinition}
 	for id, s := range otherSites {

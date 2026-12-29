@@ -86,14 +86,18 @@ try:
         assert st['serverMode'] and not st['canPlay'] and not st['canInstallPlayers'] and not st['mustChangePassword'], st
         # no player step in the setup wizard
         assert not pg.evaluate("SETUP_STEPS().includes('player')")
-        # the settings: the account card, no Player tab, no folder dialog
+        # the settings: the account card, no player, no folder dialog
         pg.evaluate("api('GET', '/settings').then(s => api('PUT', '/settings', {...s, setupDone: true, uiLanguage: 'fr'}))")
         pg.goto(BASE + '#/discover')
         pg.reload()
         pg.goto(BASE + '#/settings/general')
         pg.wait_for_selector('#access-card [data-act=change-password]')
         assert pg.input_value('#acc-user') == 'jean'
-        assert not pg.query_selector('[data-act=set-tab][data-tab=player]')
+        pg.click('[data-act=set-tab][data-tab=player]')  # the televisions only
+        pg.wait_for_selector('#f-player-cast')
+        assert not pg.query_selector('#player-box') and not pg.query_selector('#pl-watched')
+        pg.click('[data-act=set-tab][data-tab=general]')
+        pg.wait_for_selector('#access-card [data-act=api-key-new]')
         pg.click('[data-act=api-key-new]')
         pg.wait_for_selector('#access-card input.mono')
         key = pg.input_value('#access-card input.mono')
