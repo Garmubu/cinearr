@@ -105,7 +105,7 @@ func (y *YIFY) Search(ctx context.Context, v Video, langs []string) ([]Candidate
 		if len(td) < 5 {
 			continue
 		}
-		lang := languageNames[strings.ToLower(strings.TrimSpace(td[1].TextContent()))]
+		lang := languageNames[strings.ToLower(strings.TrimSpace(dom.Text(td[1])))]
 		if lang == "" || !wanted(langs, lang) {
 			continue
 		}
@@ -113,15 +113,15 @@ func (y *YIFY) Search(ctx context.Context, v Video, langs []string) ([]Candidate
 		if a == nil {
 			continue
 		}
-		href, _ := a.Attr("href")
+		href, _ := dom.Attr(a, "href")
 		link := resolve(y.base(), href)
-		release := strings.TrimSpace(td[2].TextContent())
+		release := strings.TrimSpace(dom.Text(td[2]))
 		release = strings.TrimSpace(strings.TrimPrefix(release, "subtitle"))
 		release = spaces.ReplaceAllString(release, " ")
 		hi, _ := dom.QuerySelector(td[3], "span.hi-subtitle")
-		rating, _ := strconv.Atoi(strings.TrimSpace(td[0].TextContent()))
+		rating, _ := strconv.Atoi(strings.TrimSpace(dom.Text(td[0])))
 		out = append(out, Candidate{Provider: y.Name(), ID: link, Release: release, Language: lang, HI: hi != nil,
-			ImdbMatch: true, Downloads: rating, Uploader: strings.TrimSpace(td[4].TextContent()), ref: link})
+			ImdbMatch: true, Downloads: rating, Uploader: strings.TrimSpace(dom.Text(td[4])), ref: link})
 	}
 	return out, nil
 }
@@ -136,7 +136,7 @@ func (y *YIFY) Download(ctx context.Context, c Candidate) ([]byte, error) {
 	if a == nil {
 		return nil, i18n.New("YIFY Subtitles: download link not found on the page")
 	}
-	href, _ := a.Attr("href")
+	href, _ := dom.Attr(a, "href")
 	return get(ctx, resolve(y.base(), href), map[string]string{"User-Agent": browserUA, "Referer": c.ref})
 }
 

@@ -28,7 +28,7 @@ func (ix *Indexer) checkErrors(doc *dom.Node, blocks []ErrorBlock, vars Vars) er
 		if err != nil || n == nil {
 			continue
 		}
-		msg := strings.TrimSpace(n.TextContent())
+		msg := strings.TrimSpace(dom.Text(n))
 		if e.Message != nil {
 			if m, err := ix.handleSelector(*e.Message, doc, vars, false); err == nil && m != "" {
 				msg = m
@@ -157,7 +157,10 @@ func (ix *Indexer) parseResponse(resp *http.Response, body []byte, r searchReque
 			cur := rows[i]
 			for j := 0; j < after && i+1+j < len(rows); j++ {
 				next := rows[i+1+j]
-				cur.AppendChildren(append([]*dom.Node(nil), next.Children...))
+				for c := next.FirstChild; c != nil; c = next.FirstChild {
+					next.RemoveChild(c)
+					cur.AppendChild(c)
+				}
 			}
 			merged = append(merged, cur)
 			i += after
@@ -187,10 +190,14 @@ func (ix *Indexer) parseResponse(resp *http.Response, body []byte, r searchReque
 			continue
 		}
 		if rel.PublishDate.IsZero() && search.Rows.Dateheaders != nil {
-			prev := row.PreviousElementSibling()
-			if prev == nil && row.ParentElement() != nil {
-				prev = row.ParentElement().PreviousElementSibling()
+			// the element before, that before its parent when there is none
+			before := func(n *dom.Node) *dom.Node {
+				if prev := dom.Previous(n); prev != nil || dom.Parent(n) == nil {
+					return prev
+				}
+				return dom.Previous(dom.Parent(n))
 			}
+			prev := before(row)
 			for prev != nil {
 				if v, err := ix.handleSelector(*search.Rows.Dateheaders, prev, vars, true); err == nil {
 					if t, err := FromUnknown(v, ""); err == nil {
@@ -198,11 +205,7 @@ func (ix *Indexer) parseResponse(resp *http.Response, body []byte, r searchReque
 					}
 					break
 				}
-				cur := prev
-				prev = cur.PreviousElementSibling()
-				if prev == nil && cur.ParentElement() != nil {
-					prev = cur.ParentElement().PreviousElementSibling()
-				}
+				prev = before(prev)
 			}
 		}
 		releases = append(releases, rel)
@@ -420,7 +423,9 @@ func (ix *Indexer) handleSelector(sel SelectorBlock, node *dom.Node, vars Vars, 
 		root := node
 		if strings.HasPrefix(s, ":root") {
 			s = strings.TrimSpace(strings.TrimPrefix(s, ":root"))
-			root = node.Root()
+			for root.Parent != nil {
+				root = root.Parent
+			}
 		}
 		compiled, err := dom.Compile(s)
 		if err != nil {
@@ -441,7 +446,7 @@ func (ix *Indexer) handleSelector(sel SelectorBlock, node *dom.Node, vars Vars, 
 	if sel.Remove != "" {
 		if rm, err := dom.QuerySelectorAll(selection, sel.Remove); err == nil {
 			for _, n := range rm {
-				n.Remove()
+				n.Parent.RemoveChild(n)
 			}
 		}
 	}
@@ -475,7 +480,7 @@ func (ix *Indexer) handleSelector(sel SelectorBlock, node *dom.Node, vars Vars, 
 			return "", nil
 		}
 	case sel.Attribute != "":
-		v, ok := selection.Attr(sel.Attribute)
+		v, ok := dom.Attr(selection, sel.Attribute)
 		if !ok {
 			if required {
 				return "", fmt.Errorf("attribut %q absent", sel.Attribute)
@@ -484,7 +489,7 @@ func (ix *Indexer) handleSelector(sel SelectorBlock, node *dom.Node, vars Vars, 
 		}
 		value = v
 	default:
-		value = selection.TextContent()
+		value = dom.Text(selection)
 	}
 	return ApplyFilters(strings.TrimSpace(value), sel.Filters, vars)
 }

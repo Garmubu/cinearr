@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/net/html"
+
 	"cinearr/internal/dom"
 	"cinearr/internal/i18n"
 	"cinearr/internal/indexer/cardigann"
@@ -209,7 +211,7 @@ func iptParse(ix *Indexer, page string, cats catMap) ([]model.Release, error) {
 	var headers []string
 	ths, _ := dom.QuerySelectorAll(doc, `table[id="torrents"] > thead > tr > th`)
 	for _, th := range ths {
-		headers = append(headers, strings.TrimSpace(th.TextContent()))
+		headers = append(headers, strings.TrimSpace(dom.Text(th)))
 	}
 	column := func(name string, def int) int {
 		for i, h := range headers {
@@ -227,16 +229,16 @@ func iptParse(ix *Indexer, page string, cats catMap) ([]model.Release, error) {
 		if titleLink == nil { // no results
 			continue
 		}
-		href, _ := titleLink.Attr("href")
+		href, _ := dom.Attr(titleLink, "href")
 		details := ix.base() + strings.TrimLeft(href, "/")
 		dl, _ := dom.QuerySelector(row, `a[href^="/download.php/"]`)
 		if dl == nil {
 			continue
 		}
-		dlHref, _ := dl.Attr("href")
+		dlHref, _ := dom.Attr(dl, "href")
 		var publish time.Time
 		if sub, _ := dom.QuerySelector(row, "div.sub"); sub != nil {
-			parts := strings.Split(sub.TextContent(), "|")
+			parts := strings.Split(dom.Text(sub), "|")
 			date, _, _ := strings.Cut(parts[len(parts)-1], " by ")
 			publish, _ = cardigann.FromTimeAgo(date)
 		}
@@ -244,11 +246,16 @@ func iptParse(ix *Indexer, page string, cats catMap) ([]model.Release, error) {
 		if icon == nil {
 			return nil, i18n.Errorf("%s: set the option “Torrents - Category column” to “Icons” in the settings of the site, wait a minute and search again", ix.Name)
 		}
-		catHref, _ := icon.Attr("href")
-		cells := row.ElementChildren()
+		catHref, _ := dom.Attr(icon, "href")
+		var cells []string
+		for c := range row.ChildNodes() {
+			if c.Type == html.ElementNode {
+				cells = append(cells, dom.Text(c))
+			}
+		}
 		cell := func(i int) string {
 			if i >= 0 && i < len(cells) {
-				return cells[i].TextContent()
+				return cells[i]
 			}
 			return ""
 		}
@@ -261,7 +268,7 @@ func iptParse(ix *Indexer, page string, cats catMap) ([]model.Release, error) {
 		leechers := cardigann.CoerceInt(cell(column("Sort by leechers", colIndex+2)))
 		r := model.Release{
 			GUID: details, InfoURL: details, DownloadURL: ix.base() + strings.TrimLeft(dlHref, "/"),
-			Title: iptCleanTitle(titleLink.TextContent()), Categories: cats.newznab(strings.TrimPrefix(catHref, "?")),
+			Title: iptCleanTitle(dom.Text(titleLink)), Categories: cats.newznab(strings.TrimPrefix(catHref, "?")),
 			Size: cardigann.GetBytes(cell(sizeIndex)), Grabs: grabs, Seeders: seeders, Peers: seeders + leechers,
 			PublishDate: publish.UTC(), DownloadVolumeFactor: 1, UploadVolumeFactor: 1,
 			MinimumRatio: 1, MinimumSeedTime: 1209600, // 336 hours

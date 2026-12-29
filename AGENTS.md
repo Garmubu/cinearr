@@ -68,7 +68,7 @@ internal/
   webview2/             WebView2 through COM, without cgo nor DLL; its detection and its silent installation, signature checked
   model/, i18n/, diag/  shared types; translations; log, crash capture, redaction of the secrets
   proxy/, backoff/      HTTP/SOCKS5 proxy (local addresses direct); pause of the sources that keep failing
-  rx/, dom/, yaml/, torrent/  .NET regular expressions (regexp2, with a limited time); HTML and CSS selectors; YAML; bencode, magnets, safety inspection
+  rx/, dom/, yaml/, torrent/  .NET regular expressions (regexp2, with a limited time); HTML, XML and CSS selectors (x/net/html and cascadia, with what the definitions expect besides); YAML; bencode, magnets, safety inspection
 packaging/              icons, Windows resources and installer (Inno Setup), Info.plist, Linux scripts, player/ (Cinearr player)
 site/                   presentation page published on GitHub Pages: template, style, script, font, locales/ (its own six catalogs)
 deploy/docker/          compose.yaml and .env.example; the Dockerfile is at the root (distroless, nonroot, /config)
