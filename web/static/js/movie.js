@@ -50,6 +50,7 @@ function viewMovie(v, id) {
             <div class="actions">
               ${m.file && canPlay() ? `<button class="primary big" data-act="play">${ICON.play}${esc(t('Play'))}</button>${subtitlePick('play-sub', m.subtitles, m.file.embedded)}` : ''}
               ${m.file && !canPlay() ? fileLink(`/api/movies/${m.tmdbId}/file`, true) : ''}
+              ${m.file ? castButton('cast') : ''}
               <button class="${m.file || d ? '' : 'primary'}" data-act="autosearch" ${busy ? 'disabled' : ''}>${busy ? `<span class="spinner"></span>${esc(t('Searching…'))}` : ICON.bolt + esc(m.file ? t('Search for a better release') : t('Automatic search'))}</button>
               <button data-act="manual">${ICON.list}${esc(t('Manual search'))}</button>
               <button data-act="watched">${ICON.check}${esc(m.watched ? t('Mark as not watched') : t('Mark as watched'))}</button>
@@ -224,6 +225,10 @@ Object.assign(actions, {
   play: async () => {
     const q = subQuery('play-sub');
     startPlayer(`/movies/${movieId()}/play?${q}`, t('Playback started in the player'));
+  },
+  cast: () => {
+    const m = state.movies.find((x) => x.tmdbId === movieId());
+    if (m?.file) castModal({ path: `/movies/${m.tmdbId}`, title: `${m.title} (${m.year || '?'})`, subs: m.subtitles, embedded: m.file.embedded, pick: 'play-sub' });
   },
   'play-live': () => startPlayer(`/movies/${movieId()}/play?live=1`, t('Playing the file being downloaded')),
   autosearch: async (el) => { el.disabled = true; try { await api('POST', `/movies/${movieId()}/autosearch`); toast(t('Search started')); setTimeout(refreshStatus, 800); } catch (e) { fail(e); el.disabled = false; } },

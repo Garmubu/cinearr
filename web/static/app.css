@@ -50,6 +50,26 @@ code, .mono { font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monos
 .dot.ok { background: var(--ok); box-shadow: 0 0 8px rgba(60, 207, 145, .6); }
 .dot.bad { background: var(--bad); }
 #view { overflow-y: auto; outline: none; }
+
+/* the playback on a television, under the page */
+#shell { grid-template-rows: minmax(0, 1fr) auto; }
+#sidebar { grid-row: 1 / span 2; }
+#cast-bar:empty { display: none; }
+#cast-bar { display: flex; align-items: center; gap: 14px; padding: 12px clamp(18px, 2.4vw, 48px); background: var(--bg2); border-top: 1px solid var(--line); }
+#cast-bar > svg { width: 22px; height: 22px; flex: none; color: var(--accent); }
+#cast-bar .grow { flex: 1; min-width: 60px; }
+#cast-bar .mono { color: var(--muted); }
+#cast-bar .spinner { margin: 0; }
+.cast-title { display: flex; flex-direction: column; max-width: 260px; min-width: 0; }
+.cast-title > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cast-title a { color: var(--text); font-weight: 600; }
+.cast-volume { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); }
+.cast-volume svg { width: 18px; height: 18px; }
+.cast-volume input { width: 100px; }
+input[type="range"] { accent-color: var(--accent); }
+.cast-device { justify-content: flex-start; text-align: left; width: 100%; padding: 12px 14px; }
+.cast-device span { display: flex; flex-direction: column; }
+.casting #toasts { bottom: 90px; }
 /* pages use the whole width of the window: grids add columns and posters
    grow with it */
 .page { padding: 28px clamp(18px, 2.4vw, 48px) 60px; }
@@ -286,6 +306,7 @@ tr:hover td { background: rgba(255, 255, 255, .015); }
 @media (max-width: 760px) {
   #shell { grid-template-columns: 1fr; }
   #sidebar { display: none; }
+  #cast-bar { flex-wrap: wrap; }
   .hero .pimg { display: none; }
 }
 

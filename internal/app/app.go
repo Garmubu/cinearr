@@ -62,7 +62,8 @@ type App struct {
 	scanning        sync.Mutex             // held while the library is read, whole or not
 	folders         map[string]os.FileInfo // the library folders, seen with something in them
 	own             ownFiles
-	second          time.Duration // of the watch of the library
+	tv              television    // cast.go
+	second          time.Duration // of the watch of the library and of the televisions
 	startScan       bool          // the scan of the launch is done
 	probeKey        string
 	cs              crossSeeds        // the cross-seed (crossseed.go), idle while it is off
@@ -219,6 +220,7 @@ func (a *App) TestClient(ctx context.Context, s dlclient.Settings) (dlclient.Cli
 // the trackers are told and the state of its torrents is saved.
 func (a *App) Close() {
 	a.discover.Close()
+	a.StopCast()
 	a.stopFollowing()
 	if e := a.Engine(); e != nil {
 		e.Close()

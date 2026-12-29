@@ -122,6 +122,7 @@ func (s *Server) Handler() http.Handler {
 	s.recycleRoutes(h)
 	s.torrentRoutes(h)
 	s.crossSeedRoutes(h)
+	s.castRoutes(h)
 	s.searchRoutes(mux)
 	mux.HandleFunc("GET /api/movies/{id}/file", s.serveFile(func(id int, r *http.Request) app.Ref { return app.MovieRef(id) }))
 	mux.HandleFunc("GET /api/series/{id}/file", s.serveFile(func(id int, r *http.Request) app.Ref {
@@ -237,5 +238,6 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) (any, error) {
 		"serverMode":  s.ServerMode, "authRequired": s.ServerMode, "mustChangePassword": s.ServerMode && s.Auth.MustChange(),
 		"canPlay": !s.ServerMode, "canInstallPlayers": !s.ServerMode, "canSelfUpdate": !s.Docker,
 		"beta": update.IsBeta(Version), "updateChannel": s.channel(),
+		"castOn": st.Player.Cast, "cast": s.App.Cast(),
 	}, nil
 }

@@ -10,9 +10,9 @@ import (
 	"cinearr/internal/parser"
 )
 
-// Films and episodes watched: marked by hand, or by the Cinearr player once
-// most of the film was really played. Nothing else depends on the mark: no
-// file, download or sharing is touched because of it.
+// Films and episodes watched: marked by hand, or once most of the film was
+// really played in the Cinearr player or on a television. Nothing else depends
+// on the mark: no file, download or sharing is touched because of it.
 
 // SetWatched marks a film or an episode as watched, or as not watched.
 func (a *App) SetWatched(r Ref, on bool) error {
@@ -65,7 +65,7 @@ func (a *App) SetSeasonWatched(id, season int, on bool) error {
 }
 
 // ---------------------------------------------------------------------------
-// In the Cinearr player
+// In the Cinearr player and on a television (cast.go)
 
 const (
 	// watchedAt is the part of the film after which it is watched: the rest
@@ -133,7 +133,12 @@ func (p *playing) look(ctx context.Context, now time.Time) {
 	}
 	_ = p.conn.Get(ctx, "duration", &duration)
 	_ = p.conn.Get(ctx, "speed", &speed)
-	if p.viewing.see(now, pos, duration, speed) {
+	p.reached(now, pos, duration, speed)
+}
+
+// reached takes a position of the playback, and marks what is watched.
+func (p *playing) reached(now time.Time, pos, duration, speed float64) {
+	if !p.viewing.done && !p.a.Store.Settings().Player.NoAutoWatched && p.viewing.see(now, pos, duration, speed) {
 		p.viewing.done = true // once: the user may take the mark away
 		p.eachPlayed(func(v *model.Viewing) { v.SetWatched(true) })
 	}

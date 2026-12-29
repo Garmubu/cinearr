@@ -10,7 +10,7 @@ const LANGS = [['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['fr-FR', '
 let edit = null; // settings being edited (all tabs)
 let settingsTab = 'general';
 const SETTINGS_TABS = () => [['general', t('General')], ['client', t('Torrent client')], ['library', t('Library')], ['recycle', t('Recycle bin')], ['lists', t('Lists')], ['quality', t('Quality')],
-  ['subtitles', t('Subtitles')], ...(canPlay() ? [['player', t('Player')]] : []), ['data', t('Data and diagnostics')]];
+  ['subtitles', t('Subtitles')], ['player', t('Player')], ['data', t('Data and diagnostics')]];
 
 async function viewSettings(v, tab) {
   setLoading(v);
@@ -32,6 +32,7 @@ function readTab() {
   if (!edit || !$('#set-body')) return edit;
   readBinds(edit, $('#set-body'));
   if (!edit.includeAdult) delete edit.includeAdult; // absent when it is off: not a change
+  if (!edit.player.cast) delete edit.player.cast;
   if ($('#dc-form')) edit.downloadClient = readClientForm(dcEdit);
   readCrossSeed();
   if ($('#player-box')) readPlayerForm(plEdit);

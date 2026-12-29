@@ -33,6 +33,8 @@ Their complete licences are in `THIRD-PARTY-LICENSES.txt`, joined to every publi
 | `go.yaml.in/yaml/v4` | Apache-2.0 and MIT | The reading of the indexer definitions (`internal/indexer/cardigann`) |
 | `github.com/nwaples/rardecode/v2` | BSD-2-Clause | The releases in RAR archives (`internal/app/archive.go`) |
 | `github.com/fsnotify/fsnotify` | BSD-3-Clause | The changes in the films and series folders on macOS and Linux (`internal/watch`) |
+| `github.com/huin/goupnp` | BSD-2-Clause | The search of the DLNA televisions and their remote control (`internal/cast`) |
+| `golang.org/x/sync` | BSD-3-Clause | Used by goupnp |
 | `golang.org/x/sys` | BSD-3-Clause | The calls to the system of the previous one, and those of the watch on Windows |
 
 ## Other works

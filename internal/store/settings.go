@@ -51,6 +51,9 @@ type PlayerSettings struct {
 	// and Linux: new installations, or a choice of the user. The others
 	// keep the player they had (player.Automatic).
 	Bundled bool `json:"bundled,omitempty"`
+	// Cast offers to play the films on a television of the network. Off, nothing
+	// is sent there and no port is open.
+	Cast bool `json:"cast,omitempty"`
 }
 
 // PathMapping translates a path reported by a torrent client running on
