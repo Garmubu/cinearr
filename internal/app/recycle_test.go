@@ -34,7 +34,7 @@ func TestRecycleBin(t *testing.T) {
 	// the same name deleted twice the same day is kept twice
 	touch(t, video)
 	a.recycle(video)
-	if _, err := os.Stat(filepath.Join(films, RecycleDir, day, "Film (2020)", "Film (2020) (2).mkv")); err != nil {
+	if _, err := os.Stat(filepath.Join(films, RecycleDir, day, ".2", "Film (2020)", "Film (2020).mkv")); err != nil {
 		t.Fatalf("second copy: %v", err)
 	}
 	// a file outside the library folders is deleted

@@ -4,19 +4,23 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"cinearr/internal/decision"
 	"cinearr/internal/i18n"
+	"cinearr/internal/parser"
 	"cinearr/internal/quality"
 )
 
 // The Recycle bin tab of the settings: what the recycle bins of the films
-// and series folders hold, and their emptying before RecycleDays. Only the
-// day folders of the bins are read and emptied, without following links:
-// nothing outside a ".cinearr-recycle" folder can be deleted from there.
+// and series folders hold, their emptying before RecycleDays, and the return of
+// their files to the library (recycle_restore.go). Only the day folders of the
+// bins are read and emptied, without following links: nothing outside a
+// ".cinearr-recycle" folder can be deleted from there.
 
 // RecycleItem is an entry of a recycle bin: a file, with the subtitles
 // that went to the bin with it.
@@ -31,7 +35,7 @@ type RecycleItem struct {
 	Size   int64  `json:"size"`   // with the files that went with it
 	Others int    `json:"others"` // files that went with it (subtitles)
 	bin    string
-	files  []string
+	files  []binned // the main one first
 }
 
 // RecycleBin is the content of the recycle bins.
@@ -98,66 +102,133 @@ func (a *App) RecycleBin() RecycleBin {
 	return res
 }
 
-// recycleItems lists the items of a day of a bin. A video and the files
-// named after it in the same folder (its subtitles, moved with it) make
-// one item; every other file is an item of its own.
+// binned is a file of a recycle bin.
+type binned struct {
+	path string // in the bin
+	rel  string // its place in the library folder, under its own name
+	size int64
+}
+
+// copyFolder is a numbered folder of a day: see binFor.
+var copyFolder = regexp.MustCompile(`^\.\d+$`)
+
+// recycleItems lists the items of a day of a bin. A video and the files that
+// went there with it (its subtitles: named after it in the same folder, or in a
+// "Subs" folder beside it) make one item; every other file is an item of its own.
 func recycleItems(kind, bin, day string) []RecycleItem {
 	dayDir := filepath.Join(bin, day)
-	type file struct {
-		path string
-		size int64
-	}
-	byDir := map[string][]file{}
+	var dirs []string
+	byDir := map[string][]binned{}
 	_ = filepath.WalkDir(dayDir, func(p string, e fs.DirEntry, err error) error {
 		if err != nil || e.IsDir() {
 			return nil
 		}
-		var size int64
+		f := binned{path: p}
 		if info, err := e.Info(); err == nil {
-			size = info.Size()
+			f.size = info.Size()
 		}
-		byDir[filepath.Dir(p)] = append(byDir[filepath.Dir(p)], file{p, size})
+		dir := filepath.Dir(p)
+		if byDir[dir] == nil {
+			dirs = append(dirs, dir)
+		}
+		byDir[dir] = append(byDir[dir], f)
 		return nil
 	})
 	var out []RecycleItem
-	for dir, files := range byDir {
+	videos := map[string][]int{} // of a folder of the bin → their indexes in out
+	add := func(dir, name string, f binned) int {
 		folder, _ := filepath.Rel(dayDir, dir)
+		if first, rest, _ := strings.Cut(folder, string(filepath.Separator)); copyFolder.MatchString(first) {
+			folder = rest
+		}
 		if folder == "." {
 			folder = ""
 		}
-		item := func(f file) RecycleItem {
-			rel, _ := filepath.Rel(bin, f.path)
-			return RecycleItem{ID: kind + "/" + filepath.ToSlash(rel), Kind: kind, Name: filepath.Base(f.path),
-				Folder: filepath.ToSlash(folder), Day: day, Size: f.size, bin: bin, files: []string{f.path}}
+		id, _ := filepath.Rel(bin, f.path)
+		f.rel = filepath.Join(folder, name)
+		out = append(out, RecycleItem{ID: kind + "/" + filepath.ToSlash(id), Kind: kind, Name: name,
+			Folder: filepath.ToSlash(folder), Day: day, Size: f.size, bin: bin, files: []binned{f}})
+		return len(out) - 1
+	}
+	for _, dir := range dirs {
+		names := map[string]bool{}
+		for _, f := range byDir[dir] {
+			names[filepath.Base(f.path)] = true
 		}
-		videos := map[string]int{} // stem → index in out
-		for _, f := range files {
+		for _, f := range byDir[dir] {
 			if name := filepath.Base(f.path); quality.IsMediaExtension(filepath.Ext(name)) {
-				videos[strings.TrimSuffix(name, filepath.Ext(name))] = len(out)
-				out = append(out, item(f))
+				videos[dir] = append(videos[dir], add(dir, ownName(kind, dir != dayDir, name, names), f))
 			}
 		}
-		for _, f := range files {
+	}
+	for _, dir := range dirs {
+		for _, f := range byDir[dir] {
 			name := filepath.Base(f.path)
 			if quality.IsMediaExtension(filepath.Ext(name)) {
 				continue
 			}
-			owner, best := -1, 0
-			for stem, i := range videos {
-				if strings.HasPrefix(name, stem+".") && len(stem) > best {
-					owner, best = i, len(stem)
+			owner, own, best := -1, name, 0
+			for _, i := range videos[dir] {
+				if as, n := namedAfter(name, out[i]); n > best {
+					owner, own, best = i, as, n
 				}
 			}
+			if above := videos[filepath.Dir(dir)]; len(above) == 1 && subsFolders[strings.ToLower(filepath.Base(dir))] {
+				owner, own = above[0], filepath.Join(filepath.Base(dir), name)
+			}
 			if owner < 0 {
-				out = append(out, item(f))
+				add(dir, name, f)
 				continue
 			}
-			out[owner].files = append(out[owner].files, f.path)
-			out[owner].Size += f.size
-			out[owner].Others++
+			it := &out[owner]
+			f.rel = filepath.Join(filepath.Dir(it.files[0].rel), own)
+			it.files = append(it.files, f)
+			it.Size += f.size
+			it.Others++
 		}
 	}
 	return out
+}
+
+// Until version 0.9.1_3, a file whose name was already taken in the folder of the
+// day had a number added to it: "Film (2020) (2).mkv", "Film (2020).fr (2).srt".
+var numberedName = regexp.MustCompile(`^(.+) \((\d+)\)$`)
+
+// ownName is the name that the video name of a bin had in the library. A number at
+// its end was added only when the name without it is there too (names, those of the
+// same folder), and stands for the same film or episode: a title may end with one.
+func ownName(kind string, inFolder bool, name string, names map[string]bool) string {
+	ext := filepath.Ext(name)
+	m := numberedName.FindStringSubmatch(strings.TrimSuffix(name, ext))
+	if m == nil || !names[m[1]+ext] {
+		return name
+	}
+	same := inFolder || strings.ContainsAny(m[1][len(m[1])-1:], ")]}") // a folder holds one film
+	if kind == "series" {
+		x, y := parser.ParseEpisodeTitle(name), parser.ParseEpisodeTitle(m[1]+ext)
+		same = x != nil && y != nil && x.Season == y.Season && len(x.Episodes) > 0 && slices.Equal(x.Episodes, y.Episodes)
+	}
+	if !same {
+		return name
+	}
+	return m[1] + ext
+}
+
+// namedAfter gives the name in the library of the file name, when it is named after
+// the video of it in the same folder of the bin, and how much of it is; "" and 0 when
+// it is not.
+func namedAfter(name string, it RecycleItem) (string, int) {
+	stem := func(s string) string { return strings.TrimSuffix(s, filepath.Ext(s)) }
+	video, own := stem(filepath.Base(it.files[0].path)), stem(it.Name)
+	// the number was put at the end of the name of each file
+	v, s := numberedName.FindStringSubmatch(video), numberedName.FindStringSubmatch(stem(name))
+	if v != nil && s != nil && v[2] == s[2] && strings.HasPrefix(s[1], v[1]+".") {
+		return own + strings.TrimPrefix(s[1], v[1]) + filepath.Ext(name), len(video)
+	}
+	if rest, ok := strings.CutPrefix(name, video+"."); ok {
+		return own + "." + rest, len(video)
+	}
+	return "", 0
 }
 
 // DeleteRecycled deletes for good the items ids of the recycle bins (ids
@@ -177,8 +248,8 @@ func (a *App) DeleteRecycled(ids []string, all bool) (RecycleBin, error) {
 			continue
 		}
 		ok := true
-		for _, p := range it.files {
-			if err := removeRecycled(it.bin, p); err != nil {
+		for _, f := range it.files {
+			if err := removeRecycled(it.bin, f.path); err != nil {
 				a.Log.Printf("[recycle] %v", err)
 				if firstErr == nil {
 					firstErr = err
@@ -187,7 +258,7 @@ func (a *App) DeleteRecycled(ids []string, all bool) (RecycleBin, error) {
 				failed++
 				continue
 			}
-			pruneRecycleDirs(it.bin, filepath.Dir(p))
+			pruneRecycleDirs(it.bin, filepath.Dir(f.path))
 		}
 		if ok {
 			deleted++
@@ -221,6 +292,17 @@ func (a *App) DeleteRecycled(ids []string, all bool) (RecycleBin, error) {
 // bin (not links to somewhere else); a link is deleted, never what it
 // points to.
 func removeRecycled(bin, p string) error {
+	if err := inBin(bin, p); err != nil {
+		return err
+	}
+	if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+// inBin checks that the file p is in a day folder of the bin, reached without a link.
+func inBin(bin, p string) error {
 	rel, err := filepath.Rel(bin, p)
 	if err != nil || rel == "." || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) ||
 		!strings.Contains(rel, string(filepath.Separator)) {
@@ -230,9 +312,6 @@ func removeRecycled(bin, p string) error {
 	realDir, err2 := filepath.EvalSymlinks(filepath.Dir(p))
 	if err1 != nil || err2 != nil || !within(realDir, realBin) || samePath(realDir, realBin) {
 		return i18n.Errorf("%s is not in the recycle bin", p)
-	}
-	if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
-		return err
 	}
 	return nil
 }

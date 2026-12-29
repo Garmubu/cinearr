@@ -91,3 +91,35 @@ func TestImportDenied(t *testing.T) {
 		}
 	})
 }
+
+// TestRestoreInUse: a version that another program has open, in the library or in the
+// bin, leaves both where they are.
+func TestRestoreInUse(t *testing.T) {
+	for _, days := range []int{7, 0} {
+		b := newBinLibrary(t)
+		b.upgrade(MovieRef(27205), inceptionUH, "better")
+		s := b.Store.Settings()
+		s.RecycleDays = days
+		if err := b.Store.SaveSettings(s); err != nil {
+			t.Fatal(err)
+		}
+		current := filepath.Join(b.films, filepath.FromSlash(inceptionUH))
+		binned := b.RecycleBin().Items[0].files[0].path
+		before := b.tree()
+		for _, p := range []string{current, binned} {
+			release := hold(t, p, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE)
+			res := b.restoreAll(b.ids(), b.ids())
+			if len(res.Failed) != 1 || res.Failed[0].Reason != "the file "+p+" is used by another program" {
+				t.Errorf("%d days: %+v", days, res)
+			}
+			b.want("in use", before)
+			if file, _ := b.of(MovieRef(27205)); !has(file, current) {
+				t.Errorf("file %+v", file)
+			}
+			release()
+		}
+		if res := b.restoreAll(b.ids(), b.ids()); res.Restored != 1 {
+			t.Errorf("once it is closed: %+v", res)
+		}
+	}
+}

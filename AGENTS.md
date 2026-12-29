@@ -88,7 +88,8 @@ tools/                  e2e/ (end-to-end harness), licenses/ (licences of the mo
 - `archive.go`: releases in RAR archives (rardecode), read and extracted by the import. A file of an archive has a path made of that of the archive and of its name (`packedPath`): nothing is there on the disk. `internal/rartest` writes archives for the tests.
 - `scan.go` (`scan_movies.go`, `scan_series.go`): reading of the library folders, or of some `entries` of them only. The disk is read before the library is locked. A library folder found empty is that of a disk not connected (`unplugged`): nothing is removed. `folders.go`: folders that are refused.
 - `watch.go`: the two folders watched while Cinearr runs; a film or a series that changed is read once it is quiet. Whatever Cinearr writes, renames or deletes in the library is announced with `App.mine`, so that it is not read again.
-- `recycle.go`, `recycle_bin.go`: the bins are emptied by the ids of the listing, never by a path, and links are never followed.
+- `recycle.go`, `recycle_bin.go`: the bins are emptied by the ids of the listing, never by a path, and links are never followed. A file keeps its name in the bin: when it is taken that day, those that leave together go to a numbered folder of the day (`.2`, `.3`…).
+- `recycle_restore.go`: return of the items to the library, by their ids too. A current version only leaves for the bin after the agreement of the user (`Conflicts`), and comes back when the other cannot take its place.
 - `downloads.go`: rows of the Downloads page. `shares.go`: deletion of the sharing files, never a file of the library (`keeper`).
 - `crossseed.go`, `crossseed_activity.go`: the cross-seed. While the option is off, nothing runs: no request, no file, no entry in the history.
 - `lists.go`: import lists. `metadata.go`: pages reloaded after a change of language.

@@ -14,9 +14,11 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -255,10 +257,14 @@ func fakeTMDB() http.Handler {
 	})
 	mux.HandleFunc("/movie/", func(w http.ResponseWriter, r *http.Request) {
 		d := map[string]any{}
-		for k, v := range inception {
-			d[k] = v
-		}
+		maps.Copy(d, inception)
 		d["imdb_id"] = "tt1375666"
+		for _, m := range others { // the other films have the names of their list, and the rest of Inception
+			if m["id"] != inception["id"] && path.Base(r.URL.Path) == fmt.Sprint(m["id"]) {
+				delete(d, "imdb_id")
+				maps.Copy(d, m)
+			}
+		}
 		d["runtime"] = 148
 		d["genres"] = []map[string]string{{"name": "Action"}, {"name": "Science-Fiction"}, {"name": "Aventure"}}
 		d["alternative_titles"] = map[string]any{"titles": []map[string]string{{"title": "El origen", "iso_3166_1": "AR"}}}

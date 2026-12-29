@@ -24,8 +24,6 @@ func binApp(t *testing.T) (a *App, films, series string) {
 // writeSized creates a file of n bytes, with its folders.
 func writeSized(t *testing.T, p string, n int) { t.Helper(); write(t, p, make([]byte, n)) }
 
-func exists(p string) bool { _, err := os.Lstat(p); return err == nil }
-
 // The bins of the films and series folders are listed by item: a video
 // with the subtitles named after it, every other file alone; the most
 // recent day first, with the total size.

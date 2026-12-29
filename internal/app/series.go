@@ -32,19 +32,10 @@ func (a *App) addSeries(ctx context.Context, tmdbID int, o origin) (model.Series
 	if s, ok := a.Store.Series(tmdbID); ok {
 		return s, false, nil
 	}
-	d, err := a.TMDB().TV(ctx, tmdbID)
+	s, err := a.newSeries(ctx, tmdbID)
 	if err != nil {
 		return model.Series{}, false, err
 	}
-	s := seriesFromDetails(d)
-	seasons, err := a.loadSeasons(ctx, d, nil)
-	if err != nil {
-		return model.Series{}, false, err
-	}
-	s.Seasons = seasons
-	s.Added = time.Now()
-	s.Refreshed = time.Now()
-	s.Downloads = []model.SeriesDownload{}
 	if o.scan {
 		a.later().PutSeries(s)
 	} else if err := a.Store.PutSeries(s); err != nil {
@@ -52,6 +43,21 @@ func (a *App) addSeries(ctx context.Context, tmdbID int, o origin) (model.Series
 	}
 	a.recordAdded(SeriesRef(s.TmdbID), s.Title, s.Year, o)
 	return s, true, nil
+}
+
+// newSeries reads from TMDB a series to add, with its episodes.
+func (a *App) newSeries(ctx context.Context, tmdbID int) (model.Series, error) {
+	d, err := a.TMDB().TV(ctx, tmdbID)
+	if err != nil {
+		return model.Series{}, err
+	}
+	s := seriesFromDetails(d)
+	if s.Seasons, err = a.loadSeasons(ctx, d, nil); err != nil {
+		return model.Series{}, err
+	}
+	s.Added, s.Refreshed = time.Now(), time.Now()
+	s.Downloads = []model.SeriesDownload{}
+	return s, nil
 }
 
 func seriesFromDetails(d *tmdb.TVDetails) model.Series {

@@ -4,6 +4,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+- **Restore from the recycle bin** (*Settings › Recycle bin*): films and episodes go back to their place in the library, with their subtitles. When a title has another version in the library, a window shows both first; they then change places, so that nothing is lost. A title removed from the library comes back to it.
 - **Preferred version** (*Settings › Quality*): *Original version* ranks the releases in the original language and the MULTi ones first, at the same score; *Version in French* (or in the language of your profile) keeps the ranking of before. The choice fills in the fields of the profile, which can still be changed. Nothing changes until you use it.
 - A release marked `VO` is read as the original version, no longer as a French one, and a release marked in the original language of the film (`ENGLISH` for an American film) counts as the original version too.
 - *Settings › Player*: choosing *Other player* no longer shows an error before its program is given. A path that leads to nothing is still reported.
