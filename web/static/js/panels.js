@@ -4,11 +4,8 @@
 // peopleRow shows actors or crew members with their photo (initials when
 // TMDB has none).
 function peopleRow(list) {
-  return `<div class="people">${list.map((p) => {
-    const initials = (p.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
-    return `<div class="person"><div class="ph">${p.profile_path ? `<img loading="lazy" src="${esc(IMG(p.profile_path, 'w185'))}" alt="">` : `<span>${esc(initials)}</span>`}</div>
-      <b title="${esc(p.name)}">${esc(p.name)}</b><span class="muted" title="${esc(p.role || '')}">${esc(p.role || '')}</span></div>`;
-  }).join('')}</div>`;
+  return `<div class="people">${list.map((p) => `<div class="person"><div class="ph">${portrait(p, 'w185')}</div>
+      <b title="${esc(p.name)}">${esc(p.name)}</b><span class="muted" title="${esc(p.role || '')}">${esc(p.role || '')}</span></div>`).join('')}</div>`;
 }
 
 // CREW_JOBS are the crew members shown, in this order.

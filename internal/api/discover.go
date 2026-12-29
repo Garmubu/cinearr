@@ -67,6 +67,17 @@ func (s *Server) mark(list []tmdb.Summary, tv bool) []summaryOut {
 	return out
 }
 
+// markPosters is mark with the posters already known: the others are left to be
+// asked.
+func (s *Server) markPosters(c *tmdb.Client, list []tmdb.Summary, tv bool) []summaryOut {
+	out := s.mark(list, tv)
+	for i := range out {
+		path, known := c.Poster(tv, out[i].Summary)
+		out[i].PosterPath, out[i].PosterWait = path, !known
+	}
+	return out
+}
+
 // discoverRows returns the rows of a tab of Discover (top 10 per genre),
 // marked like the other lists, without waiting for the posters; when TMDB
 // gave no row at all, its error. With ahead=1, the tab is prepared, posters
@@ -101,12 +112,7 @@ func (s *Server) discoverRows(w http.ResponseWriter, r *http.Request) (any, erro
 		if row.Error == "" {
 			ok = true
 		}
-		items := s.mark(row.Items, tv)
-		for i := range items {
-			path, known := c.Poster(tv, items[i].Summary)
-			items[i].PosterPath, items[i].PosterWait = path, !known
-		}
-		out = append(out, rowOut{Key: row.Key, Title: row.Title, Items: items, Error: row.Error})
+		out = append(out, rowOut{Key: row.Key, Title: row.Title, Items: s.markPosters(c, row.Items, tv), Error: row.Error})
 	}
 	if !ok && firstErr != "" {
 		return nil, errors.New(firstErr)

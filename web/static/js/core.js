@@ -126,6 +126,8 @@ const ICON = {
   stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/></svg>',
   volume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>',
+  person: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
@@ -271,7 +273,7 @@ const NAV = () => [
 ];
 
 function renderNav() {
-  const active = state.view;
+  const active = state.view === 'person' ? 'discover' : state.view;
   const dl = state.movies.filter((m) => m.download).length + state.series.reduce((a, x) => a + (x.downloads || []).length, 0);
   $('#nav').innerHTML = NAV().map(([id, label, icon]) =>
     `<a href="#/${id}" class="${active === id ? 'active' : ''}">${icon}<span>${esc(label)}</span>${id === 'downloads' && dl ? `<span class="count">${dl}</span>` : ''}</a>`).join('');
@@ -437,7 +439,7 @@ function route() {
   const v = $('#view');
   v.scrollTop = 0;
   v._html = null;
-  const views = { discover: viewDiscover, library: viewLibrary, movie: viewMovie, series: viewSeries, downloads: viewDownloads, indexers: viewIndexers, settings: viewSettings, activity: viewActivity, setup: viewSetup };
+  const views = { discover: viewDiscover, person: viewPerson, library: viewLibrary, movie: viewMovie, series: viewSeries, downloads: viewDownloads, indexers: viewIndexers, settings: viewSettings, activity: viewActivity, setup: viewSetup };
   (views[view] || viewDiscover)(v, arg);
 }
 

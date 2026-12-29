@@ -121,7 +121,10 @@ When the wizard ends, the films and series folders are read and their videos are
   - The last rows read are kept on the disk and shown as soon as the page opens. After six hours, they are read again in the background and the new ones appear at the next visit; after seven days, they are not used any more. The series are loaded in the background once the films are shown.
   - A row that could not be loaded shows its error and a *Retry* button.
 - Type a title to search instead; clearing the search brings the rows back.
-- The films and series that TMDB marks as pornographic are never proposed, in the rows nor in the search, unless *Settings › General › Show adult content* is ticked (off by default). The library, the scan of the folders and the import lists do not depend on it.
+- **People**, the third tab, searches for a person by name: actor, director, writer, composer… Each result shows the portrait, the main job and a few known titles, which tells two people of the same name apart.
+  - The page of a person lists their films and series by job, the main one first and the best known titles at the top, with the role or the job under each. *Films* and *Series* keep one kind only. The posters work as everywhere in Discover: preview, *Add*, tag of the titles already in the library.
+  - The talk shows and the news programmes where the person is only a guest are left out.
+- The films, the series and the people that TMDB marks as pornographic are never proposed, in the rows, in the search nor on the page of a person, unless *Settings › General › Show adult content* is ticked (off by default). The library, the scan of the folders and the import lists do not depend on it.
 
 ### Films
 

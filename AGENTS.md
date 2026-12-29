@@ -56,7 +56,7 @@ internal/
   dlclient/             torrent clients behind one interface; builtin.go is the integrated one; crossseed.go adds paused torrents over existing data (never used by Add)
   bt/                   integrated BitTorrent client: session.go (queue, one download at a time), runner.go (loop of a torrent), storage.go (files, single writer), place.go (folder of a torrent), malformed.go (checks of what the peers send), udp.go (UDP port shared by the DHT and µTP, search in the DHT), pex.go (exchange of peers), fast.go (Fast Extension: requests refused, pieces given to a choked peer); dht/: our node of the DHT; mse/: encryption of the connections; utp/: connections over UDP (µTP); portmap/: opening of the port on the router (UPnP, NAT-PMP, PCP), with portmaptest/, the fake router of the tests
   crossseed/            comparison of two torrents, records, reports and pace of the requests of the cross-seed
-  tmdb/, lists/         TMDB client (gate.go: pace of the requests; discover.go: rows of Discover kept in cache/discover.json, with the posters of posters.go); import lists (Radarr's and Sonarr's)
+  tmdb/, lists/         TMDB client (gate.go: pace of the requests; discover.go: rows of Discover kept in cache/discover.json, with the posters of posters.go; people.go: search of a person, and their titles by trade); import lists (Radarr's and Sonarr's)
   subtitles/            Bazarr scores, provider catalog, providers, language of a file name or of a text
   mediainfo/            what is a video (video.go), its format and codecs (format.go) and the subtitle tracks inside it (Matroska and MP4), no external tool
   player/               detection, launch and installation of the players; cinearr.go: the Cinearr player, engine*.go: what it needs of the system; mpvipc/: JSON interface of mpv
@@ -110,7 +110,7 @@ tools/                  e2e/ (end-to-end harness), licenses/ (licences of the mo
 ### Interface (`web/static/js/`)
 
 - No build step: classic scripts loaded in order by `index.html`: `core.js` (helpers, translation, dialogs, navigation, the `actions` table) and `forms.js` (form fields) first, `main.js` (start) last. They share the global scope: declare a name in one file only, and run nothing at load time that needs a later file.
-- Views are functions `viewX(v, arg)` selected by the hash route (`#/discover`, `#/movie/27205`, `#/settings/subtitles`…).
+- Views are functions `viewX(v, arg)` selected by the hash route (`#/discover`, `#/person/5026`, `#/movie/27205`, `#/settings/subtitles`…).
 - **Strict CSP**: no inline handlers or scripts. Clicks are delegated: elements carry `data-act="name"` and each view adds its handlers to the `actions` object with `Object.assign(actions, {…})`. Checkboxes keep their native behaviour.
 - Escape every dynamic value with `esc()`; translate with `t('English text', {params})` (or `te()` when the result goes into HTML and contains user data).
 - `ask()` opens a dialog that asks before acting; `modal()` any other.
