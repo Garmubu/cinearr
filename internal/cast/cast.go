@@ -274,7 +274,14 @@ func (p *Playback) Pause(ctx context.Context) error            { return p.Device
 func (p *Playback) Resume(ctx context.Context) error           { return p.Device.remote.resume(ctx) }
 func (p *Playback) Seek(ctx context.Context, at float64) error { return p.Device.remote.seek(ctx, at) }
 func (p *Playback) Volume(ctx context.Context, percent int) error {
-	return p.Device.remote.volume(ctx, min(max(percent, 0), 100))
+	percent = min(max(percent, 0), 100)
+	err := p.Device.remote.volume(ctx, percent)
+	if err == nil { // known at once
+		p.mu.Lock()
+		p.last.Volume = percent
+		p.mu.Unlock()
+	}
+	return err
 }
 func (p *Playback) Stop(ctx context.Context) error { return p.Device.remote.stop(ctx) }
 

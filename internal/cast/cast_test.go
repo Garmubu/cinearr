@@ -141,6 +141,9 @@ func TestPlay(t *testing.T) {
 	if _, _, v := tv.Shows(); v != 35 {
 		t.Errorf("volume %d", v)
 	}
+	if st, err := p.Status(t.Context()); err != nil || st.Volume != 70 {
+		t.Errorf("just after: %+v, %v", st, err)
+	}
 	must(p.Resume(t.Context()))
 	if _, err := until(t, p, func(s cast.Status) bool { return s.State == cast.Playing && s.Position > 3661 && s.Volume == 70 }); err != nil {
 		t.Fatal(err)

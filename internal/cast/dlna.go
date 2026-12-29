@@ -345,6 +345,7 @@ func (r *renderer) seek(ctx context.Context, seconds float64) error {
 func (r *renderer) volume(ctx context.Context, percent int) error {
 	r.mu.Lock()
 	v := (percent*r.loudest + 50) / 100
+	r.asks = 1 // it is not asked for at once
 	r.mu.Unlock()
 	in := struct{ InstanceID, Channel, DesiredVolume string }{"0", "Master", strconv.Itoa(v)}
 	return r.rendering.call(ctx, actionTime, "SetVolume", &in, nil)
