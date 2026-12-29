@@ -523,7 +523,7 @@ func fullImdb(s string) string {
 	if m == nil {
 		return ""
 	}
-	n, _ := strconv.Atoi(m.GroupNum(1).Value)
+	n, _ := strconv.Atoi(rx.Text(m, "1"))
 	if n == 0 {
 		return ""
 	}

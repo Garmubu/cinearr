@@ -63,7 +63,7 @@ The page that presents Cinearr is in `site/`: `go run ./tools/site` builds it in
 - `CGO_ENABLED=0`, and the six targets must keep building. Put OS-specific code in files with build constraints.
 - **Interface**: plain JavaScript, HTML and CSS in `web/static/`, no framework or build step. The content security policy forbids inline handlers: use `data-act` attributes and the `actions` object (`web/static/js/`, one script per view).
 - **Safety**: never execute a downloaded file; keep the content checks; never log secrets.
-- **Faithful ports**: logic taken from Radarr, Sonarr, Prowlarr or Bazarr keeps its behaviour and its regular expressions (they run on `internal/rx`, a .NET-compatible engine). Mention the source in a comment and in [CREDITS.md](CREDITS.md).
+- **Faithful ports**: logic taken from Radarr, Sonarr, Prowlarr or Bazarr keeps its behaviour and its regular expressions (they run on `internal/rx`, which uses a port of the .NET engine). Mention the source in a comment and in [CREDITS.md](CREDITS.md).
 - **Tests without network**: use `httptest` servers for every remote service.
 - **Small, focused pull requests**, with tests for new behaviour and a description of what you checked.
 

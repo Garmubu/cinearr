@@ -138,7 +138,7 @@ func subspleaseParse(ix *Indexer, resp *http.Response, body []byte, tv bool) ([]
 // the resolution (SubsPleaseParser.GetReleaseSize).
 func subspleaseBytes(magnet, resolution string) int64 {
 	if m := subspleaseSize.FindStringMatch(magnet); m != nil {
-		if n, err := strconv.ParseInt(m.Value("size"), 10, 64); err == nil && n > 0 {
+		if n, err := strconv.ParseInt(rx.Text(m, "size"), 10, 64); err == nil && n > 0 {
 			return n
 		}
 	}

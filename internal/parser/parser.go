@@ -159,26 +159,26 @@ func ParseMovieTitle(title string, isDir bool) *ParsedMovie {
 			continue
 		}
 		simpleReleaseTitle := simpleReleaseTitleRegex.ReplaceAllString(releaseTitle, "")
-		tg := m.Group("title")
+		tg := m.GroupByName("title")
 		replace := result.PrimaryTitle()
-		if tg.Success {
-			replace = tg.Value
+		if rx.Has(m, "title") {
+			replace = tg.String()
 		}
 		if strings.TrimSpace(replace) != "" {
 			placeholder := "A Movie"
 			if strings.Contains(replace, ".") {
 				placeholder = "A.Movie"
 			}
-			if tg.Success {
-				simpleReleaseTitle = runeRemoveInsert(simpleReleaseTitle, tg.Index, tg.Length, placeholder)
+			if rx.Has(m, "title") {
+				simpleReleaseTitle = runeRemoveInsert(simpleReleaseTitle, tg.RuneIndex, tg.RuneLength, placeholder)
 			} else {
 				simpleReleaseTitle = strings.ReplaceAll(simpleReleaseTitle, replace, placeholder)
 			}
 		}
 
 		result.ReleaseGroup = ParseReleaseGroup(simpleReleaseTitle)
-		if sg := m.Group("subgroup"); sg.Success && strings.TrimSpace(sg.Value) != "" {
-			result.ReleaseGroup = sg.Value
+		if sg := rx.Text(m, "subgroup"); strings.TrimSpace(sg) != "" {
+			result.ReleaseGroup = sg
 		}
 		result.HardcodedSubs = ParseHardcodeSubs(title)
 
@@ -191,8 +191,8 @@ func ParseMovieTitle(title string, isDir bool) *ParsedMovie {
 		if strings.TrimSpace(result.Edition) == "" {
 			result.Edition = ParseEdition(simpleReleaseTitle)
 		}
-		if h := m.Group("hash"); h.Success {
-			v := strings.Trim(h.Value, "[]")
+		if rx.Has(m, "hash") {
+			v := strings.Trim(rx.Text(m, "hash"), "[]")
 			if v != "1280x720" {
 				result.ReleaseHash = v
 			}
@@ -208,11 +208,11 @@ func ParseMovieTitle(title string, isDir bool) *ParsedMovie {
 }
 
 func parseMovieMatch(m *rx.Match) *ParsedMovie {
-	tg := m.Group("title")
-	if !tg.Success || tg.Value == "(" {
+	title := rx.Text(m, "title")
+	if !rx.Has(m, "title") || title == "(" {
 		return nil
 	}
-	movieName := strings.ReplaceAll(tg.Value, "_", " ")
+	movieName := strings.ReplaceAll(title, "_", " ")
 	movieName = normalizeAlternativeTitleRegex.ReplaceAllString(movieName, " AKA ")
 	movieName = strings.Trim(requestInfoRegex.ReplaceAllString(movieName, ""), " ")
 
@@ -249,11 +249,9 @@ func parseMovieMatch(m *rx.Match) *ParsedMovie {
 	}
 	movieName = strings.Trim(b.String(), " ")
 
-	year, _ := strconv.Atoi(m.Value("year"))
+	year, _ := strconv.Atoi(rx.Text(m, "year"))
 	result := &ParsedMovie{Year: year}
-	if eg := m.Group("edition"); eg.Success {
-		result.Edition = strings.ReplaceAll(eg.Value, ".", " ")
-	}
+	result.Edition = strings.ReplaceAll(rx.Text(m, "edition"), ".", " ")
 	titles := []string{movieName}
 	unbracketed := bracketedAlternativeTitleRegex.ReplaceAllString(movieName, "$1 AKA $2")
 	for _, alt := range alternativeTitleRegex.Split(unbracketed) {
@@ -300,7 +298,7 @@ func validateBeforeParsing(title string) bool {
 // ParseImdbID extracts an IMDb id (tt1234567).
 func ParseImdbID(title string) string {
 	if m := reportImdbID.FindStringMatch(title); m != nil {
-		v := m.Value("imdbid")
+		v := rx.Text(m, "imdbid")
 		if l := len(v); l == 9 || l == 10 {
 			return v
 		}
@@ -311,7 +309,7 @@ func ParseImdbID(title string) string {
 // ParseTmdbID extracts "tmdbid-123".
 func ParseTmdbID(title string) int {
 	if m := reportTmdbID.FindStringMatch(title); m != nil {
-		v, _ := strconv.Atoi(m.Value("tmdbid"))
+		v, _ := strconv.Atoi(rx.Text(m, "tmdbid"))
 		return v
 	}
 	return 0
@@ -320,7 +318,7 @@ func ParseTmdbID(title string) int {
 // ParseEdition extracts an edition (Director's Cut, Extended, ...).
 func ParseEdition(title string) string {
 	if m := reportEditionRegex.FindStringMatch(title); m != nil {
-		if v := m.Value("edition"); strings.TrimSpace(v) != "" {
+		if v := rx.Text(m, "edition"); strings.TrimSpace(v) != "" {
 			return strings.ReplaceAll(v, ".", " ")
 		}
 	}
@@ -333,10 +331,10 @@ func ParseHardcodeSubs(title string) string {
 	if m == nil {
 		return ""
 	}
-	if g := m.Group("hcsub"); g.Success {
-		return g.Value
+	if rx.Has(m, "hcsub") {
+		return rx.Text(m, "hcsub")
 	}
-	if m.Success("hc") {
+	if rx.Has(m, "hc") {
 		return "Generic Hardcoded Subs"
 	}
 	return ""
