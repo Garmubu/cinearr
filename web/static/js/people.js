@@ -10,19 +10,12 @@ function portrait(p, sz) {
   return p.profile_path ? `<img loading="lazy" src="${esc(IMG(p.profile_path, sz))}" alt="">` : `<span>${esc(initials)}</span>`;
 }
 
-function personCard(p) {
+// personCard is a person of a list; the job is left out in a row of one trade.
+function personCard(p, job = true) {
   const known = (p.knownFor || []).join(' · ');
   return `<a class="poster person-card" href="#/person/${p.id}"><div class="img ph">${portrait(p)}</div>
     <div class="t" title="${esc(p.name)}">${esc(p.name)}</div>
-    ${p.job ? `<div class="y">${esc(p.job)}</div>` : ''}${known ? `<div class="role known" title="${esc(known)}">${esc(known)}</div>` : ''}</a>`;
-}
-
-// peopleHome is the tab when nothing is searched.
-function peopleHome(box) {
-  disc.token++;
-  if (disc.observer) disc.observer.disconnect();
-  $('#disc-title').textContent = '';
-  box.innerHTML = `<div class="empty">${ICON.person}<h2>${esc(t('Search for a person'))}</h2><p>${esc(t('Actors, directors, writers, composers: all their films and series.'))}</p></div>`;
+    ${job && p.job ? `<div class="y">${esc(p.job)}</div>` : ''}${known ? `<div class="role known" title="${esc(known)}">${esc(known)}</div>` : ''}</a>`;
 }
 
 async function viewPerson(v, id) {

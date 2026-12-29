@@ -248,6 +248,10 @@ func (w Work) RoleLabel(trade string) string {
 
 // Person returns a person and their titles, by trade.
 func (c *Client) Person(ctx context.Context, id int) (*Filmography, error) {
+	return c.person(ctx, id, true)
+}
+
+func (c *Client) person(ctx context.Context, id int, keep bool) (*Filmography, error) {
 	var p struct {
 		personItem
 		Credits struct {
@@ -255,7 +259,7 @@ func (c *Client) Person(ctx context.Context, id int) (*Filmography, error) {
 			Crew []credit `json:"crew"`
 		} `json:"combined_credits"`
 	}
-	if err := c.get(ctx, "/person/"+strconv.Itoa(id), url.Values{"append_to_response": {"combined_credits"}}, &p); err != nil {
+	if err := c.read(ctx, "/person/"+strconv.Itoa(id), url.Values{"append_to_response": {"combined_credits"}}, &p, keep); err != nil {
 		return nil, err
 	}
 	if p.Adult && !c.adult {

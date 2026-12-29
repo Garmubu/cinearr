@@ -55,6 +55,8 @@ type Row struct {
 	Title string    `json:"title,omitempty"` // from TMDB, else the label of the row (labelled)
 	Items []Summary `json:"items"`
 	Error string    `json:"error,omitempty"`
+	// People are those of a row of the People tab, in place of Items.
+	People []PersonSummary `json:"people,omitempty"`
 }
 
 // rowDefs returns the rows of a tab ("trending" or "popular").

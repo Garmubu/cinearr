@@ -78,27 +78,30 @@ func (s *Server) markPosters(c *tmdb.Client, list []tmdb.Summary, tv bool) []sum
 	return out
 }
 
-// discoverRows returns the rows of a tab of Discover (top 10 per genre),
-// marked like the other lists, without waiting for the posters; when TMDB
+// discoverRows returns the rows of a tab of Discover (top 10 per genre, or the
+// people), marked like the other lists, without waiting for the posters; when TMDB
 // gave no row at all, its error. With ahead=1, the tab is prepared, posters
 // included, behind what the user is waiting for.
 func (s *Server) discoverRows(w http.ResponseWriter, r *http.Request) (any, error) {
-	tv := r.URL.Query().Get("kind") == "tv"
-	mode := "popular"
-	if r.URL.Query().Get("type") != "popular" {
-		mode = "trending"
+	tab := tmdb.Tab{Kind: "movie", Mode: "trending"}
+	if kind := r.URL.Query().Get("kind"); kind == "tv" || kind == "person" {
+		tab.Kind = kind
+	}
+	if r.URL.Query().Get("type") == "popular" {
+		tab.Mode = "popular"
 	}
 	type rowOut struct {
-		Key   string       `json:"key"`
-		Title string       `json:"title"`
-		Items []summaryOut `json:"items"`
-		Error string       `json:"error,omitempty"`
+		Key    string       `json:"key"`
+		Title  string       `json:"title"`
+		Items  []summaryOut `json:"items"`
+		People []personOut  `json:"people"`
+		Error  string       `json:"error,omitempty"`
 	}
 	c, read := s.App.TMDB(), s.App.Discover().Rows
 	if r.URL.Query().Get("ahead") == "1" {
 		read = s.App.Discover().Ahead
 	}
-	rows, err := read(r.Context(), c, tv, mode)
+	rows, err := read(r.Context(), c, tab)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +115,7 @@ func (s *Server) discoverRows(w http.ResponseWriter, r *http.Request) (any, erro
 		if row.Error == "" {
 			ok = true
 		}
-		out = append(out, rowOut{Key: row.Key, Title: row.Title, Items: s.markPosters(c, row.Items, tv), Error: row.Error})
+		out = append(out, rowOut{Key: row.Key, Title: row.Title, Items: s.markPosters(c, row.Items, tab.Kind == "tv"), People: peopleOut(row.People), Error: row.Error})
 	}
 	if !ok && firstErr != "" {
 		return nil, errors.New(firstErr)

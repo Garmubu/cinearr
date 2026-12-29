@@ -215,7 +215,9 @@ with sync_playwright() as p:
             wait_text(pg, '#disc', title); look('two pages ' + kind)
             pg.fill('#lookup', ''); pg.wait_for_selector('#disc .drow')
         # the people too, and their titles
-        pg.click('[data-act=disc-kind][data-kind=person]'); pg.fill('#lookup', 'kurosawa'); pg.wait_for_selector('.person-card')
+        pg.click('[data-act=disc-kind][data-kind=person]'); pg.wait_for_selector('#disc .drow'); look('people')
+        assert ('Marked Director' in pg.inner_text('#disc')) == show, pg.inner_text('#disc')
+        pg.fill('#lookup', 'kurosawa'); pg.wait_for_selector('#disc .drow', state='detached'); pg.wait_for_selector('.person-card')
         assert ('Marked Kurosawa' in pg.inner_text('#disc')) == show, pg.inner_text('#disc')
         pg.goto(BASE + '#/person/5602'); pg.wait_for_selector('.person-head')
         assert ('marqué' in pg.inner_text('#person')) == show, pg.inner_text('#person')
@@ -286,9 +288,16 @@ with sync_playwright() as p:
 
     # ---- people: search by name, and page of a person
     pg.goto(BASE + '#/discover'); pg.wait_for_selector('#disc .poster')
-    pg.click('[data-act=disc-kind][data-kind=person]'); wait_text(pg, '#disc', 'Rechercher une personne')
-    assert not pg.query_selector('#disc-mode')
-    pg.fill('#lookup', 'kurosawa'); pg.wait_for_selector('.person-card')
+    pg.click('[data-act=disc-kind][data-kind=person]'); pg.wait_for_selector('#disc .person-card')
+    row = lambda i: [c.split('\n')[-2:] for c in pg.locator(f'#disc .drow >> nth={i} >> .person-card').all_inner_texts()]
+    assert pg.locator('#disc .drow h2').all_inner_texts() == ['Acteurs et actrices', 'Réalisateurs et réalisatrices', 'Compositeurs et compositrices']
+    assert [n for n, _ in row(1)] == ['Christopher Nolan', 'David Lynch', 'Lana Wachowski', 'Hayao Miyazaki', 'Quentin Tarantino', 'Bong Joon Ho', 'Lilly Wachowski'], row(1)
+    assert row(1)[1][1] == 'Mulholland Drive · Blue Velvet · Twin Peaks' and row(2)[0] == ['Hans Zimmer', 'Inception · Interstellar'], (row(1), row(2))
+    pg.screenshot(path=shots + '19c-people-rows.png')
+    pg.click('[data-act=disc-mode][data-mode=popular]'); pg.wait_for_selector('#disc .person-card'); time.sleep(.3)
+    assert 'David Lynch' not in pg.inner_text('#disc') and row(1)[0][0] == 'Christopher Nolan', row(1)  # films only
+    pg.click('[data-act=disc-mode][data-mode=trending]'); pg.wait_for_selector('#disc .person-card:has-text("David Lynch")')
+    pg.fill('#lookup', 'kurosawa'); pg.wait_for_selector('.person-card:has-text("Kurosawa")')
     cards = pg.locator('.person-card').all_inner_texts()
     assert len(cards) == 2 and 'Les Sept Samouraïs · Ran' in cards[0] and 'Réalisation' in cards[0] and 'KK' in cards[1] and 'Cure' in cards[1], cards
     pg.screenshot(path=shots + '19-people.png')
@@ -298,7 +307,7 @@ with sync_playwright() as p:
     assert groups() == [('Réalisation', 2), ('Interprétation', 1), ('Scénario', 1), ('Montage', 1)], groups()
     assert pg.locator('#person .poster .t').first.inner_text() == 'Les Sept Samouraïs' and not pg.query_selector('#person .chips')
     # back to the search, as it was
-    pg.click('[data-act=person-back]'); pg.wait_for_selector('.person-card')
+    pg.click('[data-act=person-back]'); pg.wait_for_selector('.person-card:has-text("Kurosawa")')
     assert pg.input_value('#lookup') == 'kurosawa' and pg.locator('.person-card').count() == 2
     pg.click('.person-card >> nth=1'); wait_text(pg, '#person', 'Aucun film ni aucune série')
     # a new search from the page of a person; films and series, one at a time or together

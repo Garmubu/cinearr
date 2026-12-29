@@ -57,6 +57,19 @@ func (f *slowTMDB) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fmt.Fprintf(w, `{"posters":[{"file_path":"/ja-%s.jpg","iso_639_1":"ja"}]}`, id)
+	case strings.HasPrefix(r.URL.Path, "/person/"):
+		id := strings.Split(r.URL.Path, "/")[2]
+		k := film(1, "Known "+id, 10, fields{"department": "Sound", "job": "Original Music Composer"})
+		_ = json.NewEncoder(w).Encode(fields{"id": 1, "name": "P", "combined_credits": fields{"cast": []fields{k}, "crew": []fields{k}}})
+	case strings.HasPrefix(r.URL.Path, "/movie/"), strings.HasSuffix(r.URL.Path, "/aggregate_credits"): // an actor, a director and a composer
+		id, _ := strconv.Atoi(strings.Split(r.URL.Path, "/")[2])
+		person := func(n int, more fields) fields {
+			more["id"], more["name"], more["profile_path"] = 10*id+n, fmt.Sprint("P", 10*id+n), "/p.jpg"
+			return more
+		}
+		cast := []fields{person(1, fields{"known_for_department": "Acting"})}
+		crew := []fields{person(2, fields{"job": "Director"}), person(3, fields{"job": "Original Music Composer"})}
+		_ = json.NewEncoder(w).Encode(fields{"credits": fields{"cast": cast, "crew": crew}, "cast": cast, "crew": crew})
 	default:
 		genre, _ := strconv.Atoi(strings.Split(r.URL.Query().Get("with_genres"), "|")[0])
 		var res []map[string]any
@@ -115,7 +128,7 @@ func openDiscover(t *testing.T, file string) *Discover {
 
 func rowsOf(t *testing.T, d *Discover, c *Client, tv bool) []Row {
 	t.Helper()
-	rows, err := d.Rows(context.Background(), c, tv, "trending")
+	rows, err := d.Rows(context.Background(), c, Tab{kindOf(tv), "trending"})
 	if err != nil || len(rows) != len(rowDefs(tv, "trending")) {
 		t.Fatalf("%d rows, %v", len(rows), err)
 	}
@@ -155,7 +168,7 @@ func TestDiscoverKept(t *testing.T) {
 
 	f.hold = make(chan struct{})
 	page, leave := context.WithCancel(context.Background())
-	rows, err := d.Rows(page, c, false, "trending")
+	rows, err := d.Rows(page, c, Tab{"movie", "trending"})
 	leave()
 	if err != nil || len(rows) != 7 {
 		t.Fatal(rows, err)
@@ -296,7 +309,7 @@ func TestDiscoverOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Add(1)
-		go func() { defer wg.Done(); _, _ = d.Rows(context.Background(), c, false, "trending") }()
+		go func() { defer wg.Done(); _, _ = d.Rows(context.Background(), c, Tab{"movie", "trending"}) }()
 	}
 	wg.Wait()
 	list := make([]Summary, 0, RowSize)
@@ -335,7 +348,7 @@ func TestDiscoverAhead(t *testing.T) {
 	d := openDiscover(t, filepath.Join(t.TempDir(), "discover.json"))
 	c := New("key", "fr-FR")
 	rowsOf(t, d, c, false)
-	rows, err := d.Ahead(context.Background(), c, true, "trending")
+	rows, err := d.Ahead(context.Background(), c, Tab{"tv", "trending"})
 	if err != nil || len(rows) != 6 || !c.havePosters(true, rows) {
 		t.Fatalf("%d rows, %v", len(rows), err)
 	}
@@ -368,11 +381,11 @@ func TestDiscoverAhead(t *testing.T) {
 	f.hold = hold
 	f.mu.Unlock()
 	rowsOf(t, d, c, false)
-	go func() { _, _ = d.Ahead(context.Background(), c, true, "trending") }()
+	go func() { _, _ = d.Ahead(context.Background(), c, Tab{"tv", "trending"}) }()
 	time.Sleep(50 * time.Millisecond)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if rows, err := d.Rows(ctx, c, true, "trending"); err != nil || len(rows) != 6 {
+	if rows, err := d.Rows(ctx, c, Tab{"tv", "trending"}); err != nil || len(rows) != 6 {
 		t.Error(len(rows), err)
 	}
 }
@@ -381,7 +394,7 @@ func TestDiscoverAhead(t *testing.T) {
 func TestDiscoverFile(t *testing.T) {
 	newSlowTMDB(t)
 	c := New("key", "fr-FR")
-	key := tabKey(c, false, "trending")
+	key := tabKey(c, Tab{"movie", "trending"})
 	now := time.Now().Format(time.RFC3339)
 	for name, content := range map[string]string{
 		"empty":           "",
