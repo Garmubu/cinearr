@@ -25,6 +25,8 @@ Cinearr is a lightweight application that runs on your own computer, on Windows,
 | ![Film page](docs/screenshots/movie.png) | ![Series page](docs/screenshots/series.png) |
 | ![Manual search](docs/screenshots/manual-search.png) | ![Downloads](docs/screenshots/downloads.png) |
 
+The [presentation page](https://garmubu.github.io/cinearr/#screenshots) shows more of them, step by step.
+
 ## Download
 
 Get the latest version from the [Releases](../../releases/latest) page:
@@ -66,7 +68,7 @@ Cinearr stands on the shoulders of wonderful free software projects. Their autho
 
 If you run a home server, these projects are the reference and deserve your support. Cinearr is an independent project, not affiliated with them: please report Cinearr issues here, not to them. The detailed list of what comes from where is in [CREDITS.md](CREDITS.md).
 
-The screenshots show open films of the [Blender Foundation](https://studio.blender.org/films/), public-domain classics and the series *Pioneer One*, released under Creative Commons; the posters are placeholders drawn for the demonstration.
+The posters and the photos of the screenshots come from TMDB and belong to their owners.
 
 ## License
 

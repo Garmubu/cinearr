@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"image"
+	"image/jpeg"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -133,5 +136,35 @@ func TestLanguages(t *testing.T) {
 			t.Errorf("%s loads %s", path, m)
 		}
 		has(t, p, "default-src 'none'")
+	}
+}
+
+// The page shows a part of every screenshot, at the size it declares, and
+// links to the whole.
+func TestShots(t *testing.T) {
+	out, root := t.TempDir(), filepath.Join("..", "..")
+	if err := build(root, out, "https://example.org/", nil); err != nil {
+		t.Fatal(err)
+	}
+	page, err := os.ReadFile(filepath.Join(out, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range shots(func(s string) string { return s }) {
+		has(t, string(page), fmt.Sprintf(`<a href="./shots/%s.png"><img src="./shots/%[1]s.jpg" alt="%s" width="%d" height="%d"`, s.File, s.Alt, s.Width(), s.Height()))
+		f, err := os.Open(filepath.Join(out, "shots", s.File+".jpg"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := jpeg.DecodeConfig(f)
+		f.Close()
+		if err != nil || c.Width != s.Width() || c.Height != s.Height() {
+			t.Errorf("%s.jpg: %d × %d, %v", s.File, c.Width, c.Height, err)
+		}
+	}
+
+	small := shot{File: "downloads", View: image.Rect(0, 0, 9000, 10)}
+	if err := writeShot(root, out, small); err == nil || !strings.Contains(err.Error(), "choose the part shown again") {
+		t.Errorf("a part outside the screenshot: %v", err)
 	}
 }

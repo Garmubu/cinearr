@@ -9,11 +9,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"html/template"
+	"image"
+	"image/draw"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"log"
 	"net/http"
@@ -148,6 +153,7 @@ type page struct {
 	Version   string // latest stable version, "" when there is none
 	Demo      []demo
 	Credits   []credit
+	Shots     []shot
 	Systems   []system
 	Quick     []quick
 	Thanks    []link
@@ -163,6 +169,14 @@ type (
 		Role, Name, Text string
 		Beta             bool
 		Link             string
+	}
+	// shot is a capture of docs/screenshots, of which the page shows the
+	// part View and links to the whole.
+	shot struct {
+		File            string // without its extension
+		View            image.Rectangle
+		Wide            bool // on the whole width
+		Name, Text, Alt string
 	}
 	system struct {
 		ID, Name string
@@ -188,6 +202,64 @@ var thanks = []link{
 	{"uosc", "https://github.com/tomasklaen/uosc"},
 }
 
+// shots: the captures, in the order in which the application is used. They
+// are those of the maintainer: when one is replaced, look at its view again.
+func shots(t func(string) string) []shot {
+	return []shot{
+		{File: "discover", View: image.Rect(260, 20, 2380, 1290), Wide: true,
+			Name: t("Find what to watch"), Text: t("The ten titles of the moment, then ten more for each genre, films or series."),
+			Alt: t("The Discover page: rows of ten film posters, the trending ones first.")},
+		{File: "series", View: image.Rect(290, 0, 1558, 951),
+			Name: t("Pick a season or an episode"), Text: t("Tick what you want, then start the search."),
+			Alt: t("The page of a series, with its seasons and the list of its episodes.")},
+		{File: "indexers", View: image.Rect(290, 20, 1330, 800),
+			Name: t("Decide where to search"), Text: t("Test each site, give it a priority or turn it off."),
+			Alt: t("The list of the indexers, each with its priority.")},
+		{File: "manual-search", View: image.Rect(430, 188, 2130, 1180), Wide: true,
+			Name: t("Compare the releases"), Text: t("Quality, size, seeds and score side by side, when you prefer to choose yourself."),
+			Alt: t("The manual search: the releases of a film, with their quality, size, seeds, site and score.")},
+		{File: "downloads", View: image.Rect(290, 20, 2530, 690), Wide: true,
+			Name: t("Follow the downloads"), Text: t("Progress, speeds, time left and ratio of every torrent in one table."),
+			Alt: t("The Downloads page: a table of finished films, with their size, status and ratio.")},
+		{File: "movie", View: image.Rect(290, 20, 1622, 1019),
+			Name: t("Start the film"), Text: t("Choose the subtitles and play it, or look for a better release."),
+			Alt: t("The page of a film, with its summary, the Play button and the cast.")},
+		{File: "library", View: image.Rect(290, 20, 1538, 956),
+			Name: t("Browse your library"), Text: t("Filter what is available, wanted or not watched yet."),
+			Alt: t("The library: film posters, each with its status.")},
+	}
+}
+
+// Width and Height are those of the part shown.
+func (s shot) Width() int  { return s.View.Dx() }
+func (s shot) Height() int { return s.View.Dy() }
+
+// writeShot copies a capture and writes the part shown as a JPEG, several
+// times lighter.
+func writeShot(root, out string, s shot) error {
+	data, err := os.ReadFile(filepath.Join(root, "docs", "screenshots", s.File+".png"))
+	if err != nil {
+		return err
+	}
+	whole, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("%s.png: %w", s.File, err)
+	}
+	if b := whole.Bounds(); !s.View.In(b) {
+		return fmt.Errorf("%s.png is now %d × %d: choose the part shown again, in shots", s.File, b.Dx(), b.Dy())
+	}
+	part := image.NewRGBA(image.Rect(0, 0, s.Width(), s.Height()))
+	draw.Draw(part, part.Bounds(), whole, s.View.Min, draw.Src)
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, part, &jpeg.Options{Quality: 85}); err != nil {
+		return err
+	}
+	if err := write(filepath.Join(out, "shots", s.File+".jpg"), b.Bytes()); err != nil {
+		return err
+	}
+	return write(filepath.Join(out, "shots", s.File+".png"), data)
+}
+
 // latest returns the highest stable release and the highest beta, when it
 // is newer than the stable one.
 func latest(list []update.Release) (stable, beta *update.Release) {
@@ -211,11 +283,12 @@ func latest(list []update.Release) (stable, beta *update.Release) {
 // version does; the last credit is what the beta adds.
 func content(l language, all []language, base string, stable, beta *update.Release) page {
 	t := l.t
-	p := page{Lang: l, Languages: all, Base: base, Repo: repo, Root: "./", Thanks: thanks}
+	p := page{Lang: l, Languages: all, Base: base, Repo: repo, Root: "./", Shots: shots(t), Thanks: thanks}
 	if l.Path != "" {
 		p.Root = "../"
 	}
-	// the answer of the manual search of docs/screenshots/manual-search.png
+	// what a manual search answers, with invented releases of a film of the
+	// public domain
 	name := func(s string) []string { return strings.Split(s, ".") }
 	p.Demo = []demo{
 		{"chosen", t("Chosen"), name("Night.of.the.Living.Dead.1968.1080p.BluRay.x264-OPEN"), t("Best quality of the profile, many seeds")},
@@ -315,15 +388,17 @@ func build(root, out, base string, list []update.Release) (err error) {
 		"fonts/OFL.txt":       "site/fonts/OFL.txt",
 		"icon.svg":            "web/static/icon.svg",
 		"icon.png":            "packaging/icons/icon-512.png",
-		// the screenshots that only show demonstration data
-		"manual-search.png": "docs/screenshots/manual-search.png",
-		"downloads.png":     "docs/screenshots/downloads.png",
 	} {
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(from)))
 		if err != nil {
 			return err
 		}
 		if err := write(filepath.Join(out, filepath.FromSlash(to)), data); err != nil {
+			return err
+		}
+	}
+	for _, s := range shots(func(s string) string { return s }) {
+		if err := writeShot(root, out, s); err != nil {
 			return err
 		}
 	}

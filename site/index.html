@@ -72,16 +72,13 @@
     {{end}}</dl>
 </section>
 
-<section class="shots wrap">
-  <figure>
-    <a class="crop" href="{{.Root}}manual-search.png"><img src="{{.Root}}manual-search.png" alt="{{t "The manual search: five releases of a film, with their quality, size, seeds and score."}}" width="1440" height="900" loading="lazy"></a>
-    <figcaption>{{t "Choose a release yourself whenever you want."}}</figcaption>
+<section id="screenshots" class="shots wrap">
+  <h2>{{t "From the search to the screen"}}</h2>
+  {{range .Shots}}<figure{{if .Wide}} class="full"{{end}}>
+    <a href="{{$.Root}}shots/{{.File}}.png"><img src="{{$.Root}}shots/{{.File}}.jpg" alt="{{.Alt}}" width="{{.Width}}" height="{{.Height}}" loading="lazy"></a>
+    <figcaption><strong>{{.Name}}</strong> {{.Text}}</figcaption>
   </figure>
-  <figure>
-    <a href="{{.Root}}downloads.png"><img src="{{.Root}}downloads.png" alt="{{t "The downloads page: six films and episodes with their progress, speed and time left."}}" width="1440" height="900" loading="lazy"></a>
-    <figcaption>{{t "Follow every download, already checked."}}</figcaption>
-  </figure>
-</section>
+  {{end}}</section>
 
 <section id="download" class="download">
   <div class="wrap">
@@ -121,6 +118,7 @@
     </ul>
     <p class="legal">{{t "Cinearr does not host, index or provide any content. Use it only for content you are allowed to download, in compliance with the laws of your country."}}</p>
     <p class="legal">{{t "This product uses the TMDB API but is not endorsed or certified by TMDB. This page uses no cookie and no tracker."}}</p>
+    <p class="legal">{{t "The posters and the photos of the screenshots come from TMDB and belong to their owners."}}</p>
   </div>
 </footer>
 </body>

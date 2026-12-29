@@ -53,7 +53,7 @@ You can also start the harness alone and use the interface by hand:
 PATH="$PWD/tools/e2e/fakebin:$PATH" go run ./tools/e2e
 ```
 
-The screenshots of the README (`docs/screenshots/`) are made by the maintainer: leave them as they are in a pull request, and say which ones your change makes obsolete. They only show demonstration data (open films of the Blender Foundation, public-domain classics, a Creative Commons series), which `E2E_DEMO=1` gives to the harness above; `tools/e2e/screenshots.py` can take them.
+The screenshots of the README (`docs/screenshots/`) are made by the maintainer: leave them as they are in a pull request, and say which ones your change makes obsolete. The presentation page shows a part of those named in `shots` (`tools/site/main.go`). With `E2E_DEMO=1`, the harness above has demonstration data instead (open films of the Blender Foundation, public-domain classics, a Creative Commons series).
 
 The detailed documentation for users is [docs/guide.md](docs/guide.md); keep the README short and update the guide and the `## [Unreleased]` section of [CHANGELOG.md](CHANGELOG.md) with every user-visible change.
 
