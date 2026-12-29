@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"cinearr/internal/model"
+	"cinearr/internal/parser"
 	"cinearr/internal/quality"
 )
 
@@ -200,4 +201,92 @@ func TestDiscardedReleases(t *testing.T) {
 		Context{Movie: movie}), "Go.1999.1080p.BluRay.x264-GRP")
 	check(EvaluateEpisodes([]model.Release{rel("Twin.Peaks.S02E01.1080p.BluRay.x264-GRP", 2), rel("Fargo.S02E01.1080p.BluRay.x264-GRP", 2), rel("Twin Peaks - Episode 8 VOSTFR", 2)}, p,
 		EpisodeContext{Series: twinPeaks(), Wanted: []model.EpisodeKey{{Season: 2, Episode: 1}}}), "Twin.Peaks.S02E01.1080p.BluRay.x264-GRP")
+}
+
+// originalProfile is the French profile once "Original version" is chosen in the
+// settings.
+func originalProfile() Profile {
+	p := DefaultProfile()
+	p.PreferredLanguages = []string{"Original"}
+	p.Preferred = []PreferredTerm{{Term: "/\\bHDR10?\\b/", Score: 2}}
+	return p
+}
+
+// The points of the languages of a release and of the terms that go with them, with
+// the version preferred: in French (what they were before the choice, VO aside), or
+// the original one. The same for a film and for a series.
+func TestPreferredVersion(t *testing.T) {
+	cases := []struct {
+		tag              string
+		french, original int
+		langs            string // of an American title
+	}{
+		{"", 0, 20, "English, Original"},
+		{"ENGLISH.", 0, 20, "English, Original"},
+		{"VO.", 0, 20, "English, Original"}, // 20 in French before: Radarr reads it as French
+		{"VOSTFR.", 0, 20, "English, Original"},
+		{"SUBFRENCH.", 0, 20, "English, Original"},
+		{"MULTi.", 30, 20, "French, Original"},
+		{"MULTi.VFF.", 35, 20, "French, Original"},
+		{"MULTi.VO.", 30, 20, "French, Original, English"},
+		{"VFF.", 25, 0, "French"},
+		{"VFQ.", 20, 0, "French"},
+		{"TRUEFRENCH.", 20, 0, "French"},
+		{"FRENCH.", 20, 0, "French"},
+		{"VF.VO.", 20, 20, "French, English, Original"},
+		{"GERMAN.", 0, 0, "German"},
+		{"HDR10.", 2, 22, "English, Original"},
+	}
+	movie := model.Movie{TmdbID: 184, Title: "Jackie Brown", Year: 1997, Runtime: 154, OriginalLanguage: "en"}
+	series := twinPeaks()
+	series.OriginalLanguage = "en"
+	eval := func(p Profile, tag string, episode bool) Decision {
+		r := model.Release{Title: "Jackie.Brown.1997." + tag + "1080p.BluRay.x264-GRP", Size: 10 << 30, Seeders: 10, DownloadURL: "http://x/1", Indexer: "t"}
+		if !episode {
+			return Evaluate([]model.Release{r}, p, Context{Movie: movie})[0]
+		}
+		r.Title = "Twin.Peaks.S02E01." + tag + "1080p.BluRay.x264-GRP"
+		return EvaluateEpisodes([]model.Release{r}, p, EpisodeContext{Series: series, Wanted: []model.EpisodeKey{{Season: 2, Episode: 1}}})[0]
+	}
+	for _, c := range cases {
+		for _, episode := range []bool{false, true} {
+			f, o := eval(DefaultProfile(), c.tag, episode), eval(originalProfile(), c.tag, episode)
+			if f.PreferenceScore != c.french || o.PreferenceScore != c.original || joinLangs(f.Languages) != c.langs {
+				t.Errorf("%q (episode %v): %d in French, %d original, %q; want %d, %d, %q", c.tag, episode,
+					f.PreferenceScore, o.PreferenceScore, joinLangs(f.Languages), c.french, c.original, c.langs)
+			}
+		}
+	}
+
+	// the quality comes first: the French version in 1080p before the original one in 720p
+	list := []model.Release{
+		{Title: "Jackie.Brown.1997.VO.720p.BluRay.x264-GRP", Size: 5 << 30, Seeders: 900, DownloadURL: "http://x/1"},
+		{Title: "Jackie.Brown.1997.VFF.1080p.BluRay.x264-GRP", Size: 10 << 30, Seeders: 2, DownloadURL: "http://x/2"}}
+	if d := Evaluate(list, originalProfile(), Context{Movie: movie})[0]; d.Release.DownloadURL != "http://x/2" {
+		t.Errorf("first: %s", d.Release.Title)
+	}
+}
+
+// The original version is recognised in every language, and VO tells nothing else.
+func TestOriginalVersion(t *testing.T) {
+	for _, c := range []struct{ title, original, want string }{
+		{"Film.2020.FRENCH.1080p.WEB.x264-GRP", "fr", "French, Original"},
+		{"Film.2020.VFF.1080p.WEB.x264-GRP", "fr", "French, Original"},
+		{"Film.2020.VO.1080p.WEB.x264-GRP", "fr", "French, Original"},
+		{"Film.2020.ENGLISH.1080p.WEB.x264-GRP", "fr", "English"},
+		{"Film 2020 [VO] 1080p WEB", "ja", "Japanese, Original"},
+		{"Film_2020_VO_1080p", "ja", "Japanese, Original"},
+		{"Film.2020.VO.1080p.WEB.x264-GRP", "", "Original"},
+		{"Volcano.2020.1080p.WEB.x264-GRP", "", "Unknown"},
+		// the word French of the title is not the language of the release
+		{"French.Kiss.1995.VO.1080p.WEB.x264-GRP", "en", "English, Original"},
+	} {
+		m := parser.ParseMovieTitle(c.title, false)
+		if m == nil {
+			t.Fatalf("%s not read", c.title)
+		}
+		if got := joinLangs(EffectiveLanguages(c.title, m.Languages, DefaultProfile(), c.original)); got != c.want {
+			t.Errorf("%s (%s): %q, want %q", c.title, c.original, got, c.want)
+		}
+	}
 }

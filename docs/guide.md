@@ -130,7 +130,7 @@ When the wizard ends, the films and series folders are read and their videos are
 - Your sites are searched by IMDb id **and** by the local, English and original titles, so that a French film is also found under its English title.
 - A title with accents is searched without them (`Amelie 2001`), as release names rarely have accents and many sites do not find `Amelie` with `Amélie`, and also as written (`Amélie 2001`) for the sites that index the accented names. The same goes for series.
 - The release names some sites send damaged are repaired before they are shown and ranked: HTML codes (`Am&eacute;lie`), accents read in the wrong encoding (`AmÃ©lie`) and escaped quotes (`d\'Amélie`) become `Amélie` and `d'Amélie`.
-- **Manual search** shows a *Score* column: the higher, the better ranked (quality, revision, languages, preferred terms, seeds); hover a score for its detail, see [Release score](#release-score). Under the name of a release, two tags have a note when you hover them: the name of its *uploader*, the group that made it, and *freeleech*, a download that the site does not count, so that your ratio does not drop. A release without any language tag is taken to be in the original language of the film, and a MULTi release (`MULTi`, `[MULTi]`, `MULTi-GROUP`…) to contain the languages chosen in the profile.
+- **Manual search** shows a *Score* column: the higher, the better ranked (quality, revision, languages, preferred terms, seeds); hover a score for its detail, see [Release score](#release-score). Under the name of a release, two tags have a note when you hover them: the name of its *uploader*, the group that made it, and *freeleech*, a download that the site does not count, so that your ratio does not drop. A release without any language tag, or marked `VO`, is taken to be in the original language of the film, and a MULTi release (`MULTi`, `[MULTi]`, `MULTi-GROUP`…) to contain the languages chosen in the profile.
 - **Manual search** shows the releases as soon as each indexer answers, without waiting for the slowest one; *Searching on N indexers…* under the list tells how many are still searching. Each new answer is ranked into the list, but the list does not change while the pointer is on it (a line above it says how many new results wait), so a row does not move under a click: the new results come when the pointer leaves the list. Closing the window stops the search.
 - **Private indexers**: every indexer is searched, private trackers included, but the releases of the private trackers are only shown when you tick **Private indexers** at the top of the results (the switch shows when at least one private tracker answered, with the number of its results). They then take their place in the list, ranked with the others, and carry a *Private* tag. This keeps your ratio on the private trackers for the titles the public sites do not have. A release found both on a public site and on a private tracker is shown once, from the public site. The automatic search uses every indexer, private ones included. A Cardigann site is private by its definition; a Torznab feed is private when *Private tracker* is ticked in its settings.
 - Once downloaded: **Play**, **Search subtitles**, **Open the folder**, or **Search for a better release** (upgrades follow your quality profile). When the film has subtitles, a list next to **Play** chooses the one active at the launch, or none: the subtitle files first, then the subtitle tracks inside the video (*in the video*, with the name the release gave them, such as *Français (forcés)*); it starts on a file in your preferred language, else on a full track inside the video in that language. The other subtitles stay available in the player's menu during playback. The choice applies to the Cinearr player, VLC, mpv and MPC-HC (MPC-HC cannot be told which track inside the video to show, so those tracks are not in the list with it; with MPC-HC, *No subtitles* passes no file but the player may still show one of the same name by itself). The player opens in front of the other windows.
@@ -327,6 +327,16 @@ A site that fails several times in a row (down, blocked, quota reached) is pause
 
 The quality profile lists the allowed qualities from worst to best, a target quality (no upgrade beyond it), preferred and required languages, what a “MULTi” release contains, minimum seeds, maximum size, required and forbidden terms (plain text or `/regex/`), preferred terms with points, refusal of hardcoded subtitles and an anti-fake size check. Ready-made profiles (*HD-1080p*, *Ultra-HD*…) can be applied in one click.
 
+**Preferred version** fills in the languages of the profile. The fields stay visible, and can be changed afterwards.
+
+- *Original version*: the releases in the original language of the film and the MULTi ones come first, at the same score, before those in your language only.
+- *Version in French* (or in the language of the profile): the MULTi releases first, then those in your language, then the original version.
+- *Custom* is shown when the fields are set otherwise.
+
+Your other preferred terms are kept. The quality still weighs more than the language.
+
+A release is in the original version when it has no language tag, when it is marked `VO` or `VOSTFR`, or when it is marked in the original language of the film: `ENGLISH` for an American film, `FRENCH` for a French one.
+
 ### Release score
 
 Every release found by a search gets a score: the higher, the better ranked. It adds:
@@ -336,7 +346,7 @@ Every release found by a search gets a score: the higher, the better ranked. It 
 | Quality | 50 per step in the allowed qualities of the profile: the worst allowed is worth 50, the next one 100, and so on. A quality not allowed: 0. |
 | Revision | 40 per PROPER, REPACK or REAL, at most 2. |
 | Preferred languages | 20 for the first language of the profile, 5 less for each next one. |
-| Preferred terms | The points set in the profile (MULTi +10, VFF +5, HDR +2 by default). |
+| Preferred terms | The points set in the profile (by default MULTi +10 and VFF +5 with the version in French, and HDR +2). |
 | Freeleech (private tracker) | 1 |
 | Seeds | 2 × log10 of the seeds, rounded: 1 to 3 seeds 0, about 10 seeds 2, 100 seeds 4, 1,000 seeds 6. |
 
@@ -352,7 +362,16 @@ Example, *Jackie Brown* (an American film) with the French profile, whose allowe
 | `Jackie.Brown.1997.1080p.BluRay.x264-GRP`, 900 seeds | 400 + 0 (English, original version) + 6 (seeds) = **406** |
 | `Jackie.Brown.1997.MULTi.720p.WEB-DL.x264-GRP`, 50 seeds | 150 (WEB-DL-720p) + 20 + 10 + 4 = **184** |
 
-The original version without a language tag stays well ranked, just behind the MULTi of the same quality. To change the balance, edit the preferred terms of the profile (*Settings › Quality*): for instance `MULTi = 0` to rank both the same, or a negative value to push a term down.
+The languages and the terms of the same film in the same quality, with the two choices of **Preferred version** (*Settings › Quality*):
+
+| Release of an American film | Version in French | Original version |
+|---|---|---|
+| no language tag, `ENGLISH`, `VO` or `VOSTFR` | 0 | 20 |
+| `MULTi` | 30 | 20 |
+| `VFF` | 25 | 0 |
+| `TRUEFRENCH`, `FRENCH` or `VFQ` | 20 | 0 |
+
+To change the balance further, edit the preferred terms of the profile: a negative value pushes a term down.
 
 ### Subtitles
 

@@ -58,7 +58,7 @@ function drawSettingsTab() {
   const box = $('#set-body');
   if (!box) return;
   const content = { general: generalTab, client: clientTab, library: libraryTab, recycle: recycleTab, lists: listsTab, quality: qualityTab, subtitles: subtitlesTab, player: playerTab, data: dataTab };
-  const then = { general: drawAccess, client: drawCrossSeed, recycle: drawRecycle, lists: drawImportLists, subtitles: drawSubProviders, player: drawPlayers, data: checkPendingUpdate };
+  const then = { general: drawAccess, client: drawCrossSeed, recycle: drawRecycle, lists: drawImportLists, quality: watchVersion, subtitles: drawSubProviders, player: drawPlayers, data: checkPendingUpdate };
   box.innerHTML = content[settingsTab](edit);
   then[settingsTab]?.();
 }
@@ -126,17 +126,82 @@ function qualityTab(s) {
       ${select(s, 'profile.cutoff', t('Target quality (no upgrade beyond)'), quals.map((d) => [d.quality.id, d.quality.name]), 'number')}
       ${field(s, 'profile.minSeeders', t('Minimum seeds'), '', 'number')}
       ${field(s, 'profile.maxSizeGB', t('Maximum size (GB, 0 = unlimited)'), '', 'number')}
+      <div class="field"><label for="version-pick">${esc(t('Preferred version'))}</label><select id="version-pick"></select>
+        <div class="hint">${esc(t('Fills in the preferred languages, the content of a MULTi release and the preferred terms below.'))}</div></div>
       ${field(s, 'profile.preferredLanguages', t('Preferred languages'), esc(t('English names, in order: French, English…')), 'list')}
       ${field(s, 'profile.requiredLanguages', t('Required languages (empty = any)'), esc(t('E.g. French: refuses releases without a French track.')), 'list')}
       ${field(s, 'profile.multiCountsAs', t('A “MULTi” release contains'), esc(t('On French sites, MULTi = French + original.')), 'list')}
       ${field(s, 'profile.mustContain', t('Must contain (one of the terms)'), esc(t('Comma separated; /regex/ accepted.')), 'list')}
       ${field(s, 'profile.mustNotContain', t('Must not contain'), esc(t('E.g. HDCAM, TS, /\\bCAM\\b/')), 'list')}
     </div>
-    <div class="field"><label for="p-terms">${esc(t('Preferred terms (one per line: term = points)'))}</label><textarea id="p-terms">${esc((p.preferred || []).map((x) => `${x.term} = ${x.score}`).join('\n'))}</textarea></div>
+    <div class="field"><label for="p-terms">${esc(t('Preferred terms (one per line: term = points)'))}</label><textarea id="p-terms">${esc(termLines(p))}</textarea></div>
     ${check(s, 'profile.upgradesAllowed', t('Replace automatically with a better quality'))}
     ${check(s, 'profile.rejectHardcodedSubs', t('Refuse hardcoded subtitles'))}
     ${check(s, 'profile.antiFakeMinSize', t('Anti-fake: refuse releases abnormally small for their quality'))}</div>`;
 }
+
+// ---- preferred version
+// The choice at the top of the languages is not a setting: it fills in the fields
+// of the profile, and shows what they say.
+const FRENCH_TERMS = { vff: ['VFF', 5], multi: ['MULTi', 10] }; // of the French profile (decision.DefaultProfile)
+const RELEASE_LANGS = { English: 'en', French: 'fr', Spanish: 'es', Italian: 'it', German: 'de', Portuguese: 'pt', 'Portuguese (Brazil)': 'pt-BR',
+  Dutch: 'nl', Polish: 'pl', Russian: 'ru', Arabic: 'ar', Japanese: 'ja', Korean: 'ko', Chinese: 'zh', Turkish: 'tr' };
+
+// profileLanguage is the language of the profile, as the releases name it: the
+// first one it prefers, else the one a MULTi release is said to contain.
+function profileLanguage(p) {
+  return [...(p.preferredLanguages || []), ...(p.multiCountsAs || [])].find((l) => l.toLowerCase() !== 'original')
+    || Object.keys(RELEASE_LANGS).find((l) => RELEASE_LANGS[l].toLowerCase() === LANG) || 'English';
+}
+
+// versionOf tells which version the profile prefers: 'original', a language, or
+// '' when it is set otherwise.
+function versionOf(p) {
+  const wanted = p.preferredLanguages || [];
+  const multi = (p.multiCountsAs || []).map((l) => l.toLowerCase());
+  const points = (k) => (p.preferred || []).filter((x) => x.term.toLowerCase() === k).reduce((n, x) => n + x.score, 0);
+  if (wanted.length !== 1 || !multi.includes('original') || !multi.includes(profileLanguage(p).toLowerCase())) return '';
+  const original = wanted[0].toLowerCase() === 'original';
+  const french = wanted[0] === 'French';
+  if (!Object.entries(FRENCH_TERMS).every(([k, [, n]]) => points(k) === (french ? n : 0))) return '';
+  return original ? 'original' : wanted[0];
+}
+
+// setVersion fills in the profile; the other terms of the user stay.
+function setVersion(p, version) {
+  const language = profileLanguage(p);
+  p.multiCountsAs = [language, 'Original', ...(p.multiCountsAs || []).filter((l) => ![language.toLowerCase(), 'original'].includes(l.toLowerCase()))];
+  p.preferredLanguages = [version === 'original' ? 'Original' : version];
+  p.preferred = (p.preferred || []).filter((x) => !FRENCH_TERMS[x.term.toLowerCase()]);
+  if (version === 'French') p.preferred.unshift(...Object.values(FRENCH_TERMS).map(([term, score]) => ({ term, score })));
+}
+
+function drawVersion() {
+  const el = $('#version-pick');
+  if (!el) return;
+  const p = readTab().profile;
+  const language = profileLanguage(p);
+  const name = RELEASE_LANGS[language] ? new Intl.DisplayNames([LOCALES[LANG] || LANG], { type: 'language' }).of(RELEASE_LANGS[language]) : language;
+  const now = versionOf(p);
+  el.innerHTML = [['original', t('Original version')], [language, t('Version in {language}', { language: name })], ...(now ? [] : [['', t('Custom')]])]
+    .map(([k, l]) => `<option value="${esc(k)}" ${k === now ? 'selected' : ''}>${esc(l)}</option>`).join('');
+}
+
+function watchVersion() {
+  drawVersion();
+  $('#version-pick').addEventListener('change', (e) => {
+    const p = readTab().profile;
+    setVersion(p, e.target.value);
+    $('#' + fieldId('profile.preferredLanguages')).value = p.preferredLanguages.join(', ');
+    $('#' + fieldId('profile.multiCountsAs')).value = p.multiCountsAs.join(', ');
+    $('#p-terms').value = termLines(p);
+    drawVersion();
+  });
+  // the fields changed by hand
+  ['#' + fieldId('profile.preferredLanguages'), '#' + fieldId('profile.multiCountsAs'), '#p-terms'].forEach((f) => $(f).addEventListener('input', drawVersion));
+}
+
+const termLines = (p) => (p.preferred || []).map((x) => `${x.term} = ${x.score}`).join('\n');
 
 // dataTab: log, version and reset.
 function dataTab(s) {
