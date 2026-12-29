@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -8,10 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"cinearr/internal/bt"
 	"cinearr/internal/crossseed"
+	"cinearr/internal/decision"
 	"cinearr/internal/store"
 )
 
@@ -87,7 +90,9 @@ func TestOldData(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				return decoded(t, b)
+				// the only setting that is meant to change
+				term := func(s string) []byte { return []byte(strings.ReplaceAll(s, `\`, `\\`)) }
+				return decoded(t, bytes.ReplaceAll(b, term(decision.OldHDRTerm), term(decision.HDRTerm)))
 			}
 			check := func(name string, got any) {
 				t.Helper()

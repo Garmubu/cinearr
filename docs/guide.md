@@ -356,7 +356,7 @@ Every release found by a search gets a score: the higher, the better ranked. It 
 | Quality | 50 per step in the allowed qualities of the profile: the worst allowed is worth 50, the next one 100, and so on. A quality not allowed: 0. |
 | Revision | 40 per PROPER, REPACK or REAL, at most 2. |
 | Preferred languages | 20 for the first language of the profile, 5 less for each next one. |
-| Preferred terms | The points set in the profile (by default MULTi +10 and VFF +5 with the version in French, and HDR +2). |
+| Preferred terms | The points set in the profile (by default MULTi +10 and VFF +5 with the version in French, and +2 for HDR, HDR10 and HDR10+). |
 | Freeleech (private tracker) | 1 |
 | Seeds | 2 × log10 of the seeds, rounded: 1 to 3 seeds 0, about 10 seeds 2, 100 seeds 4, 1,000 seeds 6. |
 

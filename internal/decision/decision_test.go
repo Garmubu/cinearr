@@ -208,8 +208,18 @@ func TestDiscardedReleases(t *testing.T) {
 func originalProfile() Profile {
 	p := DefaultProfile()
 	p.PreferredLanguages = []string{"Original"}
-	p.Preferred = []PreferredTerm{{Term: "/\\bHDR10?\\b/", Score: 2}}
+	p.Preferred = []PreferredTerm{{Term: HDRTerm, Score: 2}}
 	return p
+}
+
+// TestHDRTerm: every way to write HDR in the name of a release.
+func TestHDRTerm(t *testing.T) {
+	for tags, want := range map[string]bool{"HDR": true, "HDR10": true, "HDR10+": true, "HDR10Plus": true, "HDR10P": true, "hdr10plus": true, "DV.HDR": true, "HDR.DV": true, "HDR 10": true,
+		"SDR": false, "HDRip": false, "UHDRip": false, "HDTV": false, "DV": false, "HDR1": false} {
+		if got := termMatches(HDRTerm, "Dune.2021.2160p.WEB-DL."+tags+".HEVC-GRP"); got != want {
+			t.Errorf("%s: %v", tags, got)
+		}
+	}
 }
 
 // The points of the languages of a release and of the terms that go with them, with

@@ -265,7 +265,7 @@ with sync_playwright() as p:
     was, both = profile(), ['Version originale', 'Version en français']
     pg.goto(BASE + '#/settings/quality'); pg.wait_for_selector('#version-pick')
     assert version() == ('French', both), version()  # as the setup leaves it
-    pg.fill('#p-terms', 'VFF = 5\nMULTi = 10\n/\\bHDR10?\\b/ = 2\nremux = 7'); assert version()[0] == 'French'
+    pg.fill('#p-terms', 'VFF = 5\nMULTi = 10\n/\\bHDR(10(P|Plus)?)?\\b/ = 2\nremux = 7'); assert version()[0] == 'French'
     pg.fill('#p-terms', 'VFF = 5\nMULTi = 30\nremux = 7'); assert version() == ('', both + ['Personnalisée']), version()
     pg.select_option('#version-pick', 'original')
     assert version() == ('original', both), version()

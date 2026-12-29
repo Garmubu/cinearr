@@ -4,9 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"testing"
 
+	"cinearr/internal/decision"
 	"cinearr/internal/diag"
 	"cinearr/internal/dlclient"
 	"cinearr/internal/model"
@@ -74,6 +76,24 @@ func TestOtherClientsAndPlayerPath(t *testing.T) {
 	}
 	if got.Player.Path != "/opt/my-player" {
 		t.Fatalf("own player lost while VLC is selected: %q", got.Player.Path)
+	}
+}
+
+// TestMigrateHDRTerm: the term of the default profile is replaced where it is, with the
+// points of the user; what the user wrote stays.
+func TestMigrateHDRTerm(t *testing.T) {
+	dir := t.TempDir()
+	old := `{"setupDone":true,"profile":{"preferred":[{"term":"remux","score":7},{"term":"/\\bHDR10?\\b/","score":4},{"term":"/HDR10/","score":3},{"term":"HDR","score":1}]}}`
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []decision.PreferredTerm{{Term: "remux", Score: 7}, {Term: decision.HDRTerm, Score: 4}, {Term: "/HDR10/", Score: 3}, {Term: "HDR", Score: 1}}
+	if got := st.Settings().Profile.Preferred; !slices.Equal(got, want) {
+		t.Errorf("terms %+v", got)
 	}
 }
 
