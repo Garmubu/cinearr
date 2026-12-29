@@ -522,7 +522,7 @@ Cinearr never runs a downloaded file; only the video is opened, in your player.
 
 - Every failed action shows a notification with its cause, and the sidebar shows the state of the torrent client, the player and the indexers (hover for the exact error).
 - **Activity › Log** shows the live log; enable **Detailed log** (*Settings › Data and diagnostics*, or `-debug`) to record every request to the sites, TMDB, the torrent client and the subtitle providers.
-- **Export a diagnostic** creates a zip with the log, the crashes, the version, the system, the settings, the library and the history. Every log line is cleaned before it is written: passwords, keys, tokens, cookies, credentials in URLs, tracker passkeys, e-mail addresses and the user name in home folder paths (`C:\Users\***\…`, `/home/***/…`) are hidden, so it can be attached to an issue as is.
+- **Export a diagnostic** creates a zip with the log, the crashes, the version, the system, the settings, the library and the history. Every log line is cleaned before it is written, and every file of the zip when it is exported: passwords, keys, tokens, cookies, names of accounts, tracker passkeys, e-mail addresses and the user name in home folder paths (`C:\Users\***\…`, `/home/***/…`) are hidden, so it can be attached to an issue as is. In an address, they are hidden wherever they are written (before the site, in the path or in a parameter), and the site stays readable: `https://***@site.org/rss/***/feed?apikey=***`. Your settings do not change.
 - After a crash, the trace is in `crash.log` and the next launch reports it.
 
 ### Current limits
