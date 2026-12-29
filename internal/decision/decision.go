@@ -45,6 +45,14 @@ type Profile struct {
 	AntiFakeMinSize     bool            `json:"antiFakeMinSize"`
 }
 
+// HDRTerm is the preferred term of the default profile for HDR, HDR10, HDR10+ and
+// HDR10Plus (or HDR10P). OldHDRTerm is that of the profiles written before the 0.9.1,
+// which left out HDR alone and HDR10Plus.
+const (
+	HDRTerm    = `/\bHDR(10(P|Plus)?)?\b/`
+	OldHDRTerm = `/\bHDR10?\b/`
+)
+
 // DefaultProfile favours 1080p, French or MULTi audio.
 func DefaultProfile() Profile {
 	return Profile{
@@ -59,7 +67,7 @@ func DefaultProfile() Profile {
 		MinSeeders:          1,
 		MaxSizeGB:           0,
 		MustNotContain:      []string{},
-		Preferred:           []PreferredTerm{{Term: "VFF", Score: 5}, {Term: "MULTi", Score: 10}, {Term: "/\\bHDR10?\\b/", Score: 2}},
+		Preferred:           []PreferredTerm{{Term: "VFF", Score: 5}, {Term: "MULTi", Score: 10}, {Term: HDRTerm, Score: 2}},
 		RejectHardcodedSubs: true,
 		AntiFakeMinSize:     true,
 	}
@@ -75,7 +83,7 @@ func ProfileForLanguage(release string) Profile {
 	p.PreferredLanguages = []string{release}
 	p.MultiCountsAs = []string{release, "Original"}
 	// VFF and MULTi are French conventions
-	p.Preferred = []PreferredTerm{{Term: "/\\bHDR10?\\b/", Score: 2}}
+	p.Preferred = []PreferredTerm{{Term: HDRTerm, Score: 2}}
 	return p
 }
 

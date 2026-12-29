@@ -215,6 +215,12 @@ func (st *Settings) migrate() {
 	if sub.Providers == nil {
 		sub.Providers = []subtitles.Config{}
 	}
+	// the HDR term of the default profile did not see HDR alone; one of the user stays
+	for i, x := range st.Profile.Preferred {
+		if x.Term == decision.OldHDRTerm {
+			st.Profile.Preferred[i].Term = decision.HDRTerm
+		}
+	}
 	// the cross-seed stays out of the file while it was never used
 	if c := st.CrossSeed; c != nil && !c.Enabled && len(c.Indexers) == 0 && !c.Backfill {
 		st.CrossSeed = nil
