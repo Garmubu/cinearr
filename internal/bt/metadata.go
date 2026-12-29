@@ -11,68 +11,86 @@ import (
 // The messages of the extension protocol (BEP 10), and the metadata of a
 // magnet link, asked to the peers (BEP 9).
 
-func (r *runner) extended(p *peer, b []byte) {
-	if len(b) < 1 {
-		return
-	}
+// extended reads a message of the extension protocol; false: it makes no
+// sense. The numbers we did not propose are left aside.
+func (r *runner) extended(p *peer, b []byte) bool {
 	switch b[0] {
 	case 0:
-		v, err := torrent.Decode(b[1:])
-		d, ok := v.(map[string]any)
-		if err != nil || !ok {
-			return
-		}
-		if m, ok := d["m"].(map[string]any); ok {
-			if id, ok := m["ut_metadata"].(int64); ok && id > 0 && id < 256 {
-				p.utMetadata = int(id)
-			}
-			if id, ok := m["ut_pex"].(int64); ok && id >= 0 && id < 256 {
-				p.pex.id = int(id)
-			}
-		}
-		if port, ok := d["p"].(int64); ok && port > 0 && port < 65536 {
-			p.pex.listen = int(port)
-		}
-		if size, ok := d["metadata_size"].(int64); ok && size > 0 && size <= maxMetadata {
-			p.metaSize = int(size)
-		}
-		r.askMetadata()
+		return r.extHello(p, b[1:])
 	case extPex:
-		r.readPex(p, b[1:])
+		return r.readPex(p, b[1:])
 	case extMetadata:
 		v, n, err := torrent.DecodePrefix(b[1:])
-		d, ok := v.(map[string]any)
-		if err != nil || !ok {
-			return
+		d, _ := v.(map[string]any)
+		kind, typed := d["msg_type"].(int64)
+		piece, numbered := d["piece"].(int64)
+		if err != nil || !typed || !numbered || piece < 0 || piece > maxMetadata/blockSize {
+			return false
 		}
-		kind, _ := d["msg_type"].(int64)
-		piece, _ := d["piece"].(int64)
-		data := b[1+n:]
 		switch kind {
 		case 0:
-			r.sendMetadata(p, int(piece))
+			return r.sendMetadata(p, int(piece))
 		case 1:
 			p.metaAsked = time.Time{}
-			r.metadataPiece(int(piece), data)
+			return r.metadataPiece(p, int(piece), b[1+n:])
 		case 2:
 			p.metaAsked = time.Time{}
 			p.utMetadata = 0
 		}
 	}
+	return true
 }
 
-func (r *runner) sendMetadata(p *peer, piece int) {
+// extHello reads what a peer tells of the extensions it has.
+func (r *runner) extHello(p *peer, b []byte) bool {
+	v, err := torrent.Decode(b)
+	d, ok := v.(map[string]any)
+	if err != nil || !ok {
+		return false
+	}
+	sound := true
+	// number reads a value from 0 to limit, kept when it is another one
+	number := func(from map[string]any, key string, limit int64, to *int) {
+		if n, ok := from[key].(int64); ok && n >= 0 && n <= limit {
+			*to = int(n)
+		} else if ok {
+			sound = false
+		}
+	}
+	if m, ok := d["m"].(map[string]any); ok {
+		number(m, "ut_metadata", 255, &p.utMetadata)
+		number(m, "ut_pex", 255, &p.pex.id)
+	}
+	number(d, "p", 65535, &p.pex.listen)
+	if size, ok := d["metadata_size"].(int64); ok && size <= maxMetadata { // more: not for us
+		number(d, "metadata_size", maxMetadata, &p.metaSize)
+	}
+	if sound {
+		r.askMetadata()
+	}
+	return sound
+}
+
+func (r *runner) sendMetadata(p *peer, piece int) bool {
 	if p.utMetadata == 0 {
-		return
+		return true
 	}
 	id := byte(p.utMetadata)
-	if r.meta == nil || piece < 0 || piece*blockSize >= len(r.meta.Info) {
+	if r.meta == nil {
 		p.write(frame(msgExtended, []byte{id}, torrent.Encode(map[string]any{"msg_type": 2, "piece": piece})))
-		return
+		return true
 	}
-	data := r.meta.Info[piece*blockSize : min(len(r.meta.Info), (piece+1)*blockSize)]
-	p.write(frame(msgExtended, []byte{id}, torrent.Encode(map[string]any{"msg_type": 1, "piece": piece, "total_size": len(r.meta.Info)}), data))
+	info := r.meta.Info
+	if piece >= metadataParts(len(info)) {
+		return false
+	}
+	data := info[piece*blockSize : min(len(info), (piece+1)*blockSize)]
+	p.write(frame(msgExtended, []byte{id}, torrent.Encode(map[string]any{"msg_type": 1, "piece": piece, "total_size": len(info)}), data))
+	return true
 }
+
+// metadataParts is the number of parts of metadata of this size.
+func metadataParts(size int) int { return (size + blockSize - 1) / blockSize }
 
 // askMetadata asks the peers that have it for the missing parts of the
 // metadata, one part per peer at a time.
@@ -96,7 +114,7 @@ func (r *runner) askMetadata() {
 		if r.metaSize == 0 {
 			return
 		}
-		r.metaParts = make([][]byte, (r.metaSize+blockSize-1)/blockSize)
+		r.metaParts = make([][]byte, metadataParts(r.metaSize))
 		r.metaGot = 0
 	}
 	next := 0
@@ -116,19 +134,20 @@ func (r *runner) askMetadata() {
 	}
 }
 
-func (r *runner) metadataPiece(i int, data []byte) {
-	if r.meta != nil || i < 0 || i >= len(r.metaParts) || r.metaParts[i] != nil {
-		return
+// metadataPiece takes a part of the metadata; false: it is none of those the
+// peer says it has. One that comes late is left aside.
+func (r *runner) metadataPiece(p *peer, i int, data []byte) bool {
+	if p.metaSize > 0 && (i >= metadataParts(p.metaSize) || len(data) != min(blockSize, p.metaSize-i*blockSize)) {
+		return false
 	}
-	want := min(blockSize, r.metaSize-i*blockSize)
-	if len(data) != want {
-		return
+	if r.meta != nil || i >= len(r.metaParts) || r.metaParts[i] != nil || p.metaSize != r.metaSize {
+		return true
 	}
 	r.metaParts[i] = append([]byte(nil), data...)
 	r.metaGot++
 	if r.metaGot < len(r.metaParts) {
 		r.askMetadata()
-		return
+		return true
 	}
 	var info []byte
 	for _, part := range r.metaParts {
@@ -146,7 +165,7 @@ func (r *runner) metadataPiece(i int, data []byte) {
 		}
 		r.metaSize, r.metaParts, r.metaGot = 0, nil, 0
 		r.s.logf("[bt] %s: metadata refused: %v", r.name(), err)
-		return
+		return true
 	}
 	r.s.mu.Lock()
 	m.Trackers = mergeTrackers(m.Trackers, r.t.trackers)
@@ -162,7 +181,7 @@ func (r *runner) metadataPiece(i int, data []byte) {
 	}
 	if err := r.init(m); err != nil {
 		r.fail(err)
-		return
+		return true
 	}
 	for p := range r.peers {
 		p.f.allowed = r.realPieces(p.f.allowed)
@@ -185,4 +204,5 @@ func (r *runner) metadataPiece(i int, data []byte) {
 		}
 	}
 	r.publish()
+	return true
 }

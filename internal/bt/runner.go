@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"maps"
 	"net"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"cinearr/internal/bt/mse"
+	"cinearr/internal/bt/utp"
 	"cinearr/internal/torrent"
 )
 
@@ -124,6 +126,7 @@ func (r *runner) name() string {
 // run is the loop.
 func (r *runner) run() {
 	defer r.stop()
+	defer r.survive()
 	r.s.mu.Lock()
 	meta, trackers := r.t.meta, append([]string(nil), r.t.trackers...)
 	r.s.mu.Unlock()
@@ -151,7 +154,7 @@ func (r *runner) run() {
 		case <-r.ctx.Done():
 			return
 		case ev := <-r.events:
-			r.handle(ev)
+			r.guard(ev)
 		case res := <-r.results:
 			r.pieceDone(res)
 		case tr := <-r.tracked:
@@ -327,6 +330,9 @@ func (r *runner) handle(ev event) {
 		}
 		r.connected(ev)
 	case ev.err != nil:
+		if errors.Is(ev.err, errMessage) || errors.Is(ev.err, utp.ErrUnexpected) {
+			r.s.oddity("%s: peer dropped, %v", r.name(), ev.err)
+		}
 		r.drop(ev.p)
 	case ev.p != nil && r.peers[ev.p]:
 		r.message(ev.p, ev.m)
@@ -435,6 +441,10 @@ func (r *runner) release(p *peer) {
 }
 
 func (r *runner) message(p *peer, m message) {
+	if !r.wellFormed(m) {
+		r.faulty(p, m.id)
+		return
+	}
 	switch m.id {
 	case msgChoke:
 		p.peerChoking = true
@@ -453,10 +463,6 @@ func (r *runner) message(p *peer, m message) {
 	case msgNotInterested:
 		p.peerInterested = false
 	case msgHave:
-		if len(m.payload) != 4 {
-			r.drop(p)
-			return
-		}
 		i := int(binary.BigEndian.Uint32(m.payload))
 		if r.meta == nil {
 			if i < 1<<20 {
@@ -465,10 +471,6 @@ func (r *runner) message(p *peer, m message) {
 				}
 				bitfield(p.rawBitfield).set(i)
 			}
-			return
-		}
-		if i >= r.meta.NumPieces() {
-			r.drop(p)
 			return
 		}
 		if !p.have.has(i) {
@@ -488,30 +490,24 @@ func (r *runner) message(p *peer, m message) {
 		}
 		r.setBitfield(p, m.payload)
 	case msgRequest:
-		if len(m.payload) == 12 {
-			r.request(p, m.payload)
-		}
+		r.request(p, m.payload)
 	case msgPiece:
 		r.block(p, m.payload)
 	case msgExtended:
-		r.extended(p, m.payload)
-	case msgPort:
-		if len(m.payload) == 2 {
-			r.peerPort(p, binary.BigEndian.Uint16(m.payload))
+		if !r.extended(p, m.payload) {
+			r.faulty(p, m.id)
 		}
+	case msgPort:
+		r.peerPort(p, binary.BigEndian.Uint16(m.payload))
 	case msgSuggest, msgHaveAll, msgHaveNone, msgReject, msgAllowedFast:
 		if !r.fastMessage(p, m) {
-			r.faulty(p)
+			r.faulty(p, m.id)
 		}
 	}
 }
 
 func (r *runner) setBitfield(p *peer, b []byte) {
 	n := r.meta.NumPieces()
-	if len(b) != (n+7)/8 {
-		r.drop(p)
-		return
-	}
 	if p.have != nil {
 		for i := 0; i < n; i++ {
 			if p.have.has(i) {

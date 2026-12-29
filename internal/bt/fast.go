@@ -52,8 +52,7 @@ type fastState struct {
 // fastMessage reads the messages of the extension; false: the peer breaks
 // its rules.
 func (r *runner) fastMessage(p *peer, m message) bool {
-	want := map[int]int{msgSuggest: 4, msgHaveAll: 0, msgHaveNone: 0, msgReject: 12, msgAllowedFast: 4}[m.id]
-	if !p.fast || len(m.payload) != want {
+	if !p.fast {
 		return false
 	}
 	switch m.id {
@@ -70,12 +69,9 @@ func (r *runner) fastMessage(p *peer, m message) bool {
 		if m.id == msgAllowedFast {
 			list = &p.f.allowed
 		}
-		i := binary.BigEndian.Uint32(m.payload)
-		if r.meta != nil && int64(i) >= int64(r.meta.NumPieces()) {
-			return false
-		}
-		if n := int(i & (1<<31 - 1)); len(*list) < maxHints && !slices.Contains(*list, n) {
-			*list = append(*list, n)
+		// before the metadata are known, any number: see realPieces
+		if i := int(binary.BigEndian.Uint32(m.payload) & (1<<31 - 1)); len(*list) < maxHints && !slices.Contains(*list, i) {
+			*list = append(*list, i)
 		}
 		r.fill(p)
 	case msgReject:
@@ -172,16 +168,6 @@ func (p *peer) fastTick(now time.Time) bool {
 	return len(p.f.owed) <= 8*maxPending
 }
 
-// faulty drops a peer that breaks the rules; it is no longer called after a
-// few times, like one that sends wrong data.
-func (r *runner) faulty(p *peer) {
-	if c := r.known[p.addr]; c != nil {
-		c.bad++
-		c.banned = c.banned || c.bad >= 3
-	}
-	r.drop(p)
-}
-
 // ---------------------------------------------------------------------------
 // What we give
 
@@ -263,7 +249,7 @@ func allowedFast(a netip.Addr, hash [20]byte, pieces, k int) []int {
 func (r *runner) request(p *peer, b []byte) {
 	i, begin, length := int(binary.BigEndian.Uint32(b)), int(binary.BigEndian.Uint32(b[4:])), int(binary.BigEndian.Uint32(b[8:]))
 	req := blockReq{piece: i, begin: begin, length: length}
-	if r.meta == nil || !r.have.has(i) || length <= 0 || length > 128<<10 || int64(begin+length) > r.meta.PieceSize(i) {
+	if r.meta == nil || !r.have.has(i) {
 		p.reject(req)
 		return
 	}

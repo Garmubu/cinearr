@@ -1375,6 +1375,7 @@
  "tracker: %s": "tracker: %s",
  "turned off in Settings › Torrent client": "desactivada en Ajustes › Cliente torrent",
  "unexpected answer from the address test": "respuesta inesperada de la prueba de dirección",
+ "unexpected error: the log gives its origin": "error inesperado: el registro indica su origen",
  "unexpected version number: %s": "número de versión inesperado: %s",
  "unknown built-in indexer: %s": "indexador integrado desconocido: %s",
  "unknown indexer type: %s": "tipo de indexador desconocido: %s",

@@ -139,10 +139,6 @@ func (r *runner) newPiece(p *peer) *partial {
 
 // block stores a block received from p.
 func (r *runner) block(p *peer, b []byte) {
-	if len(b) < 8 || r.meta == nil {
-		r.drop(p)
-		return
-	}
 	i, begin, data := int(binary.BigEndian.Uint32(b)), int(binary.BigEndian.Uint32(b[4:])), b[8:]
 	k := blockKey{i, begin}
 	if p.fast && p.answered(k) {

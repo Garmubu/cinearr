@@ -99,12 +99,12 @@ func (d *decoder) value() (any, error) {
 			return nil, errBencode
 		}
 		n, err := strconv.Atoi(string(d.b[d.i:colon]))
-		if err != nil || n < 0 || colon+1+n > len(d.b) {
+		rest := d.b[colon+1:]
+		if err != nil || n < 0 || n > len(rest) {
 			return nil, errBencode
 		}
-		s := d.b[colon+1 : colon+1+n]
 		d.i = colon + 1 + n
-		return s, nil
+		return rest[:n:n], nil
 	}
 	return nil, errBencode
 }

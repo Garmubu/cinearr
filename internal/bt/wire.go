@@ -113,7 +113,7 @@ func readMessage(r io.Reader, buf *[4]byte) (message, error) {
 		return message{id: -1}, nil
 	}
 	if n > maxMessage {
-		return message{}, fmt.Errorf("message too long (%d bytes)", n)
+		return message{}, fmt.Errorf("%w: %d bytes", errMessage, n)
 	}
 	b := make([]byte, n)
 	if _, err := io.ReadFull(r, b); err != nil {

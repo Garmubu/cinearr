@@ -196,6 +196,8 @@ type Session struct {
 	closed    bool
 	dirty     bool
 	savedAt   time.Time
+	oddAt     time.Time // of the first line of oddity in this minute
+	odd       int
 
 	down, up limiter
 	wake     chan struct{}
@@ -486,6 +488,12 @@ func (s *Session) take(accept func() (net.Conn, error)) {
 func (s *Session) incoming(c net.Conn) {
 	var target *runner
 	raw := c
+	defer func() {
+		if e := recover(); e != nil {
+			s.oddity("connection refused, %v", recovered(e))
+			raw.Close()
+		}
+	}()
 	c, err := s.recognise(raw)
 	if err != nil {
 		raw.Close()

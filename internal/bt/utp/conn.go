@@ -2,6 +2,7 @@ package utp
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/netip"
@@ -269,6 +270,22 @@ func (c *Conn) dieLocked(err error) {
 	}
 	c.s.remove(c)
 	c.cond.Broadcast()
+}
+
+// ErrUnexpected is the error of a connection whose state went wrong.
+var ErrUnexpected = errors.New("unexpected error (µTP)")
+
+// guard runs f on the connection: as a last resort, an unexpected error ends
+// it, not the application.
+func (c *Conn) guard(f func()) {
+	defer func() {
+		if e := recover(); e != nil {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			c.dieLocked(fmt.Errorf("%w: %v", ErrUnexpected, e))
+		}
+	}()
+	f()
 }
 
 // ---------------------------------------------------------------------------

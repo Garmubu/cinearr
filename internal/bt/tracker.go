@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -47,7 +48,12 @@ type userError string
 func (e userError) Error() string { return i18n.T(string(e)) }
 
 // announce asks a tracker for peers.
-func announce(ctx context.Context, px proxy.Settings, tracker string, r announceRequest) (announceResult, error) {
+func announce(ctx context.Context, px proxy.Settings, tracker string, r announceRequest) (res announceResult, err error) {
+	defer func() {
+		if e := recover(); e != nil { // as a last resort, for its answer
+			res, err = announceResult{}, i18n.New("invalid tracker answer")
+		}
+	}()
 	u, err := url.Parse(tracker)
 	if err != nil {
 		return announceResult{}, err
@@ -106,15 +112,12 @@ func announceHTTP(ctx context.Context, px proxy.Settings, u *url.URL, r announce
 		return announceResult{}, i18n.Errorf("tracker: %s", strings.TrimSpace(string(f)))
 	}
 	var res announceResult
-	if n, ok := d["interval"].(int64); ok {
-		res.interval = time.Duration(n) * time.Second
+	count := func(key string) int { // no more than the answer of a UDP tracker can hold
+		n, _ := d[key].(int64)
+		return int(min(max(n, 0), math.MaxUint32))
 	}
-	if n, ok := d["complete"].(int64); ok {
-		res.seeders = int(n)
-	}
-	if n, ok := d["incomplete"].(int64); ok {
-		res.leechers = int(n)
-	}
+	res.interval = time.Duration(count("interval")) * time.Second
+	res.seeders, res.leechers = count("complete"), count("incomplete")
 	switch p := d["peers"].(type) {
 	case []byte:
 		res.peers = compactPeers(p, 4)

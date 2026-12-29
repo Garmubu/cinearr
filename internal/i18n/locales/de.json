@@ -1375,6 +1375,7 @@
  "tracker: %s": "Tracker: %s",
  "turned off in Settings › Torrent client": "deaktiviert unter Einstellungen › Torrent-Client",
  "unexpected answer from the address test": "unerwartete Antwort des Adresstests",
+ "unexpected error: the log gives its origin": "unerwarteter Fehler: Das Protokoll gibt seine Herkunft an",
  "unexpected version number: %s": "unerwartete Versionsnummer: %s",
  "unknown built-in indexer: %s": "unbekannter integrierter Indexer: %s",
  "unknown indexer type: %s": "unbekannter Indexer-Typ: %s",

@@ -498,6 +498,7 @@ Torrent sites are a common way to spread malware (fake films as `.exe`, `.lnk` s
 - **Your own rules**: *Settings › Library › Import checks* adds file extensions to refuse in the downloads of films and series (for instance `.url`, `.iso`, `.wmv`), and sets the free space to keep on the library disk (100 MB by default, checked when choosing a release and before every copy).
 - **Subtitles**: every subtitle is checked before it is saved: a web page (captcha, login), an empty file or a file without any timed line is refused, and the extension follows the real format. The language code given by a provider is checked too, so a subtitle is always written in the folder of its video.
 - **Player installation**: VLC and MPC-HC are installed only when their published SHA-256 checksum matches; without a published checksum, the installation stops.
+- **Integrated client**: what the other clients send is checked before it is used. A peer whose messages make no sense is dropped, and the download goes on with the others.
 - **Links from the sites**: only `http` and `https` links of indexers and providers are shown.
 - **Anti-fake**: a “1080p” release of 300 MB for a two-hour film is refused; suspicious names (executable, codec pack, keygen, password) too.
 - **Local application**: the interface only listens on `127.0.0.1` (on the network, the [server mode](#server-mode) asks for a login), checks the host, requires a custom header against cross-site requests and applies a strict content security policy.
