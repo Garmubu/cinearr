@@ -52,7 +52,8 @@ function castModal({ path, query = '', title, subs, embedded, pick }) {
     let list;
     try { list = await api('GET', '/cast/devices'); } catch (e) { again(e.message); return; }
     if (!list.length) { again(t('No television found. Check that it is turned on and connected to the same network as Cinearr.')); return; }
-    box.innerHTML = `<div class="list">${list.map((d, i) => `<button class="cast-device" data-i="${i}">${ICON.tv}<span class="grow"><b>${esc(d.name)}</b>${d.model ? `<span class="muted">${esc(d.model)}</span>` : ''}</span></button>`).join('')}</div>
+    const about = (d) => [d.model, d.model.includes(d.kind) ? '' : d.kind].filter(Boolean).join(' · ');
+    box.innerHTML = `<div class="list">${list.map((d, i) => `<button class="cast-device" data-i="${i}">${ICON.tv}<span class="grow"><b>${esc(d.name)}</b><span class="muted">${esc(about(d))}</span></span></button>`).join('')}</div>
       <button class="ghost small" data-again>${ICON.refresh}${esc(t('Search again'))}</button>`;
     $('[data-again]', box).onclick = search;
     $$('.cast-device', box).forEach((b) => { b.onclick = () => send(list[+b.dataset.i]); });

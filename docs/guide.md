@@ -429,13 +429,13 @@ The player opens the chosen file and its subtitles, nothing else: an MKV some of
 
 ### On a television
 
-*Settings › Player › Send to a television*, off by default, adds a button next to **Play** on the page of a film and on the row of an episode. It lists the televisions and the players of your network that follow DLNA (most connected televisions, Kodi, some set-top boxes). The one you choose reads the film from Cinearr: there is nothing to install, and the player of the computer is not used.
+*Settings › Player › Send to a television*, off by default, adds a button next to **Play** on the page of a film and on the row of an episode. It lists the televisions and the players of your network that follow DLNA (most connected televisions, Kodi, some set-top boxes), the Chromecasts and the televisions with Google Cast. The one you choose reads the film from Cinearr: there is nothing to install, and the player of the computer is not used.
 
 - **During the film**, a bar at the bottom of the window gives the pause, the position, the volume and **Stop**, on every page of Cinearr. The remote control of the television works too. One film is played at a time.
 - **Cinearr must stay open** until the end of the film: closing it stops the playback. The computer does not go to sleep meanwhile.
-- **Subtitles**: the list above the televisions starts on the subtitle chosen on the page. A subtitle file goes with the film, converted when it has to be (`.srt`, `.vtt`, `.ass`, `.ssa`), with the synchronization set in the Cinearr player. Some televisions do not show it. The subtitles inside the video are chosen on the television itself.
+- **Subtitles**: the list above the televisions starts on the subtitle chosen on the page. A subtitle file goes with the film, converted when it has to be (`.srt`, `.vtt`, `.ass`, `.ssa`), with the synchronization set in the Cinearr player. Some televisions do not show it. The subtitles inside the video are chosen on the television itself; a Chromecast does not show them.
 - **Watched**: the film or the episode is marked by the same rule as in the Cinearr player.
-- **Formats**: the file is sent as it is, never converted. When the television does not play it, Cinearr gives the reason or the most likely one, such as DTS audio. Some televisions show the image without the sound, and say so on their screen.
+- **Formats**: the file is sent as it is, never converted. When the television does not play it, Cinearr gives the reason or the most likely one, such as DTS audio. Some televisions show the image without the sound, and say so on their screen. A Chromecast never plays DTS or TrueHD audio, nor MPEG-2, MPEG-4 (DivX, Xvid) or VC-1 video: Cinearr says so at once. HEVC, AV1 and Dolby audio depend on its model and on the television.
 - Only the films and episodes of the library are sent, not those being downloaded nor the disc images.
 - **Permissions**: Windows may ask, the first time, whether Cinearr can use the network: accept it for the private networks, as the television reads the film on this computer. Some televisions also ask on their screen before the first film.
 - The computer and the television are on the same local network. A VPN that cuts the local network off prevents it.

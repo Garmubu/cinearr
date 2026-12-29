@@ -124,7 +124,7 @@ func describe(ctx context.Context, at *url.URL) (Device, bool) {
 	if r.transport == nil {
 		return Device{}, false
 	}
-	out := Device{ID: d.UDN, Name: strings.TrimSpace(d.FriendlyName), Model: strings.TrimSpace(d.Manufacturer + " " + d.ModelName), addr: addr, remote: r}
+	out := Device{ID: d.UDN, Name: strings.TrimSpace(d.FriendlyName), Model: strings.TrimSpace(d.Manufacturer + " " + d.ModelName), Kind: "DLNA", addr: addr, remote: r}
 	if out.ID == "" {
 		out.ID = at.String()
 	}
@@ -204,7 +204,7 @@ type renderer struct {
 	asks    int      // of the status
 }
 
-func (r *renderer) prepare(ctx context.Context, f mediainfo.Format) served {
+func (r *renderer) prepare(ctx context.Context, f mediainfo.Format) (served, error) {
 	var info struct{ Sink string }
 	_ = r.connection.call(ctx, actionTime, "GetProtocolInfo", nil, &info)
 	loudest := r.rendering.highest(ctx, "Volume")
@@ -223,7 +223,7 @@ func (r *renderer) prepare(ctx context.Context, f mediainfo.Format) served {
 		}
 	}
 	// the video can be read from any of its bytes, and is sent as it is read
-	return served{mime: mime, features: "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000", subtitles: ".srt"}
+	return served{mime: mime, features: "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000", subtitles: ".srt"}, nil
 }
 
 // announced reads the types of a list of protocols: "http-get:*:video/mp4:DLNA.ORG_PN=…,…".

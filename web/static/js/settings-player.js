@@ -80,7 +80,7 @@ async function installPlayer(id) {
 // the televisions.
 function playerTab(s) {
   const cast = `<div class="card"><h2>${esc(t('Television'))}</h2>${check(s, 'player.cast', t('Send to a television'),
-    t('Adds a button that plays the films and episodes on a television or a player of your network (DLNA). Cinearr must stay open during the film. Nothing is sent on the network while this option is off.'))}</div>`;
+    t('Adds a button that plays the films and episodes on a television, a Chromecast or a player of your network (DLNA). Cinearr must stay open during the film. Nothing is sent on the network while this option is off.'))}</div>`;
   if (!canPlay()) return cast;
   return `<div class="card"><h2>${esc(t('Player'))}</h2><p class="card-sub">${esc(t('The software that opens your films. If it is not installed, Cinearr can download it for you.'))}</p>
     <div id="player-box"></div>

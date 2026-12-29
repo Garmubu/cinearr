@@ -50,7 +50,7 @@ func livingRoom(t *testing.T, tv *casttest.Television) *App {
 	return a
 }
 
-// theTelevision searches the televisions, and gives the id of the only one.
+// theTelevision searches the televisions, and gives the id of the DLNA one.
 func theTelevision(t *testing.T, a *App) string {
 	t.Helper()
 	for range 5 {
@@ -60,8 +60,10 @@ func theTelevision(t *testing.T, a *App) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(list) == 1 {
-			return list[0].ID
+		for _, d := range list {
+			if d.Kind == "DLNA" {
+				return d.ID
+			}
 		}
 	}
 	t.Fatal("no television found")
@@ -216,8 +218,13 @@ func TestCastWatched(t *testing.T) {
 // TestCastOff: while the option is off, nothing goes to the network and no port is open,
 // whatever is asked.
 func TestCastOff(t *testing.T) {
-	tv := &casttest.Television{}
+	tv, chromecast := &casttest.Television{}, &casttest.Chromecast{}
 	a := livingRoom(t, tv)
+	if err := chromecast.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer chromecast.Off()
+	cast.System = casttest.Together(tv, chromecast)
 	id := theTelevision(t, a)
 	if err := a.StartCast(t.Context(), MovieRef(1), id, SubtitleChoice{}); err != nil {
 		t.Fatal(err)
@@ -231,6 +238,7 @@ func TestCastOff(t *testing.T) {
 	}
 	time.Sleep(100 * time.Millisecond)
 	packets, open := tv.Packets(), sockets(t)
+	searches, _, _ := chromecast.Counts()
 	if runtime.GOOS == "linux" && len(open) >= len(with) {
 		t.Errorf("open during the film: %d, after it: %d", len(with), len(open))
 	}
@@ -249,6 +257,9 @@ func TestCastOff(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if n := tv.Packets() - packets; n != 0 {
 		t.Errorf("%d packets sent", n)
+	}
+	if n, connections, _ := chromecast.Counts(); n != searches || connections != 0 {
+		t.Errorf("%d searches of the Chromecasts, %d connections", n-searches, connections)
 	}
 	if now := sockets(t); !slices.Equal(now, open) {
 		t.Errorf("sockets: %v, then %v", open, now)

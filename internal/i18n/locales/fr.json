@@ -158,7 +158,7 @@
  "Address": "Adresse",
  "Address of the feed": "Adresse du flux",
  "Address of the list, or user name": "Adresse de la liste, ou nom d’utilisateur",
- "Adds a button that plays the films and episodes on a television or a player of your network (DLNA). Cinearr must stay open during the film. Nothing is sent on the network while this option is off.": "Ajoute un bouton pour lire les films et les épisodes sur un téléviseur ou un lecteur de votre réseau (DLNA). Cinearr doit rester ouvert pendant le film. Rien n’est envoyé sur le réseau tant que cette option est désactivée.",
+ "Adds a button that plays the films and episodes on a television, a Chromecast or a player of your network (DLNA). Cinearr must stay open during the film. Nothing is sent on the network while this option is off.": "Ajoute un bouton pour lire les films et les épisodes sur un téléviseur, un Chromecast ou un lecteur de votre réseau (DLNA). Cinearr doit rester ouvert pendant le film. Rien n’est envoyé sur le réseau tant que cette option est désactivée.",
  "After the import": "Après l’import",
  "Age": "Âge",
  "Aired": "Diffusion",

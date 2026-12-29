@@ -34,8 +34,10 @@ Their complete licences are in `THIRD-PARTY-LICENSES.txt`, joined to every publi
 | `github.com/nwaples/rardecode/v2` | BSD-2-Clause | The releases in RAR archives (`internal/app/archive.go`) |
 | `github.com/fsnotify/fsnotify` | BSD-3-Clause | The changes in the films and series folders on macOS and Linux (`internal/watch`) |
 | `github.com/huin/goupnp` | BSD-2-Clause | The search of the DLNA televisions and their remote control (`internal/cast`) |
+| `github.com/hashicorp/mdns` | MIT | The search of the Chromecasts (`internal/cast`) |
+| `github.com/miekg/dns` | BSD-3-Clause | Used by mdns |
 | `golang.org/x/sync` | BSD-3-Clause | Used by goupnp |
-| `golang.org/x/sys` | BSD-3-Clause | The calls to the system of the previous one, and those of the watch on Windows |
+| `golang.org/x/sys` | BSD-3-Clause | Used by fsnotify, and by the watch of the folders on Windows (`internal/watch`) |
 
 ## Other works
 
