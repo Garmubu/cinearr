@@ -44,7 +44,7 @@ func mapper(t *testing.T, r *portmaptest.Router, file string) (*portmap.Mapper, 
 		defer l.mu.Unlock()
 		l.text = append(l.text, format)
 	})
-	t.Cleanup(m.Close)
+	t.Cleanup(func() { portmap.End(m) }) // before its folder is deleted
 	return m, l
 }
 

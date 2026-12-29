@@ -13,6 +13,9 @@ import (
 // change that could be one.
 func (s *Store) writes(name string, fn func(count func())) (n int) {
 	last := s.written[name]
+	for !time.Now().After(last) { // the clock of Windows does not move between two close writes
+		time.Sleep(time.Millisecond)
+	}
 	count := func() {
 		if at := s.written[name]; !at.Equal(last) {
 			n, last = n+1, at

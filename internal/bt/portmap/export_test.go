@@ -10,6 +10,17 @@ func NewOn(n Network, file string, logf func(string, ...any)) *Mapper {
 	return m
 }
 
+// End closes the mapper and waits for its last write, which Close does not do for long.
+func End(m *Mapper) {
+	m.Close()
+	m.mu.Lock()
+	running := m.running
+	m.mu.Unlock()
+	if running {
+		<-m.done
+	}
+}
+
 // Expire makes the renewal due.
 func Expire(m *Mapper) { m.shift(func() { m.next = time.Time{} }) }
 
