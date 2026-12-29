@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"cinearr/internal/i18n"
@@ -15,9 +16,12 @@ import (
 type fields = map[string]any
 
 func answer(t *testing.T, answers map[string]any) *[]*http.Request {
+	var mu sync.Mutex
 	calls := &[]*http.Request{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
 		*calls = append(*calls, r)
+		mu.Unlock()
 		if v, ok := answers[r.URL.Path]; ok {
 			_ = json.NewEncoder(w).Encode(v)
 			return
@@ -150,6 +154,9 @@ func TestJobNames(t *testing.T) {
 	names := []string{"Crew", "Music and sound"}
 	for _, x := range trades {
 		names = append(names, x.label)
+	}
+	for _, d := range peopleRowDefs {
+		names = append(names, d.label)
 	}
 	for _, l := range jobLabels {
 		names = append(names, l)

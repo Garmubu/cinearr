@@ -20,11 +20,40 @@ import (
 
 const (
 	rowsTTL     = 6 * time.Hour      // then the rows are shown, and read again for the next visit
+	peopleTTL   = 24 * time.Hour     // the same for those of the people, which take many more requests
 	rowsMaxAge  = 7 * 24 * time.Hour // then they are not shown any more
 	loadLimit   = 5 * time.Minute    // of the loading of a tab, posters included
 	posterTasks = 10                 // posters of a tab asked at the same time
 	fileVersion = 1                  // of the file of Discover: another one is ignored
 )
+
+// Tab is a tab of the Discover page: its Kind ("movie", "tv" or "person") and its
+// Mode ("trending" or "popular").
+type Tab struct{ Kind, Mode string }
+
+func (t Tab) tv() bool { return t.Kind == kindOf(true) }
+
+// people reports whether the rows are of people, who have no poster to look for.
+func (t Tab) people() bool { return t.Kind == "person" }
+
+// before is the kind of the tab that is loaded before this one.
+func (t Tab) before() string {
+	return kindOf(!t.tv()) // the people come after the series
+}
+
+func (t Tab) defs() []rowDef {
+	if t.people() {
+		return peopleRowDefs
+	}
+	return rowDefs(t.tv(), t.Mode)
+}
+
+func (t Tab) ttl() time.Duration {
+	if t.people() {
+		return peopleTTL
+	}
+	return rowsTTL
+}
 
 // Discover gives the rows of the Discover page without waiting for TMDB: the
 // last ones known are kept, in memory and in a file, with the posters chosen
@@ -104,21 +133,20 @@ func (d *Discover) Close() {
 }
 
 // tabKey names what the rows of a tab depend on.
-func tabKey(c *Client, tv bool, mode string) string {
-	return fmt.Sprintf("%s|%s|%s|%v", kindOf(tv), mode, c.language, c.adult)
+func tabKey(c *Client, t Tab) string {
+	return fmt.Sprintf("%s|%s|%s|%v", t.Kind, t.Mode, c.language, c.adult)
 }
 
-// Rows returns the rows of a tab ("trending" or "popular"): at once when they
-// are known, being read again for the next visit once they are old, else as
+// Rows returns the rows of a tab: at once when they are known, being read again for the next visit once they are old, else as
 // soon as TMDB has given them, without their posters (Client.Poster). A row
 // that TMDB could not give carries its error; the others are shown anyway
 // (and the tab is not kept).
-func (d *Discover) Rows(ctx context.Context, c *Client, tv bool, mode string) ([]Row, error) {
+func (d *Discover) Rows(ctx context.Context, c *Client, t Tab) ([]Row, error) {
 	if !c.Configured() {
-		return labelled(c.fetchRows(ctx, tv, mode, d.now()), tv, mode), nil
+		return labelled(c.fetchTab(ctx, t, d.now()), t), nil
 	}
-	rows, l := d.open(c, tv, mode, nil)
-	if l != nil && (rows == nil || !c.havePosters(tv, rows)) {
+	rows, l := d.open(c, t, nil)
+	if l != nil && (rows == nil || !c.havePosters(t.tv(), rows)) {
 		l.urgency.raise()
 	}
 	if rows == nil {
@@ -129,20 +157,20 @@ func (d *Discover) Rows(ctx context.Context, c *Client, tv bool, mode string) ([
 			return nil, ctx.Err()
 		}
 	}
-	return labelled(rows, tv, mode), nil
+	return labelled(rows, t), nil
 }
 
 // Ahead loads a tab that is likely to be opened next, posters included,
-// after the one on screen (the same mode, of the films when tv is true). It
-// returns its rows once everything is there.
-func (d *Discover) Ahead(ctx context.Context, c *Client, tv bool, mode string) ([]Row, error) {
+// after the one that comes before it, of the same mode. It returns its rows
+// once everything is there.
+func (d *Discover) Ahead(ctx context.Context, c *Client, t Tab) ([]Row, error) {
 	if !c.Configured() {
 		return nil, nil
 	}
 	d.mu.Lock()
-	shown := d.loads[tabKey(c, !tv, mode)]
+	shown := d.loads[tabKey(c, Tab{t.before(), t.Mode})]
 	d.mu.Unlock()
-	rows, l := d.open(c, tv, mode, shown)
+	rows, l := d.open(c, t, shown)
 	if l != nil {
 		select {
 		case <-l.done:
@@ -150,28 +178,28 @@ func (d *Discover) Ahead(ctx context.Context, c *Client, tv bool, mode string) (
 			return nil, ctx.Err()
 		}
 		d.mu.Lock()
-		rows = d.tabs[tabKey(c, tv, mode)].Rows // the new ones
+		rows = d.tabs[tabKey(c, t)].Rows // the new ones
 		d.mu.Unlock()
 	}
-	return labelled(rows, tv, mode), nil
+	return labelled(rows, t), nil
 }
 
 // open returns the rows kept for a tab (nil when there are none) and its
 // loading, started if something is missing or old (nil when all is there).
 // A loading started here waits for the end of after, and gives way to the
 // other requests until somebody waits for it.
-func (d *Discover) open(c *Client, tv bool, mode string, after *load) ([]Row, *load) {
-	key := tabKey(c, tv, mode)
+func (d *Discover) open(c *Client, t Tab, after *load) ([]Row, *load) {
+	key := tabKey(c, t)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	saved, ok := d.tabs[key]
 	age := d.now().Sub(saved.At)
-	if age >= rowsMaxAge || !complete(saved.Rows, tv, mode) {
+	if age >= rowsMaxAge || !complete(saved.Rows, t) {
 		saved, ok = savedTab{}, false
 	}
-	old := !ok || age >= rowsTTL || age < 0 // the clock went back
+	old := !ok || age >= t.ttl() || age < 0 // the clock went back
 	l := d.loads[key]
-	if l == nil && (old || !c.havePosters(tv, saved.Rows)) && d.ctx.Err() == nil {
+	if l == nil && (old || !c.havePosters(t.tv(), saved.Rows)) && d.ctx.Err() == nil {
 		l = &load{ready: make(chan struct{}), done: make(chan struct{})}
 		ctx, cancel := context.WithTimeout(d.ctx, loadLimit)
 		ctx, l.urgency = ahead(ctx)
@@ -194,7 +222,7 @@ func (d *Discover) open(c *Client, tv bool, mode string, after *load) ([]Row, *l
 				case <-ctx.Done():
 				}
 			}
-			d.load(ctx, c, l, tv, mode, saved, old)
+			d.load(ctx, c, l, t, saved, old)
 		})
 	}
 	switch {
@@ -209,18 +237,18 @@ func (d *Discover) open(c *Client, tv bool, mode string, after *load) ([]Row, *l
 // load reads the rows of a tab when they are old, then their posters. New
 // rows take the place of those kept once their posters are there: what is on
 // screen does not change, and the next visit finds everything.
-func (d *Discover) load(ctx context.Context, c *Client, l *load, tv bool, mode string, saved savedTab, old bool) {
+func (d *Discover) load(ctx context.Context, c *Client, l *load, t Tab, saved savedTab, old bool) {
 	first := saved.Rows == nil
 	if old {
 		at := d.now()
-		rows := c.fetchRows(ctx, tv, mode, at)
+		rows := c.fetchTab(ctx, t, at)
 		failed := slices.ContainsFunc(rows, func(r Row) bool { return r.Error != "" })
 		if !failed {
 			saved = savedTab{at, rows}
 		}
 		if first {
 			if !failed {
-				d.keep(tabKey(c, tv, mode), saved)
+				d.keep(tabKey(c, t), saved)
 			}
 			l.give(rows)
 		}
@@ -228,9 +256,9 @@ func (d *Discover) load(ctx context.Context, c *Client, l *load, tv bool, mode s
 			return
 		}
 	}
-	c.loadPosters(ctx, tv, saved.Rows)
+	c.loadPosters(ctx, t.tv(), saved.Rows)
 	if d.ctx.Err() == nil {
-		d.keep(tabKey(c, tv, mode), saved)
+		d.keep(tabKey(c, t), saved)
 	}
 }
 
@@ -245,15 +273,23 @@ func (l *load) give(rows []Row) {
 }
 
 // complete reports whether rows are those a tab has in this version.
-func complete(rows []Row, tv bool, mode string) bool {
-	return slices.EqualFunc(rows, rowDefs(tv, mode), func(r Row, d rowDef) bool { return r.Key == d.key })
+func complete(rows []Row, t Tab) bool {
+	return slices.EqualFunc(rows, t.defs(), func(r Row, d rowDef) bool { return r.Key == d.key && (!t.people() || len(r.People) > 0) })
+}
+
+// fetchTab asks TMDB for the rows of a tab.
+func (c *Client) fetchTab(ctx context.Context, t Tab, now time.Time) []Row {
+	if t.people() {
+		return c.fetchPeople(ctx, t.Mode)
+	}
+	return c.fetchRows(ctx, t.tv(), t.Mode, now)
 }
 
 // labelled returns a copy of rows with a title for each: the name of the
 // genre given by TMDB, else the label in the language of the interface.
-func labelled(rows []Row, tv bool, mode string) []Row {
+func labelled(rows []Row, t Tab) []Row {
 	out := copyRows(rows)
-	for i, d := range rowDefs(tv, mode) {
+	for i, d := range t.defs() {
 		if i < len(out) && out[i].Title == "" {
 			out[i].Title = i18n.T(d.label)
 		}
@@ -265,7 +301,7 @@ func copyRows(rows []Row) []Row {
 	out := make([]Row, len(rows))
 	for i, r := range rows {
 		out[i] = r
-		out[i].Items = slices.Clone(r.Items)
+		out[i].Items, out[i].People = slices.Clone(r.Items), slices.Clone(r.People)
 	}
 	return out
 }

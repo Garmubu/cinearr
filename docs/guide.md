@@ -124,6 +124,7 @@ When the wizard ends, the films and series folders are read and their videos are
 - **People**, the third tab, searches for a person by name: actor, director, writer, composer… Each result shows the portrait, the main job and a few known titles, which tells two people of the same name apart.
   - The page of a person lists their films and series by job, the main one first and the best known titles at the top, with the role or the job under each. *Films* and *Series* keep one kind only. The posters work as everywhere in Discover: preview, *Add*, tag of the titles already in the library.
   - The talk shows and the news programmes where the person is only a guest are left out.
+  - Without a search, three rows of ten people are shown: actors, directors and composers. **Trending** takes them from the credits of the films and series of the week; **Popular**, from those of the 200 films with the most votes, the people who come back most often first (a saga counts once). They are read again once a day, in the background; a click on a portrait opens the page of the person.
 - The films, the series and the people that TMDB marks as pornographic are never proposed, in the rows, in the search nor on the page of a person, unless *Settings › General › Show adult content* is ticked (off by default). The library, the scan of the folders and the import lists do not depend on it.
 
 ### Films

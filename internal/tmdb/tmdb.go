@@ -103,6 +103,11 @@ func (c *Client) Configured() bool { return c.key != "" }
 func (c *Client) Builtin() bool { return c.builtin }
 
 func (c *Client) get(ctx context.Context, path string, q url.Values, out any) error {
+	return c.read(ctx, path, q, out, true)
+}
+
+// read is get for an answer that is not to be kept in memory when keep is false.
+func (c *Client) read(ctx context.Context, path string, q url.Values, out any, keep bool) error {
 	if c.key == "" {
 		return i18n.New("TMDB key missing: enter it in Settings")
 	}
@@ -151,12 +156,14 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 	default:
 		return fmt.Errorf("TMDB: HTTP %d", status)
 	}
-	c.mu.Lock()
-	if len(c.cache) > 500 {
-		c.cache = map[string]cached{}
+	if keep {
+		c.mu.Lock()
+		if len(c.cache) > 500 {
+			c.cache = map[string]cached{}
+		}
+		c.cache[u] = cached{time.Now(), data}
+		c.mu.Unlock()
 	}
-	c.cache[u] = cached{time.Now(), data}
-	c.mu.Unlock()
 	return json.Unmarshal(data, out)
 }
 

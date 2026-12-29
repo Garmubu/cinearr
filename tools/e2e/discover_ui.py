@@ -1,5 +1,6 @@
 """Discover with a TMDB that takes 120 ms to answer: the titles before the
-posters, the series ready behind the films, everything at once after a restart.
+posters, the series then the people ready behind the films, everything at once
+after a restart.
 Starts bin/e2e itself. -times only prints the times (to compare two versions)."""
 import base64, json, subprocess, sys, time, urllib.request
 from playwright.sync_api import sync_playwright
@@ -84,6 +85,14 @@ def series(pg):
     return times(pg)
 
 
+def people(pg):
+    pg.evaluate("() => { window.seen = {}; window.mark = performance.now(); document.querySelector('[data-act=disc-kind][data-kind=person]').click(); }")
+    pg.wait_for_selector('#disc .person-card')
+    assert pg.locator('#disc .drow').count() == 3 and pg.locator('#disc .person-card').count() == 30
+    assert 'Known film of' in pg.inner_text('#disc .person-card')
+    return times(pg)
+
+
 def posters(pg):
     return pg.evaluate("() => Object.fromEntries([...document.querySelectorAll('#disc .poster')].map((c) => [c.dataset.id, c.querySelector('img') ? c.querySelector('img').src.split('/').pop() : null]))")
 
@@ -115,7 +124,9 @@ with sync_playwright() as p:
                 assert src == ('fr-%s.jpg' if id[-1] == '9' or id == '1008' else 'ja-%s.jpg') % id, (id, src)
         n = app.settle()
         if not TIMES:
-            assert 145 <= n <= 147, n  # 15 lists and 130 posters, once each; the 2 in error may be asked by the page too
+            # 15 lists and 130 posters, once each; the 2 in error may be asked by the page too. Then the
+            # people: the credits of 20 titles, and 30 people
+            assert 195 <= n <= 197, n
         out['switch to the series'] = series(pg)
         if not TIMES:
             assert out['switch to the series']['titles'] < 300 and out['switch to the series']['waiting'] <= 1, out
@@ -124,6 +135,9 @@ with sync_playwright() as p:
             pg.click('[data-act=disc-kind][data-kind=movie]')
             time.sleep(.6)
             assert pg.query_selector('#disc .drow') and not pg.query_selector('#disc-grid'), 'search of the page left'
+            app.asked()
+            out['switch to the people'] = people(pg)
+            assert out['switch to the people']['titles'] < 300 and app.settle() == 0, out
         pg.close()
         app.settle()
         app.stop()
@@ -136,6 +150,7 @@ with sync_playwright() as p:
         if not TIMES:
             got = posters(pg)
             assert len(got) == 70 and got['1000'] == 'ja-1000.jpg' and out['visit after a restart']['waiting'] <= 1, (got, out)
+            out['people after a restart'] = people(pg)
         pg.close()
         out['requests after a restart'] = n = app.settle()
         if not TIMES:

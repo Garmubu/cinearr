@@ -135,7 +135,7 @@ func discoverFake(items []map[string]any) http.HandlerFunc {
 		}
 		out := []map[string]any{}
 		for _, m := range items {
-			if has(m, with) && !has(m, without) {
+			if (!r.URL.Query().Has("with_genres") || has(m, with)) && !has(m, without) {
 				out = append(out, m)
 			}
 		}
@@ -238,9 +238,9 @@ func fakeTMDB() http.Handler {
 	mux.HandleFunc("/tv/1920/season/", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/credits") {
 			json.NewEncoder(w).Encode(map[string]any{
-				"cast":        []map[string]any{{"id": 1, "name": "Kyle MacLachlan", "character": "Dale Cooper"}, {"id": 2, "name": "Sheryl Lee", "character": "Laura Palmer"}},
-				"guest_stars": []map[string]any{{"id": 3, "name": "David Lynch", "character": "Gordon Cole"}},
-				"crew":        []map[string]any{{"id": 3, "name": "David Lynch", "job": "Director"}, {"id": 4, "name": "Mark Frost", "job": "Writer"}}})
+				"cast":        []map[string]any{{"id": 6677, "name": "Kyle MacLachlan", "character": "Dale Cooper"}, {"id": 6726, "name": "Sheryl Lee", "character": "Laura Palmer"}},
+				"guest_stars": []map[string]any{{"id": 5602, "name": "David Lynch", "character": "Gordon Cole"}},
+				"crew":        []map[string]any{{"id": 5602, "name": "David Lynch", "job": "Director"}, {"id": 56323, "name": "Mark Frost", "job": "Writer"}}})
 			return
 		}
 		var n int
@@ -270,8 +270,7 @@ func fakeTMDB() http.Handler {
 		d["runtime"] = 148
 		d["genres"] = []map[string]string{{"name": "Action"}, {"name": "Science-Fiction"}, {"name": "Aventure"}}
 		d["alternative_titles"] = map[string]any{"titles": []map[string]string{{"title": "El origen", "iso_3166_1": "AR"}}}
-		d["credits"] = map[string]any{"cast": []map[string]string{{"name": "Leonardo DiCaprio", "character": "Cobb"}, {"name": "Marion Cotillard", "character": "Mal"}, {"name": "Elliot Page", "character": "Ariadne"}},
-			"crew": []map[string]string{{"name": "Christopher Nolan", "job": "Director"}}}
+		d["credits"] = creditsFake(fmt.Sprint(d["id"]))
 		json.NewEncoder(w).Encode(d)
 	})
 	// a key named "revoked" is refused as TMDB refuses a suspended key

@@ -11,8 +11,8 @@ import (
 )
 
 // slowTMDB is the TMDB of discover_ui.py: ten titles for each row of
-// Discover, in Japanese, whose posters are asked one by one, and answers that
-// take their time. /_asked gives the number of requests since the last call;
+// Discover, in Japanese, whose posters are asked one by one, three people in the
+// credits of each title, and answers that take their time. /_asked gives the number of requests since the last call;
 // /_delay?ms= changes the time.
 func slowTMDB(delay time.Duration) http.Handler {
 	var asked, wait atomic.Int64
@@ -42,6 +42,17 @@ func slowTMDB(delay time.Duration) http.Handler {
 			default:
 				fmt.Fprintf(w, `{"posters":[{"file_path":"/ja-%s.jpg","iso_639_1":"ja"}]}`, id)
 			}
+		case strings.HasPrefix(r.URL.Path, "/person/"):
+			id := strings.Split(r.URL.Path, "/")[2]
+			known := []map[string]any{{"media_type": "movie", "id": 1, "title": "Known film of " + id, "release_date": "2001-07-20", "department": "Directing", "job": "Director"}}
+			json.NewEncoder(w).Encode(map[string]any{"id": 1, "name": "Person " + id, "combined_credits": map[string]any{"cast": known, "crew": known}})
+		case strings.HasPrefix(r.URL.Path, "/movie/"), strings.HasSuffix(r.URL.Path, "/aggregate_credits"): // three people for each title
+			id, _ := strconv.Atoi(strings.Split(r.URL.Path, "/")[2])
+			person := func(n int, trade, job string) []map[string]any {
+				return []map[string]any{{"id": 10*id + n, "name": fmt.Sprintf("Person %d", 10*id+n), "known_for_department": trade, "job": job, "profile_path": "/p.jpg"}}
+			}
+			cast, crew := person(1, "Acting", ""), append(person(2, "Directing", "Director"), person(3, "Sound", "Original Music Composer")...)
+			json.NewEncoder(w).Encode(map[string]any{"cast": cast, "crew": crew, "credits": map[string]any{"cast": cast, "crew": crew}})
 		default:
 			genre, _ := strconv.Atoi(strings.Split(r.URL.Query().Get("with_genres"), "|")[0])
 			var out []map[string]any

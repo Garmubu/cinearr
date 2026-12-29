@@ -39,7 +39,7 @@ function discoverHead(more) {
 
 function viewDiscover(v) {
   v.innerHTML = `<div class="page">
-    ${discoverHead(discoverKind === 'person' ? '' : `<div class="chips" id="disc-mode">
+    ${discoverHead(`<div class="chips" id="disc-mode">
         <span class="chip ${discoverMode === 'trending' ? 'active' : ''}" data-act="disc-mode" data-mode="trending">${esc(t('Trending'))}</span>
         <span class="chip ${discoverMode === 'popular' ? 'active' : ''}" data-act="disc-mode" data-mode="popular">${esc(t('Popular'))}</span>
       </div>`)}
@@ -65,7 +65,7 @@ async function loadDiscover(q) {
   clearTimeout(lookupTimer); // a search still to start is for the list being replaced
   const box = $('#disc');
   if (!box) return;
-  if (!q) { if (discoverKind === 'person') peopleHome(box); else loadRows(); return; }
+  if (!q) { loadRows(); return; }
   disc.q = q;
   disc.page = 0;
   disc.done = false;
@@ -129,9 +129,10 @@ async function loadMoreDiscover() {
 }
 
 // loadRows shows, when nothing is searched, the rows of the tab: the top 10
-// of the week (Trending) and the top 10 of each genre, numbered. The rows
-// come ready from the server, which keeps them; the posters it does not know
-// yet are asked afterwards. The series are prepared behind the films.
+// of the week (Trending) and the top 10 of each genre, numbered, or ten people
+// of each trade. The rows come ready from the server, which keeps them; the
+// posters it does not know yet are asked afterwards. The series are prepared
+// behind the films, and the people behind the series.
 async function loadRows() {
   const box = $('#disc');
   if (!box) return;
@@ -149,10 +150,10 @@ async function loadRows() {
     const r = await api('GET', `/discover/rows?kind=${kind}&type=${mode}`).finally(() => clearTimeout(spinner));
     if (token !== disc.token || !$('#disc')) return;
     // a genre with nothing to show is left out
-    const rows = (r.rows || []).filter((row) => row.error || row.items.length);
+    const rows = (r.rows || []).filter((row) => row.error || row.items.length || row.people.length);
     box.innerHTML = rows.length ? rows.map((row) => `<section class="drow"><h2>${esc(row.title)}</h2>
       ${row.error ? `<div class="drow-error muted">${esc(cap(row.error))} <button class="small" data-act="disc-retry">${esc(t('Retry'))}</button></div>` :
-        `<div class="drow-items">${row.items.map((x, i) => summaryCard(x, i + 1)).join('')}</div>`}
+        `<div class="drow-items">${row.items.map((x, i) => summaryCard(x, i + 1)).join('')}${row.people.map((p) => personCard(p, false)).join('')}</div>`}
     </section>`).join('') : `<p class="muted">${esc(t('Nothing for now.'))}</p>`;
     askPosters(box, token);
     if (kind === 'movie') prepareSeries(mode);
@@ -205,13 +206,14 @@ function showPoster(box, kind, id, path) {
 
 // prepareSeries has the server load the same tab of the series, behind the
 // films, then puts the images of its first rows in the cache of the browser:
-// the switch to the series is immediate.
+// the switch to the series is immediate. The people come last.
 async function prepareSeries(mode) {
   try {
     const r = await api('GET', `/discover/rows?kind=tv&type=${mode}&ahead=1`);
     r.rows.slice(0, 3).forEach((row) => row.items.forEach((x) => {
       if (x.poster_path && !x.posterWait) { const img = new Image(); img.fetchPriority = 'low'; img.src = IMG(x.poster_path); }
     }));
+    await api('GET', `/discover/rows?kind=person&type=${mode}&ahead=1`);
   } catch (e) { /* loaded when the tab opens */ }
 }
 
@@ -274,7 +276,7 @@ function previewFooter(m, add) {
 Object.assign(actions, {
   'disc-more': () => loadMoreDiscover(),
   'disc-retry': () => loadRows(),
-  'disc-mode': (el) => { discoverMode = el.dataset.mode; $$('#disc-mode .chip').forEach((c) => c.classList.toggle('active', c === el)); if ($('#lookup')) $('#lookup').value = ''; loadDiscover(''); },
+  'disc-mode': (el) => { discoverMode = el.dataset.mode; $$('#disc-mode .chip').forEach((c) => c.classList.toggle('active', c === el)); if ($('#lookup')) $('#lookup').value = ''; peopleQuery = ''; loadDiscover(''); },
   'disc-kind': (el) => {
     const here = state.view !== 'person';
     if (here && discoverKind === el.dataset.kind) return;
