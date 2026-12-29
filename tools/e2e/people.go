@@ -86,6 +86,8 @@ func fakePeople(mux *http.ServeMux, films []map[string]any) {
 			"combined_credits": map[string]any{"cast": []any{}, "crew": []any{}}},
 		{"id": 525, "name": "Christopher Nolan", "known_for_department": "Directing", "known_for": []any{},
 			"combined_credits": map[string]any{"cast": []any{}, "crew": []any{credit(films[0], nolan), credit(films[1], nolan)}}},
+		{"id": 6193, "name": "Leonardo DiCaprio", "known_for_department": "Acting", "profile_path": "/6193.jpg", "known_for": []any{},
+			"combined_credits": map[string]any{"cast": []any{credit(films[0], map[string]any{"character": "Cobb"})}, "crew": []any{}}},
 		{"id": 99, "name": "Marked Kurosawa", "adult": true, "known_for": []any{}},
 		{"id": 5602, "name": "David Lynch", "known_for_department": "Directing", "profile_path": "/lynch.jpg", "known_for": []any{credit(drive, nil), peaks, credit(marked, nil)},
 			"combined_credits": map[string]any{
@@ -112,6 +114,10 @@ func fakePeople(mux *http.ServeMux, films []map[string]any) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"page": 1, "total_pages": 1, "results": found})
 	})
 	mux.HandleFunc("/person/", func(w http.ResponseWriter, r *http.Request) {
+		if id, ok := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/person/"), "/external_ids"); ok {
+			fmt.Fprintf(w, `{"id":%s,"wikidata_id":%q}`, id, map[string]string{"6193": "Q38111", "8293": "Q8927", "27578": "Q173399", "5602": "Q2071"}[id])
+			return
+		}
 		for _, p := range people {
 			if path.Base(r.URL.Path) == fmt.Sprint(p["id"]) {
 				_ = json.NewEncoder(w).Encode(p)
@@ -120,4 +126,13 @@ func fakePeople(mux *http.ServeMux, films []map[string]any) {
 		}
 		w.WriteHeader(http.StatusNotFound)
 	})
+}
+
+// fakeWikidata has a page in French, one in English only, and one in neither.
+func fakeWikidata(w http.ResponseWriter, r *http.Request) {
+	links := map[string]string{"Q38111": `{"frwiki":{"title":"Leonardo DiCaprio"},"enwiki":{"title":"Leonardo DiCaprio"}}`, "Q2071": `{"enwiki":{"title":"David Lynch"}}`}[r.URL.Query().Get("ids")]
+	if links == "" {
+		links = "[]"
+	}
+	fmt.Fprintf(w, `{"entities":{"Q1":{"sitelinks":%s}}}`, links)
 }

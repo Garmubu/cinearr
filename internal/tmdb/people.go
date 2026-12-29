@@ -246,6 +246,16 @@ func (w Work) RoleLabel(trade string) string {
 	return strings.Join(out, ", ")
 }
 
+// Wikidata returns the identifier of a person on Wikidata ("Q2263"), "" when TMDB
+// has none.
+func (c *Client) Wikidata(ctx context.Context, id int) (string, error) {
+	var r struct {
+		Wikidata string `json:"wikidata_id"`
+	}
+	err := c.get(ctx, "/person/"+strconv.Itoa(id)+"/external_ids", nil, &r)
+	return r.Wikidata, err
+}
+
 // Person returns a person and their titles, by trade.
 func (c *Client) Person(ctx context.Context, id int) (*Filmography, error) {
 	return c.person(ctx, id, true)

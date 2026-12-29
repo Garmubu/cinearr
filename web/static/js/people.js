@@ -1,6 +1,7 @@
 'use strict';
 /* People tab of Discover: search by name, and page of a person (#/person/<TMDB
-   id>) with their films and series, by trade. */
+   id>) with their films and series, by trade. Menu of a portrait, on the pages
+   of films and series. */
 
 let peopleQuery = ''; // last search, found again when coming back from a person
 
@@ -63,7 +64,79 @@ function filterPerson(kind) {
   });
 }
 
+/* Menu of a portrait: outside the page, which is redrawn every few seconds. */
+let personMenu = null; // while it is open: its element el, the portrait at, the id of the person, the scroll of the page
+const wikiPages = new Map(); // address of the Wikipedia page of a person, '' without one
+
+// openPersonMenu opens the menu of the person of the portrait at, near the pointer,
+// or under the portrait when it is opened from the keyboard.
+function openPersonMenu(at, e) {
+  const id = at.dataset.id;
+  const same = personMenu?.id === id;
+  closePersonMenu();
+  if (same) return;
+  const wiki = t('View the Wikipedia page');
+  const el = document.createElement('div');
+  el.className = 'person-menu';
+  el.setAttribute('role', 'menu');
+  el.innerHTML = `<a role="menuitem" href="#/person/${esc(id)}">${ICON.person}<span>${esc(t('Discover their films and series'))}</span></a>
+    <span role="menuitem" aria-disabled="true"><span class="spinner"></span><span>${esc(wiki)}</span></span>`;
+  document.body.append(el);
+  // whole, whatever the place of the pointer: above it when there is no room below
+  const r = at.getBoundingClientRect();
+  const [x, y] = e.detail ? [e.clientX, e.clientY] : [r.left, r.bottom];
+  const room = 8;
+  el.style.left = Math.max(room, Math.min(x, innerWidth - el.offsetWidth - room)) + 'px';
+  if (y + el.offsetHeight + room <= innerHeight) el.style.top = y + 'px';
+  else el.style.bottom = Math.min(innerHeight - y, innerHeight - el.offsetHeight - room) + 'px';
+  personMenu = { id, el, at, top: $('#view').scrollTop };
+  $('a', el).focus({ preventScroll: true });
+  const key = LANG + id;
+  const show = (url) => {
+    wikiPages.set(key, url);
+    const entry = $('[aria-disabled]', el);
+    if (!url) entry.remove();
+    else entry.outerHTML = `<a role="menuitem" href="${esc(url)}" target="_blank" rel="noopener">${ICON.globe}<span>${esc(wiki)}</span></a>`;
+  };
+  if (wikiPages.has(key)) show(wikiPages.get(key));
+  else {
+    api('GET', `/people/${encodeURIComponent(id)}/wikipedia`).then((page) => show(safeUrl(page.url) ? page.url : ''))
+      .catch(() => { show(''); wikiPages.delete(key); }); // asked again the next time
+  }
+}
+
+// closePersonMenu closes it; the keyboard goes back to the portrait, which may have
+// been drawn again since.
+function closePersonMenu() {
+  if (!personMenu) return;
+  const { el, at, id } = personMenu;
+  const focus = el.contains(document.activeElement);
+  personMenu = null;
+  el.remove();
+  if (focus) (at.isConnected ? at : $(`[data-act=person-menu][data-id="${id}"]`))?.focus({ preventScroll: true });
+}
+
+// a click elsewhere closes the menu; on a portrait, its action does it
+document.addEventListener('click', (e) => {
+  if (personMenu && !e.target.closest('[data-act=person-menu], .person-menu [aria-disabled]')) closePersonMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (!personMenu) return;
+  const items = $$('a', personMenu.el);
+  const at = items.indexOf(document.activeElement);
+  const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? items.length - 1 : at - 1 + items.length, Home: 0, End: items.length - 1 }[e.key];
+  if (to !== undefined) { e.preventDefault(); items[to % items.length].focus(); return; }
+  if (e.key === 'Escape' || e.key === 'Tab') closePersonMenu();
+});
+document.addEventListener('scroll', (e) => {
+  // a page drawn again keeps its place: that is no scroll of the user
+  if (personMenu && !(e.target.id === 'view' && e.target.scrollTop === personMenu.top)) closePersonMenu();
+}, true);
+window.addEventListener('resize', closePersonMenu);
+window.addEventListener('hashchange', closePersonMenu);
+
 Object.assign(actions, {
+  'person-menu': openPersonMenu,
   'person-back': () => { if (history.length > 1) history.back(); else location.hash = '#/discover'; },
   'person-retry': () => route(),
   'person-kind': (el) => { $$('.chip', el.parentElement).forEach((c) => c.classList.toggle('active', c === el)); filterPerson(el.dataset.kind); },

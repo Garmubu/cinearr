@@ -6,13 +6,16 @@ import (
 	"strconv"
 	"strings"
 
+	"cinearr/internal/i18n"
 	"cinearr/internal/tmdb"
+	"cinearr/internal/wikipedia"
 )
 
 // peopleRoutes adds the routes of the People tab of Discover.
 func (s *Server) peopleRoutes(h handle) {
 	h("GET /api/people", s.people)
 	h("GET /api/people/{id}", s.withID(s.person))
+	h("GET /api/people/{id}/wikipedia", s.withID(s.wikipedia))
 }
 
 // personOut is a person of a list, with the main job in the language of the
@@ -42,6 +45,17 @@ func (s *Server) people(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"results": peopleOut(list), "hidden": hidden, "more": more}, nil
+}
+
+// wikipedia gives the address of the page of a person on Wikipedia, in the language
+// of the interface or in English; "" when there is none.
+func (s *Server) wikipedia(ctx context.Context, id int, _ *http.Request) (any, error) {
+	item, err := s.App.TMDB().Wikidata(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	page, err := wikipedia.Page(ctx, item, i18n.Current(), "Cinearr/"+Version+" (https://github.com/Garmubu/cinearr)")
+	return map[string]string{"url": page}, err
 }
 
 // person gives the titles of a person, by trade, marked like the lists of

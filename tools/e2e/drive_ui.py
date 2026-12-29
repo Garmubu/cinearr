@@ -388,6 +388,68 @@ with sync_playwright() as p:
     pg.click('[data-act=ep-open][data-k="2:1"]')
     pg.wait_for_selector('.ep-detail .person')
     assert 'Kyle MacLachlan' in pg.inner_text('.ep-detail')
+    # ---- menu of a portrait, from an episode then from a film
+    menu, entries = pg.locator('.person-menu'), lambda: pg.locator('.person-menu [role=menuitem]').all_inner_texts()
+    def open_menu(name, id):
+        pg.locator('.person', has_text=name).first.click(); pg.wait_for_selector('.person-menu')
+        assert pg.get_attribute('.person-menu a', 'href') == '#/person/' + id
+    open_menu('David Lynch', '5602')
+    pg.wait_for_selector('.person-menu a[target=_blank]')
+    assert entries() == ['Découvrir ses films et séries', 'Voir la page Wikipédia'], entries()
+    assert pg.get_attribute('.person-menu a[target=_blank]', 'href') == 'https://en.wikipedia.org/wiki/David_Lynch'  # none in French
+    pg.screenshot(path=shots + '23b-person-menu.png')
+    pg.click('.person-menu a'); pg.wait_for_selector('.person-head:has-text("David Lynch")'); assert not menu.count()
+    pg.click('[data-act=person-back]'); pg.wait_for_selector('table.eps')
+    pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('.credits .person')
+    # TMDB slow to answer: the menu is there at once
+    slow = []
+    pg.route('**/api/people/6193/wikipedia', lambda r: slow.append(r))
+    open_menu('Leonardo DiCaprio', '6193')
+    assert entries() == ['Découvrir ses films et séries', 'Voir la page Wikipédia'] and pg.query_selector('.person-menu [aria-disabled] .spinner')
+    pg.click('.person-menu [aria-disabled]', force=True); assert menu.count() == 1  # nothing to open yet
+    slow[0].continue_(); pg.wait_for_selector('.person-menu a[target=_blank]')
+    assert pg.get_attribute('.person-menu a[target=_blank]', 'href') == 'https://fr.wikipedia.org/wiki/Leonardo_DiCaprio'
+    pg.unroute('**/api/people/6193/wikipedia')
+    # outside the window of Cinearr
+    pg.context.route('https://fr.wikipedia.org/**', lambda r: r.fulfill(body='page'))
+    with pg.context.expect_page() as page:
+        pg.click('.person-menu a[target=_blank]')
+    assert page.value.url == 'https://fr.wikipedia.org/wiki/Leonardo_DiCaprio' and pg.evaluate('location.hash') == '#/movie/27205'
+    page.value.close(); assert not menu.count()
+    # on Wikidata without a page in these languages, then unknown to Wikidata: no entry
+    for name, id in [('Marion Cotillard', '8293'), ('Christopher Nolan', '525')]:
+        open_menu(name, id); pg.wait_for_selector('.person-menu [aria-disabled]', state='detached')
+        assert entries() == ['Découvrir ses films et séries'], entries()
+        pg.locator('.person', has_text=name).first.click(); assert not menu.count()  # the same portrait closes it
+    # closed by Escape, a click elsewhere, the scroll, another page; not by the page being drawn again
+    open_menu('Leonardo DiCaprio', '6193'); pg.keyboard.press('Escape'); assert not menu.count()
+    open_menu('Leonardo DiCaprio', '6193'); pg.click('.credits h2'); assert not menu.count()
+    open_menu('Leonardo DiCaprio', '6193'); pg.evaluate("state.refresh(); $('#view')._html = ''; state.refresh()"); time.sleep(.2); assert menu.count() == 1
+    pg.keyboard.press('Escape'); assert pg.evaluate("document.activeElement.dataset.id") == '6193'
+    open_menu('Leonardo DiCaprio', '6193'); pg.mouse.wheel(0, -60); pg.wait_for_selector('.person-menu', state='detached')
+    # from the keyboard
+    pg.keyboard.press('Enter'); pg.wait_for_selector('.person-menu a[target=_blank]')
+    focused = lambda: pg.evaluate("document.activeElement.innerText.trim()")
+    assert focused() == 'Découvrir ses films et séries', focused()
+    pg.keyboard.press('ArrowDown'); assert focused() == 'Voir la page Wikipédia'
+    pg.keyboard.press('ArrowDown'); assert focused() == 'Découvrir ses films et séries'
+    pg.keyboard.press('ArrowUp'); assert focused() == 'Voir la page Wikipédia'
+    pg.keyboard.press('Home'); pg.keyboard.press('Enter'); pg.wait_for_selector('.person-head'); assert pg.evaluate('location.hash') == '#/person/6193'
+    pg.go_back(); pg.wait_for_selector('.credits .person')
+    # whole at the edges of the window
+    full = pg.viewport_size
+    for w, h in [(1000, 560), (420, 700)]:
+        pg.set_viewport_size({'width': w, 'height': h}); time.sleep(.2)
+        for name in ('Leonardo DiCaprio', 'Christopher Nolan'):
+            for block in ('end', 'start'):
+                person = pg.locator('.credits .person', has_text=name).first
+                person.evaluate("(x, block) => x.scrollIntoView({ block, inline: 'end' })", block); time.sleep(.2)
+                box = person.bounding_box(); pg.mouse.click(min(box['x'] + box['width'], w) - 2, min(box['y'] + box['height'], h) - 2)
+                pg.wait_for_selector('.person-menu'); at = menu.bounding_box()
+                assert at['x'] >= 0 and at['y'] >= 0 and at['x'] + at['width'] <= w and at['y'] + at['height'] <= h, (w, h, name, block, at)
+                pg.keyboard.press('Escape')
+    pg.set_viewport_size(full)
+    pg.goto(BASE + '#/series/1920'); pg.wait_for_selector('table.eps')
     pg.screenshot(path=shots + '26b-episode-panel.png')
     pg.click('.ep-detail [data-act=sub-import]')
     pg.wait_for_selector('#imp-file')

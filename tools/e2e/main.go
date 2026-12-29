@@ -36,6 +36,7 @@ import (
 	"cinearr/internal/store"
 	"cinearr/internal/tmdb"
 	"cinearr/internal/torrent"
+	"cinearr/internal/wikipedia"
 	"cinearr/web"
 )
 
@@ -69,6 +70,7 @@ func main() {
 	listsURL := serve(fakeLists())
 	fakeSwarm(*root)
 	tmdb.APIBase = tmdbURL
+	wikipedia.API = serve(http.HandlerFunc(fakeWikidata))
 	tv, chromecast := &casttest.Television{Name: "Salon"}, &casttest.Chromecast{Name: "Chambre"}
 	if err := errors.Join(tv.Start(), chromecast.Start()); err != nil {
 		log.Fatal(err)
