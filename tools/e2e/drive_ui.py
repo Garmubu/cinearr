@@ -248,6 +248,30 @@ with sync_playwright() as p:
     pg.screenshot(path=shots + '16-settings-library.png')
     pg.fill('#f-rejectedExtensions', '')
     pg.click('.page-head [data-act=save-settings]'); time.sleep(.5)
+    # ---- preferred version: it fills in the fields of the profile, and shows what they say
+    profile = lambda: pg.evaluate("fetch('/api/settings').then(r => r.json()).then(s => s.profile)")
+    version = lambda: (pg.input_value('#version-pick'), pg.locator('#version-pick option').all_inner_texts())
+    was, both = profile(), ['Version originale', 'Version en français']
+    pg.goto(BASE + '#/settings/quality'); pg.wait_for_selector('#version-pick')
+    assert version() == ('French', both), version()  # as the setup leaves it
+    pg.fill('#p-terms', 'VFF = 5\nMULTi = 10\n/\\bHDR10?\\b/ = 2\nremux = 7'); assert version()[0] == 'French'
+    pg.fill('#p-terms', 'VFF = 5\nMULTi = 30\nremux = 7'); assert version() == ('', both + ['Personnalisée']), version()
+    pg.select_option('#version-pick', 'original')
+    assert version() == ('original', both), version()
+    assert pg.input_value('#f-profile-preferredLanguages') == 'Original' and pg.input_value('#p-terms') == 'remux = 7', pg.input_value('#p-terms')
+    pg.locator('#version-pick').scroll_into_view_if_needed(); time.sleep(.2)
+    pg.screenshot(path=shots + '16-settings-version.png')
+    pg.click('.page-head [data-act=save-settings]'); time.sleep(.5)
+    got = profile()
+    assert got['preferredLanguages'] == ['Original'] and got['multiCountsAs'] == ['French', 'Original'] and got['preferred'] == [{'term': 'remux', 'score': 7}], got
+    assert version()[0] == 'original'
+    pg.fill('#f-profile-preferredLanguages', 'Original, French'); assert version()[0] == ''
+    pg.select_option('#version-pick', 'French')
+    assert pg.input_value('#p-terms') == 'VFF = 5\nMULTi = 10\nremux = 7', pg.input_value('#p-terms')
+    pg.fill('#p-terms', '\n'.join(f"{x['term']} = {x['score']}" for x in was['preferred']))
+    pg.click('.page-head [data-act=save-settings]'); time.sleep(.5)
+    now = profile()
+    assert all(now[k] == was[k] for k in ['preferredLanguages', 'multiCountsAs', 'preferred']), (now, was)
     pg.goto(BASE + '#/activity'); pg.wait_for_selector('#act table'); time.sleep(.3)
     pg.screenshot(path=shots + '18-history.png')
 

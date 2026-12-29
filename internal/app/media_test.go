@@ -9,7 +9,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"cinearr/internal/decision"
 	"cinearr/internal/model"
+	"cinearr/internal/parser"
 	"cinearr/internal/store"
 	"cinearr/internal/subtitles"
 )
@@ -40,6 +42,16 @@ func TestOriginalInLanguage(t *testing.T) {
 	for _, c := range cases {
 		if got := originalInLanguage(c.langs, c.original, c.lang); got != c.want {
 			t.Errorf("%v %q %q: %v, want %v", c.langs, c.original, c.lang, got, c.want)
+		}
+	}
+
+	// with the languages read in the name of a release: an American film needs
+	// subtitles in French whatever its version, and none in English in its own
+	for tag, inEnglish := range map[string]bool{"": true, "VO.": true, "ENGLISH.": true, "VOSTFR.": true, "MULTi.": true, "VFF.": false, "TRUEFRENCH.": false} {
+		title := "Jackie.Brown.1997." + tag + "1080p.BluRay.x264-GRP"
+		langs := decision.EffectiveLanguages(title, parser.ParseMovieTitle(title, false).Languages, decision.DefaultProfile(), "en")
+		if originalInLanguage(langs, "en", "fr") || originalInLanguage(langs, "en", "en") != inEnglish {
+			t.Errorf("%s: %v", title, langs)
 		}
 	}
 }

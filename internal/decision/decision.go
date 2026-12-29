@@ -354,6 +354,7 @@ func antiFakeMinMBPerMinute(q quality.Quality) float64 {
 // releases with the languages the profile assumes they contain; a release
 // without any language tag is taken to be in the original language of the
 // film or series (original: ISO 639-1 code from TMDB), as Radarr does.
+// "Original" is among them each time that language is.
 func EffectiveLanguages(title string, langs []string, p Profile, original string) []string {
 	return effectiveLanguages(title, langs, p, original)
 }
@@ -364,6 +365,11 @@ func EffectiveLanguages(title string, langs []string, p Profile, original string
 // around it, which misses most French release names; it is kept as ported
 // and this wider test is used for the decisions.
 var multiTag = regexp.MustCompile(`(?i)(?:^|[\W_])multi(?:[\W_]|$)`)
+
+// voTag finds the VO tag of the French sites, the original version. Radarr's
+// expression takes it for a release in French; it is kept as ported and
+// corrected here. VOSTFR (VO with French subtitles) has no language for it.
+var voTag = regexp.MustCompile(`(?i)(?:^|[\W_])VO(?:[\W_]|$)`)
 
 // HasMulti reports whether a release title carries the MULTi tag.
 func HasMulti(title string) bool {
@@ -389,6 +395,10 @@ func LanguageName(iso string) string { return isoLanguages[strings.ToLower(strin
 
 func effectiveLanguages(title string, langs []string, p Profile, original string) []string {
 	out := append([]string(nil), langs...)
+	vo := voTag.MatchString(title)
+	if vo && !contains(languagesIn(voTag.ReplaceAllString(title, ".")), "French") {
+		out = removeValue(out, "French") // it was only read in VO
+	}
 	if HasMulti(title) {
 		out = removeValue(out, "Unknown")
 		for _, l := range p.MultiCountsAs {
@@ -401,13 +411,35 @@ func effectiveLanguages(title string, langs []string, p Profile, original string
 		out = []string{"Unknown"}
 	}
 	// no language tag: the release is in the original language (Radarr's
-	// behaviour for untagged releases)
-	if len(out) == 1 && out[0] == "Unknown" {
-		if name := LanguageName(original); name != "" {
-			out = []string{name, "Original"}
+	// behaviour for untagged releases), as VO says it
+	name := LanguageName(original)
+	if untagged := len(out) == 1 && out[0] == "Unknown"; vo || untagged && name != "" {
+		out = removeValue(out, "Unknown")
+		if name != "" && !contains(out, name) {
+			out = append(out, name)
 		}
+		return withOriginal(out)
+	}
+	if name != "" && contains(out, name) { // ENGLISH for an American film
+		return withOriginal(out)
 	}
 	return out
+}
+
+func withOriginal(langs []string) []string {
+	if contains(langs, "Original") {
+		return langs
+	}
+	return append(langs, "Original")
+}
+
+// languagesIn reads the languages of a release title as the parser does, without
+// those of the title of the film when it finds it.
+func languagesIn(title string) []string {
+	if m := parser.ParseMovieTitle(title, false); m != nil {
+		return m.Languages
+	}
+	return parser.ParseLanguages(title)
 }
 
 func titleMatches(parsed *parser.ParsedMovie, r model.Release, m model.Movie) bool {
