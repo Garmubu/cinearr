@@ -53,6 +53,7 @@ async function drawPlayers() {
       ${custom ? `<div class="row" style="margin-top:8px"><input id="m-path" value="${esc(plEdit.path || '')}" placeholder="${esc(t('Path of the program'))}"><button data-act="pick-file" data-target="m-path" aria-label="${esc(t('Browse'))}">${ICON.folder}</button></div>` : ''}</div></div>
     ${r.bundledProblem ? `<div class="callout">${esc(r.bundledProblem.why)}${r.bundledProblem.command ? ` <code>${esc(r.bundledProblem.command)}</code>` : ''}</div>` : ''}
     <div id="player-res" style="margin-top:10px">${installing ? `<span class="muted"><span class="spinner"></span> ${esc(t('Installing {name}…', { name: installing.name }))}</span>` :
+      custom && !plEdit.path ? '' : // the field to fill in says it
       r.error ? `<span class="${kind ? 'bad-text' : 'warn-text'}">${esc(r.error)}</span>` : `<span class="ok-text">✓ ${esc(t('Films will open with {path}', { path: r.active.path }))}</span>`}</div>`;
   clearTimeout(playersTimer);
   if (installing) playersTimer = setTimeout(drawPlayers, 700);
