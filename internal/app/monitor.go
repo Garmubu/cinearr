@@ -350,20 +350,6 @@ func (a *App) resumeImports() {
 	}
 }
 
-// hasMoved reports that an import that was interrupted had already moved a video
-// to its place p in the library: it is no longer in the download.
-func hasMoved(p model.Placement) bool { return sizeOf(p.To) == p.Size && !fileExists(p.From) }
-
-// movedVideos are the videos of the download d that already left it.
-func movedVideos(d model.Download) (videos []video) {
-	for _, p := range d.Placing {
-		if hasMoved(p) {
-			videos = append(videos, video{p.From, p.Size})
-		}
-	}
-	return videos
-}
-
 // cleanSeeding removes from the client the imported torrents that finished
 // seeding, when "remove after seeding" is on. The library files are hard
 // links or copies: removing the torrent data does not touch them.

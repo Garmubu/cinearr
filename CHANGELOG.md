@@ -15,6 +15,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - **Export a diagnostic**: the keys, the passwords and the names of accounts written in an address (before the site, in the path or in a parameter) are hidden in every file of the zip, the copy of the settings included. The site stays readable.
 - Import: a download that cannot be read (disk unplugged, permissions) is an import error, tried again later: it is neither removed nor blocklisted.
 - Import: when Cinearr is closed or stopped during an import, the import is done again at the next launch. The film or the episode stayed *Importing* until its download was cancelled; those left so by an earlier version are imported too.
+- Import: a new release with the same name as the film or the episode it replaces takes its place only once it is complete in the library. An import that fails (not enough space, protected folder) no longer leaves the library without the old file, with or without the recycle bin.
 
 ## [0.9.0]
 

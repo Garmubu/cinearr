@@ -109,6 +109,12 @@ func TestImportResumed(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
+		{name: "once moved under its provisional name", mode: "move", state: "missingFiles", placing: true, left: func(t *testing.T, src, dest string) {
+			_ = os.MkdirAll(filepath.Dir(dest), 0o755)
+			if err := os.Rename(src, dest+partialExt); err != nil {
+				t.Fatal(err)
+			}
+		}},
 		{name: "once moved, the torrent removed", mode: "move", state: "absent", placing: true, left: func(t *testing.T, src, dest string) {
 			_ = os.MkdirAll(filepath.Dir(dest), 0o755)
 			if err := os.Rename(src, dest); err != nil {
