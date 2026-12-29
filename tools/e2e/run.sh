@@ -6,7 +6,8 @@
 #   3. discover_ui.py - Discover with a slow TMDB, restarts included
 #   4. server_ui.py   - the server mode (CINEARR_SERVER=1): login, forced
 #                       change of the password, account, sign-out
-# Needs Python 3 and Playwright: pip install playwright && playwright install chromium
+# Needs Python 3 and Playwright:
+#   pip install -r tools/e2e/requirements.txt && playwright install chromium
 set -e
 cd "$(dirname "$0")/../.."
 # built like an official release: with a built-in TMDB key (the fake TMDB
@@ -14,8 +15,13 @@ cd "$(dirname "$0")/../.."
 go build -ldflags "-X cinearr/internal/tmdb.BuiltinKey=e2e-built-in" -o bin/e2e ./tools/e2e
 export PATH="$PWD/tools/e2e/fakebin:$PATH"
 export CINEARR_PLAYER_LOG=/tmp/cinearr-player-args.txt
+# the requests to real sites meet a proxy that is not there; those to the local
+# fakes do without it
+export HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=127.0.0.1,localhost
+export http_proxy=$HTTP_PROXY https_proxy=$HTTPS_PROXY no_proxy=$NO_PROXY
 
 start() {
+	: > /tmp/e2e.log # that of the run before is not read
 	bin/e2e > /tmp/e2e.log 2>&1 &
 	pid=$!
 	i=0
