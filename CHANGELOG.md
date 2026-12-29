@@ -14,6 +14,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - *Downloads* page: two more columns, *Shared* (the total amount sent for a torrent, whatever the torrent client) and *Indexer* (the site it comes from). Both can be sorted.
 - **Export a diagnostic**: the keys, the passwords and the names of accounts written in an address (before the site, in the path or in a parameter) are hidden in every file of the zip, the copy of the settings included. The site stays readable.
 - Import: a download that cannot be read (disk unplugged, permissions) is an import error, tried again later: it is neither removed nor blocklisted.
+- Import: when Cinearr is closed or stopped during an import, the import is done again at the next launch. The film or the episode stayed *Importing* until its download was cancelled; those left so by an earlier version are imported too.
 
 ## [0.9.0]
 

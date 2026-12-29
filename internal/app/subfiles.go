@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -125,7 +126,7 @@ func importReleaseSubtitles(srcs []string, video, dest string, have []model.Subt
 			name = name[len(srcBase)-1:]
 		}
 		lang, hi, forced := subtitleFileLanguage(name, func() []byte { return content })
-		p := uniqueSubtitlePath(dest, lang, hi, forced, ext)
+		p := uniqueSubtitlePath(dest, lang, hi, forced, ext, content)
 		if err := os.WriteFile(p, content, 0o644); err != nil {
 			continue
 		}
@@ -134,13 +135,13 @@ func importReleaseSubtitles(srcs []string, video, dest string, have []model.Subt
 	return out
 }
 
-// uniqueSubtitlePath is subtitles.SavePath, numbered when a subtitle of the
-// same language and flags is already there ("Film.2.fr.srt").
-func uniqueSubtitlePath(video, lang string, hi, forced bool, ext string) string {
+// uniqueSubtitlePath is subtitles.SavePath, numbered when another subtitle than
+// content, of the same language and flags, is already there ("Film.2.fr.srt").
+func uniqueSubtitlePath(video, lang string, hi, forced bool, ext string, content []byte) string {
 	p := subtitles.SavePath(video, lang, hi, forced, ext)
 	base := strings.TrimSuffix(video, filepath.Ext(video))
 	for n := 2; n < 100; n++ {
-		if _, err := os.Stat(p); err != nil {
+		if b, err := os.ReadFile(p); err != nil || bytes.Equal(b, content) {
 			return p
 		}
 		p = subtitles.SavePath(base+"."+strconv.Itoa(n)+filepath.Ext(video), lang, hi, forced, ext)

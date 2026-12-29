@@ -41,23 +41,9 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 		fail(i18n.T("library folder not configured"), false)
 		return
 	}
-	content, msg := a.locate(t)
-	if msg != "" {
-		fail(msg, false)
-		return
-	}
-	files, err := a.downloadFiles(ctx, t, content)
-	if err != nil {
-		fail(unreadable(err).Error(), false)
-		return
-	}
-	videos, problem, err := a.scanDownload(ctx, t, content, files, 400<<20)
-	if err != nil {
-		fail(err.Error(), false)
-		return
-	}
+	content, files, videos, problem, refused := a.readDownload(ctx, *m.Download, t, 400<<20)
 	if problem != "" {
-		fail(problem, true)
+		fail(problem, refused)
 		return
 	}
 	main := videos[0]
@@ -81,16 +67,13 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 		name += " [" + q.Name + "]"
 	}
 	dest := filepath.Join(s.LibraryPath, folder, name+strings.ToLower(filepath.Ext(main.path)))
-	hash, err := a.place(main.path, dest, m.File, t.Hash)
+	hash, err := a.place(MovieRef(id), t.Hash, main, dest, m.File)
 	if err != nil {
 		fail(err.Error(), false)
 		return
 	}
 	if s.ImportMode == "move" {
 		_ = a.Downloader().Remove(ctx, t.Hash, false)
-	}
-	if m.File != nil && m.File.Path != dest {
-		a.history(id, "upgraded", "Previous file replaced (%s → %s)", m.File.QualityName, q.Name)
 	}
 	subs := a.replaceFile(m.File, dest, m.Subtitles)
 	// the subtitle files of the release come along (a "Subs" folder, or
@@ -113,6 +96,9 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 		mv.StatusMessage = ""
 		mv.Subtitles = subs
 	})
+	if m.File != nil && m.File.Path != dest {
+		a.history(id, "upgraded", "Previous file replaced (%s → %s)", m.File.QualityName, q.Name)
+	}
 	a.history(id, "imported", "%s imported into the library (%s)", m.Title, q.Name)
 	a.crossSeedAfterImport(MovieRef(id), hash, m.Download.Indexer, nil)
 	a.subtitlesAfterImport(MovieRef(id))

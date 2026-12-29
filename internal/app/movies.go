@@ -223,6 +223,7 @@ func (a *App) DeleteMovie(ctx context.Context, id int, deleteFiles bool) error {
 	}
 	if m.Download != nil && m.Download.Hash != "" {
 		_ = a.Downloader().Remove(ctx, m.Download.Hash, true)
+		a.abandon(*m.Download)
 	}
 	if deleteFiles && m.File != nil {
 		a.removeFile(m.File, m.Subtitles)

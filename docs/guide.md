@@ -440,7 +440,7 @@ cinearr [-data FOLDER] [-browser] [-no-window] [-debug] [-listen ADDRESS:PORT] [
 | `-listen ADDRESS:PORT` | Listen on another address. An address of the network (`0.0.0.0:7979`, `192.168.1.10:7979`) starts the [server mode](#server-mode), with a login |
 | `-reset-password` | Server mode: put back the account `admin` / `admin` (a new password is asked at the next login), then exit |
 
-Closing the window stops Cinearr (there is no *Quit* button). The downloads continue in your torrent client and are imported at the next launch; those of the integrated client stop with Cinearr and go on at the next launch.
+Closing the window stops Cinearr (there is no *Quit* button). The downloads continue in your torrent client and are imported at the next launch; those of the integrated client stop with Cinearr and go on at the next launch. An import interrupted by the closing is done again at the next launch.
 
 ### Server mode
 

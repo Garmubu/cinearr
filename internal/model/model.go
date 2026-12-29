@@ -147,6 +147,16 @@ type Download struct {
 	Uploaded   *int64   `json:"uploaded,omitempty"` // in all
 	Ratio      *float64 `json:"ratio,omitempty"`
 	Checked    bool     `json:"checked"` // file list verified for dangerous content
+	// Placing are the videos that its import puts in the library, noted
+	// before: an import that is interrupted is finished from there.
+	Placing []Placement `json:"placing,omitempty"`
+}
+
+// Placement is a video of a download and its place in the library.
+type Placement struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Size int64  `json:"size"`
 }
 
 // SubtitleFile is a subtitle saved next to the movie file.
