@@ -69,7 +69,8 @@ func (w *Watcher) run() {
 }
 
 func (w *Watcher) event(e fsnotify.Event) {
-	if e.Op == fsnotify.Chmod || e.Op == fsnotify.Write && !w.file(filepath.Base(e.Name)) {
+	// macOS may tell a new content and new attributes together
+	if e.Op&^(fsnotify.Write|fsnotify.Chmod) == 0 && !(e.Has(fsnotify.Write) && w.file(filepath.Base(e.Name))) {
 		return
 	}
 	if e.Has(fsnotify.Remove | fsnotify.Rename) {
