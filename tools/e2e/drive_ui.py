@@ -2,7 +2,7 @@
 # Run it through tools/e2e/run.sh, or start the harness first:
 #   PATH=$PWD/tools/e2e/fakebin:$PATH go run ./tools/e2e > /tmp/e2e.log
 # (tools/e2e/fakebin/vlc is a fake player that records its arguments).
-import json, os, re, sys, time, urllib.request
+import json, os, re, shutil, sys, time, urllib.request
 from playwright.sync_api import sync_playwright
 
 info = json.loads(open('/tmp/e2e.log').readline().split(' ', 1)[1])
@@ -617,7 +617,26 @@ with sync_playwright() as p:
     assert seen[-1].endswith('kind=&path='), seen[-1]
     pg.screenshot(path=shots + '29h-cinearr-player.png')
     pg.unroute('**/api/players?*')
+    # another player: nothing is said until its program is given, then only when it is not there
+    def other_player(path):
+        pg.wait_for_selector('.pcard.active[data-id=custom] #m-path')
+        pg.fill('#m-path', path); pg.click('[data-act=save-settings]'); wait_text(pg, '#toasts', 'Réglages enregistrés')
+        time.sleep(.6)
+        return pg.inner_text('#player-res')
+    pg.click('.pcard[data-id=custom] b'); pg.wait_for_selector('.pcard.active[data-id=custom] #m-path')
+    assert pg.input_value('#m-path') == '' and pg.inner_text('#player-res') == '', pg.inner_text('#player-res')
+    pg.screenshot(path=shots + '29i-other-player.png')
+    assert other_player('') == ''
+    pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('[data-act=play]')
+    seen = len(errors)
+    pg.click('[data-act=play]'); wait_text(pg, '#toasts', 'Aucun lecteur indiqué')
+    del errors[seen:]  # the answer of the API
+    pg.goto(BASE + '#/settings/player'); pg.wait_for_selector('.pcard[data-id=custom]')
+    assert 'introuvable' in other_player('/nowhere/player') and pg.query_selector('#player-res .bad-text')
+    assert shutil.which('vlc') in other_player(shutil.which('vlc')) and pg.query_selector('#player-res .ok-text')
+    pg.fill('#m-path', '')
     pg.click('.pcard[data-id=vlc]'); pg.wait_for_selector('.pcard.active[data-id=vlc]')
+    pg.click('[data-act=save-settings]'); time.sleep(.6)
     # it does not start: another installed player is offered, then used
     pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('[data-act=play]')
     assert '+1,2 s' in pg.evaluate('delayTag(1.2)') and '−0,35 s' in pg.evaluate('delayTag(-.35)') and not pg.evaluate('delayTag(0)'), 'delay of a subtitle'
