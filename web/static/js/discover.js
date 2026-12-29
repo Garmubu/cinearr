@@ -1,8 +1,9 @@
 'use strict';
-/* Discover: TMDB rows, search and preview of films and series. */
+/* Discover: TMDB rows, search and preview of films and series. The People tab
+   is in people.js. */
 
 let discoverMode = 'trending';
-let discoverKind = 'movie'; // movie or tv
+let discoverKind = 'movie'; // movie, tv or person
 let lookupTimer = null;
 
 function summaryCard(s, rank) {
@@ -15,35 +16,47 @@ function summaryCard(s, rank) {
         `${s.upcoming ? `<span class="badge wanted">${esc(kind === 'tv' ? t('Not aired yet') : t('Not released yet'))}</span>` : ''}<button class="primary small add" data-act="add" data-id="${s.id}" data-kind="${kind}">${ICON.plus}${esc(t('Add'))}</button>`}
     </div>
     <div class="t" title="${esc(s.title)}">${esc(s.title)}</div>
-    <div class="y">${s.year || ''}${s.vote_average ? ` <span>★ ${s.vote_average.toFixed(1)}</span>` : ''}</div>
+    <div class="y">${s.year || ''}${s.vote_average ? ` <span>★ ${s.vote_average.toFixed(1)}</span>` : ''}</div>${s.role ? `
+    <div class="role" title="${esc(s.role)}">${esc(s.role)}</div>` : ''}
   </div>`;
+}
+
+// discoverHead is the top of the page: tabs and search. more is what follows them.
+function discoverHead(more) {
+  const tab = (kind, icon, label) => `<button class="tab ${discoverKind === kind ? 'active' : ''}" role="tab" aria-selected="${discoverKind === kind}" data-act="disc-kind" data-kind="${kind}">${icon}${esc(label)}</button>`;
+  const hint = { movie: t('Search for a film (title, title and year, IMDb link or ID)'), tv: t('Search for a series (title, title and year, IMDb link or ID)'),
+    person: t('Search for an actor, a director, a composer…') }[discoverKind];
+  return `<div class="page-head">
+      <h1>${esc(t('Discover'))}</h1>
+      <div class="tabs seg" id="disc-kind" role="tablist">
+        ${tab('movie', ICON.film, t('Films'))}
+        ${tab('tv', ICON.tv, t('Series'))}
+        ${tab('person', ICON.person, t('People'))}</div>
+      <div class="searchbar">${ICON.discover}<input id="lookup" placeholder="${esc(hint)}" autocomplete="off"></div>
+      ${more}
+    </div>`;
 }
 
 function viewDiscover(v) {
   v.innerHTML = `<div class="page">
-    <div class="page-head">
-      <h1>${esc(t('Discover'))}</h1>
-      <div class="tabs seg" id="disc-kind" role="tablist">
-        <button class="tab ${discoverKind === 'movie' ? 'active' : ''}" role="tab" aria-selected="${discoverKind === 'movie'}" data-act="disc-kind" data-kind="movie">${ICON.film}${esc(t('Films'))}</button>
-        <button class="tab ${discoverKind === 'tv' ? 'active' : ''}" role="tab" aria-selected="${discoverKind === 'tv'}" data-act="disc-kind" data-kind="tv">${ICON.tv}${esc(t('Series'))}</button></div>
-      <div class="searchbar">${ICON.discover}<input id="lookup" placeholder="${esc(discoverKind === 'tv' ? t('Search for a series (title, title and year, IMDb link or ID)') : t('Search for a film (title, title and year, IMDb link or ID)'))}" autocomplete="off"></div>
-      <div class="chips" id="disc-mode">
+    ${discoverHead(discoverKind === 'person' ? '' : `<div class="chips" id="disc-mode">
         <span class="chip ${discoverMode === 'trending' ? 'active' : ''}" data-act="disc-mode" data-mode="trending">${esc(t('Trending'))}</span>
         <span class="chip ${discoverMode === 'popular' ? 'active' : ''}" data-act="disc-mode" data-mode="popular">${esc(t('Popular'))}</span>
-      </div>
-    </div>
+      </div>`)}
     <div id="disc-title" class="muted" style="margin:-8px 0 16px"></div>
     <div id="disc"></div></div>`;
   const input = $('#lookup');
   input.focus();
+  if (discoverKind === 'person') input.value = peopleQuery;
   input.addEventListener('input', () => {
     clearTimeout(lookupTimer);
+    if (discoverKind === 'person') peopleQuery = input.value;
     lookupTimer = setTimeout(() => loadDiscover(input.value.trim()), 350);
   });
-  loadDiscover('');
+  loadDiscover(input.value.trim());
 }
 
-// Discover lists load page after page (20 films each) while the end of the
+// The results of a search load page after page (20 titles or people each) while the end of the
 // grid is visible, so a large window is filled and scrolling continues.
 const disc = { q: '', page: 0, loading: false, done: false, seen: new Set(), token: 0, observer: null };
 const DISC_MAX_PAGES = 25;
@@ -52,7 +65,7 @@ async function loadDiscover(q) {
   clearTimeout(lookupTimer); // a search still to start is for the list being replaced
   const box = $('#disc');
   if (!box) return;
-  if (!q) { loadRows(); return; }
+  if (!q) { if (discoverKind === 'person') peopleHome(box); else loadRows(); return; }
   disc.q = q;
   disc.page = 0;
   disc.done = false;
@@ -78,19 +91,21 @@ async function loadMoreDiscover() {
   const pageNum = disc.page + 1;
   setLoading(more, pageNum === 1 ? t('Loading…') : t('Loading more…'));
   try {
-    const r = q ? await api('GET', `/lookup?kind=${discoverKind}&q=${encodeURIComponent(q)}&page=${pageNum}`) : await api('GET', `/discover?kind=${discoverKind}&type=${discoverMode}&page=${pageNum}`);
+    const people = discoverKind === 'person';
+    const r = await api('GET', `${people ? '/people?' : `/lookup?kind=${discoverKind}&`}q=${encodeURIComponent(q)}&page=${pageNum}`);
     if (token !== disc.token || !$('#disc-grid')) return;
     const list = r.results || [];
     const fresh = list.filter((x) => !disc.seen.has(x.id));
     fresh.forEach((x) => disc.seen.add(x.id));
     disc.page = pageNum;
-    grid.insertAdjacentHTML('beforeend', fresh.map(summaryCard).join(''));
-    if (!r.more || pageNum >= DISC_MAX_PAGES || (!fresh.length && q && !r.hidden)) disc.done = true;
+    grid.insertAdjacentHTML('beforeend', fresh.map((x) => (people ? personCard(x) : summaryCard(x))).join(''));
+    if (!r.more || pageNum >= DISC_MAX_PAGES || (!fresh.length && !r.hidden)) disc.done = true;
     const n = disc.seen.size;
     $('#disc-title').textContent = n || disc.done ? t(n === 1 ? '{n} result for “{q}”' : '{n} results for “{q}”', { n: n + (disc.done ? '' : '+'), q }) : '';
     more.innerHTML = '';
     if (!n && disc.done) {
-      $('#disc').innerHTML = `<div class="empty">${ICON.film}<h2>${esc(discoverKind === 'tv' ? t('No series found') : t('No film found'))}</h2><p>${esc(t('Try the original title, or add the year.'))}</p></div>`;
+      $('#disc').innerHTML = people ? `<div class="empty">${ICON.person}<h2>${esc(t('No one found'))}</h2><p>${esc(t('Check the spelling of the name.'))}</p></div>`
+        : `<div class="empty">${ICON.film}<h2>${esc(discoverKind === 'tv' ? t('No series found') : t('No film found'))}</h2><p>${esc(t('Try the original title, or add the year.'))}</p></div>`;
       return;
     }
   } catch (e) {
@@ -139,7 +154,7 @@ async function loadRows() {
       ${row.error ? `<div class="drow-error muted">${esc(cap(row.error))} <button class="small" data-act="disc-retry">${esc(t('Retry'))}</button></div>` :
         `<div class="drow-items">${row.items.map((x, i) => summaryCard(x, i + 1)).join('')}</div>`}
     </section>`).join('') : `<p class="muted">${esc(t('Nothing for now.'))}</p>`;
-    askPosters(box, kind, token);
+    askPosters(box, token);
     if (kind === 'movie') prepareSeries(mode);
   } catch (e) {
     if (token !== disc.token) return;
@@ -148,27 +163,31 @@ async function loadRows() {
   }
 }
 
-// askPosters asks for the posters of the cards that wait for one, a row at a
-// time and those on screen first, until another list takes their place.
-function askPosters(box, kind, token) {
-  const rows = $$('.drow', box);
+// askPosters asks for the posters of the cards that wait for one, ten of a row
+// at a time and those on screen first, until another list takes their place.
+function askPosters(box, token) {
+  const groups = [];
+  $$('.drow', box).forEach((row) => ['movie', 'tv'].forEach((kind) => {
+    const cards = $$(`.poster[data-wait][data-kind=${kind}]`, row);
+    while (cards.length) groups.push(cards.splice(0, 10));
+  }));
   const asked = new Set();
-  const onScreen = (row) => {
-    const r = row.getBoundingClientRect();
+  const key = (c) => c.dataset.kind + c.dataset.id;
+  const onScreen = (cards) => {
     const v = $('#view').getBoundingClientRect();
-    return r.bottom > v.top && r.top < v.bottom;
+    return cards.some((c) => { const r = c.getBoundingClientRect(); return r.bottom > v.top && r.top < v.bottom && r.height; });
   };
   const next = async () => {
-    while (rows.length && token === disc.token && box.isConnected) {
-      const row = rows.splice(Math.max(rows.findIndex(onScreen), 0), 1)[0];
-      const cards = $$('.poster[data-wait]', row).filter((c) => !asked.has(c.dataset.id));
+    while (groups.length && token === disc.token && box.isConnected) {
+      const cards = groups.splice(Math.max(groups.findIndex(onScreen), 0), 1)[0].filter((c) => !asked.has(key(c)));
       if (!cards.length) continue;
-      cards.forEach((c) => asked.add(c.dataset.id));
+      cards.forEach((c) => asked.add(key(c)));
+      const kind = cards[0].dataset.kind;
       let found = {};
       try {
         found = (await api('GET', `/discover/posters?kind=${kind}&titles=${cards.map((c) => `${c.dataset.id}:${c.dataset.lang}`).join(',')}`)).posters;
       } catch (e) { /* the translated posters are shown */ }
-      cards.forEach((c) => showPoster(box, c.dataset.id, found[c.dataset.id]));
+      cards.forEach((c) => showPoster(box, kind, c.dataset.id, found[c.dataset.id]));
     }
   };
   next();
@@ -177,8 +196,8 @@ function askPosters(box, kind, token) {
 
 // showPoster fills the cards of a title that wait for its poster: path, else
 // the one given with the list.
-function showPoster(box, id, path) {
-  $$(`.poster[data-wait][data-id="${id}"]`, box).forEach((c) => {
+function showPoster(box, kind, id, path) {
+  $$(`.poster[data-wait][data-kind=${kind}][data-id="${id}"]`, box).forEach((c) => {
     $('.img', c).insertAdjacentHTML('afterbegin', posterImg(path || c.dataset.wait, $('.t', c).textContent));
     c.removeAttribute('data-wait');
   });
@@ -256,7 +275,13 @@ Object.assign(actions, {
   'disc-more': () => loadMoreDiscover(),
   'disc-retry': () => loadRows(),
   'disc-mode': (el) => { discoverMode = el.dataset.mode; $$('#disc-mode .chip').forEach((c) => c.classList.toggle('active', c === el)); if ($('#lookup')) $('#lookup').value = ''; loadDiscover(''); },
-  'disc-kind': (el) => { if (discoverKind === el.dataset.kind) return; discoverKind = el.dataset.kind; viewDiscover($('#view')); },
+  'disc-kind': (el) => {
+    const here = state.view !== 'person';
+    if (here && discoverKind === el.dataset.kind) return;
+    discoverKind = el.dataset.kind;
+    peopleQuery = '';
+    if (here) viewDiscover($('#view')); else location.hash = '#/discover';
+  },
   add: (el, e) => { e.stopPropagation(); if (el.dataset.kind === 'tv') addSeries(el.dataset.id, el); else addMovie(el.dataset.id, el); },
   preview: (el) => (el.dataset.kind === 'tv' ? previewSeries(el.dataset.id) : previewMovie(el.dataset.id)),
 });

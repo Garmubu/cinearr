@@ -380,6 +380,17 @@ table.eps tr.ep-panel > td { padding: 4px 16px 22px 52px; background: rgba(255, 
 @container (max-width: 900px) { .ep-detail { grid-template-columns: 1fr; } }
 @media (max-width: 1100px) { .ep-detail { grid-template-columns: 1fr; } }
 
+/* a person: portrait of a list, and head of the page */
+.ph { display: grid; place-items: center; color: var(--muted); font-weight: 700; }
+a.person-card { color: inherit; text-decoration: none; }
+.person-card .ph { font-size: 34px; }
+.person-head { display: flex; gap: 22px; align-items: flex-end; margin-bottom: 26px; }
+.person-head .ph { width: 130px; flex: none; aspect-ratio: 2 / 3; border-radius: 12px; overflow: hidden; background: var(--panel2); border: 1px solid var(--line); font-size: 30px; }
+.person-head .ph img { width: 100%; height: 100%; object-fit: cover; }
+.person-head .chips { margin-top: 14px; }
+.poster .role { color: var(--muted); font-size: 12.5px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.drow h2 .count { font-weight: 500; margin-left: 4px; }
+
 /* cast and crew with photos */
 .people { display: flex; gap: 14px; overflow-x: auto; padding: 2px 2px 10px; scrollbar-width: thin; }
 .person { width: 112px; flex: none; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; }

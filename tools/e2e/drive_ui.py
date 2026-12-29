@@ -214,6 +214,15 @@ with sync_playwright() as p:
             pg.fill('#lookup', 'two pages')
             wait_text(pg, '#disc', title); look('two pages ' + kind)
             pg.fill('#lookup', ''); pg.wait_for_selector('#disc .drow')
+        # the people too, and their titles
+        pg.click('[data-act=disc-kind][data-kind=person]'); pg.fill('#lookup', 'kurosawa'); pg.wait_for_selector('.person-card')
+        assert ('Marked Kurosawa' in pg.inner_text('#disc')) == show, pg.inner_text('#disc')
+        pg.goto(BASE + '#/person/5602'); pg.wait_for_selector('.person-head')
+        assert ('marqué' in pg.inner_text('#person')) == show, pg.inner_text('#person')
+        seen = len(errors)
+        pg.goto(BASE + '#/person/99'); pg.wait_for_selector('.person-head' if show else '#person [data-act=person-retry]')
+        del errors[seen:]  # the answer of the API
+        pg.click('[data-act=disc-kind][data-kind=movie]'); pg.wait_for_selector('#disc .drow')
     adult_titles(False)
     for show in [True, False]:
         pg.goto(BASE + '#/settings/general'); pg.wait_for_selector('#f-includeAdult')
@@ -274,6 +283,47 @@ with sync_playwright() as p:
     assert all(now[k] == was[k] for k in ['preferredLanguages', 'multiCountsAs', 'preferred']), (now, was)
     pg.goto(BASE + '#/activity'); pg.wait_for_selector('#act table'); time.sleep(.3)
     pg.screenshot(path=shots + '18-history.png')
+
+    # ---- people: search by name, and page of a person
+    pg.goto(BASE + '#/discover'); pg.wait_for_selector('#disc .poster')
+    pg.click('[data-act=disc-kind][data-kind=person]'); wait_text(pg, '#disc', 'Rechercher une personne')
+    assert not pg.query_selector('#disc-mode')
+    pg.fill('#lookup', 'kurosawa'); pg.wait_for_selector('.person-card')
+    cards = pg.locator('.person-card').all_inner_texts()
+    assert len(cards) == 2 and 'Les Sept Samouraïs · Ran' in cards[0] and 'Réalisation' in cards[0] and 'KK' in cards[1] and 'Cure' in cards[1], cards
+    pg.screenshot(path=shots + '19-people.png')
+    pg.click('.person-card >> nth=0'); pg.wait_for_selector('.person-head')
+    assert pg.evaluate('location.hash') == '#/person/5026' and pg.inner_text('#nav .active').strip() == 'Découvrir'
+    groups = lambda: [(h.inner_text().split()[0], h.evaluate('(h) => h.parentElement.querySelectorAll(".poster:not([hidden])").length')) for h in pg.locator('#person .drow:not([hidden]) h2').all()]
+    assert groups() == [('Réalisation', 2), ('Interprétation', 1), ('Scénario', 1), ('Montage', 1)], groups()
+    assert pg.locator('#person .poster .t').first.inner_text() == 'Les Sept Samouraïs' and not pg.query_selector('#person .chips')
+    # back to the search, as it was
+    pg.click('[data-act=person-back]'); pg.wait_for_selector('.person-card')
+    assert pg.input_value('#lookup') == 'kurosawa' and pg.locator('.person-card').count() == 2
+    pg.click('.person-card >> nth=1'); wait_text(pg, '#person', 'Aucun film ni aucune série')
+    # a new search from the page of a person; films and series, one at a time or together
+    pg.fill('#lookup', 'nobody of this name'); wait_text(pg, '#disc', 'Aucune personne trouvée')
+    pg.fill('#lookup', 'lynch'); pg.click('.person-card:has-text("David Lynch")'); pg.wait_for_selector('.person-head')
+    assert groups() == [('Réalisation', 3), ('Interprétation', 1), ('Scénario', 1), ('Son', 1)], groups()
+    text = pg.inner_text('#person'); assert 'Gordon Cole' in text and 'Late Show' not in text, text
+    pg.click('[data-act=person-kind][data-kind=tv]'); assert groups() == [('Réalisation', 1), ('Interprétation', 1), ('Scénario', 1)], groups()
+    pg.click('[data-act=person-kind][data-kind=movie]'); assert groups() == [('Réalisation', 2), ('Son', 1)], groups()
+    pg.click('[data-act=person-kind][data-kind=""]'); assert len(groups()) == 4
+    pg.screenshot(path=shots + '19b-person.png')
+    # a title added from there is in the library, and marked as such
+    drive = '#person .poster[data-id="1018"]'
+    pg.hover(drive); pg.click(drive + ' .add'); pg.wait_for_selector(drive + ' .badge.lib')
+    assert pg.evaluate("fetch('/api/movies').then(r => r.json()).then(l => l.find(m => m.tmdbId === 1018)?.title)") == 'Mulholland Drive'
+    wait_text(pg, '#toasts', 'Mulholland Drive'); time.sleep(.3)
+    pg.click(drive + ' .img'); pg.wait_for_selector('.hero'); assert 'Mulholland Drive' in pg.inner_text('.hero')
+    pg.go_back(); pg.wait_for_selector(drive + ' .badge.lib')
+    pg.evaluate("fetch('/api/movies/1018?files=0', {method: 'DELETE', headers: {'X-Cinearr': '1'}})")
+    # nobody, then TMDB that does not answer: a clear message, and the search stays
+    seen = len(errors)
+    pg.goto(BASE + '#/person/424242'); wait_text(pg, '#person', 'Impossible d’afficher cette personne')
+    pg.fill('#lookup', 'down'); wait_text(pg, '#disc', 'HTTP 503')
+    del errors[seen:]  # the answers of the API
+    pg.click('[data-act=disc-kind][data-kind=movie]'); pg.wait_for_selector('#disc .drow')
 
     # ---- series
     pg.goto(BASE + '#/discover'); pg.wait_for_selector('#disc .poster')

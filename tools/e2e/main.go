@@ -20,6 +20,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -255,11 +256,12 @@ func fakeTMDB() http.Handler {
 		}
 		json.NewEncoder(w).Encode(map[string]any{"season_number": n, "name": fmt.Sprintf("Season %d", n), "episodes": eps})
 	})
+	fakePeople(mux, others)
 	mux.HandleFunc("/movie/", func(w http.ResponseWriter, r *http.Request) {
 		d := map[string]any{}
 		maps.Copy(d, inception)
 		d["imdb_id"] = "tt1375666"
-		for _, m := range others { // the other films have the names of their list, and the rest of Inception
+		for _, m := range slices.Concat(others, lynchFilms) { // the other films have the names of their list, and the rest of Inception
 			if m["id"] != inception["id"] && path.Base(r.URL.Path) == fmt.Sprint(m["id"]) {
 				delete(d, "imdb_id")
 				maps.Copy(d, m)
