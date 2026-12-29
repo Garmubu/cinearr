@@ -29,7 +29,7 @@ const realRelease = "Inception.2010.1080p.BluRay.x264-REAL"
 func fakeSwarm(root string) {
 	dir := filepath.Join(root, "seed")
 	content := filepath.Join(dir, realRelease)
-	sparseFile(filepath.Join(content, realRelease+".mkv"), 64<<20) // the safety check refuses a main video under 50 MB
+	downloaded(content, torrent.File{Path: realRelease + ".mkv", Size: 64 << 20}) // the safety check refuses a main video under 50 MB
 	_ = os.WriteFile(filepath.Join(content, realRelease+".nfo"), []byte("Inception (2010) - e2e release"), 0o644)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

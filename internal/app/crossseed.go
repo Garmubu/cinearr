@@ -730,6 +730,12 @@ func (a *App) RemoveAllCrossSeeds(ctx context.Context) (int, error) {
 // CrossSeedCount is the number of cross-seeds recorded.
 func (a *App) CrossSeedCount() int { return len(a.crossState().Seeds()) }
 
+// crossSeedable reports that the file of a film or an episode is one of the files
+// of a torrent still seeding: one extracted from archives is not.
+func crossSeedable(f *model.MovieFile) bool {
+	return f != nil && f.TorrentHash != "" && !f.Archived
+}
+
 // SearchCrossSeeds looks for the torrents of a film, or of a season of a
 // series, on the trackers ticked, even when searched lately (the button of
 // the page). It returns the number of torrents looked for.
@@ -743,7 +749,7 @@ func (a *App) SearchCrossSeeds(r Ref, season int) (int, error) {
 	var jobs []csJob
 	if !r.isSeries() {
 		m, ok := a.Store.Movie(r.Movie)
-		if ok && m.File != nil && m.File.TorrentHash != "" {
+		if ok && crossSeedable(m.File) {
 			jobs = append(jobs, csJob{ref: r, source: strings.ToUpper(m.File.TorrentHash), kind: crossseed.KindManual})
 		}
 	} else if s, ok := a.Store.Series(r.Series); ok {
@@ -764,6 +770,9 @@ func (a *App) SearchCrossSeeds(r Ref, season int) (int, error) {
 func seasonJobs(s model.Series, season int, kind string) []csJob {
 	var jobs []csJob
 	for _, t := range seasonTorrents(s, season) {
+		if t.archived {
+			continue
+		}
 		j := csJob{ref: SeriesRef(s.TmdbID), source: t.hash, season: t.keys[0].Season, kind: kind}
 		if len(t.keys) == 1 {
 			j.episode = t.keys[0].Episode
@@ -779,8 +788,9 @@ func seasonJobs(s model.Series, season int, kind string) []csJob {
 // episodesTorrent is a torrent with the episodes of the library that come
 // from it.
 type episodesTorrent struct {
-	hash string
-	keys []model.EpisodeKey
+	hash     string
+	keys     []model.EpisodeKey
+	archived bool // it holds them in archives
 }
 
 // seasonTorrents lists the torrents the episodes of a season (every season
@@ -797,7 +807,7 @@ func seasonTorrents(s model.Series, season int) []episodesTorrent {
 		if !ok {
 			i = len(out)
 			at[h] = i
-			out = append(out, episodesTorrent{hash: h})
+			out = append(out, episodesTorrent{hash: h, archived: e.File.Archived})
 		}
 		out[i].keys = append(out[i].keys, model.EpisodeKey{Season: e.Season, Episode: e.Number})
 	}

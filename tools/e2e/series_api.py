@@ -83,6 +83,21 @@ call('POST', '/series/1920/autosearch', {'episodes': [{'season': 1, 'episode': 1
 time.sleep(4)
 full = call('GET', '/series/1920')
 print('S1', [(e.get('status'), e.get('statusMessage')) for e in full['seasons'][1]['episodes'][:3]])
+# an episode in RAR archives: extracted with its subtitle, and the torrent stays
+call('POST', '/series/1920/autosearch', {'episodes': [{'season': 1, 'episode': 3}]})
+for i in range(60):
+    time.sleep(1)
+    e = call('GET', '/series/1920')['seasons'][1]['episodes'][2]
+    if e.get('status') in ('available', 'failed'):
+        break
+assert e['status'] == 'available', e
+folder = os.path.dirname(e['file']['path'])
+print('S01E03', sorted(os.listdir(folder)))
+assert os.path.getsize(e['file']['path']) == e['file']['size'] == 60 << 20, e['file']
+assert e['file']['archived'] and [x['language'] for x in e['subtitles']] == ['en'], e
+assert len(os.listdir(folder)) == 2, os.listdir(folder)
+release = os.path.join(os.path.dirname(info['library']), 'downloads', e['file']['releaseTitle'])
+assert len(os.listdir(release)) == 5, os.listdir(release)
 h = call('GET', '/history')
 print('\n'.join(f"{x['kind']}: {x['message']}" for x in h[:6] if x.get('seriesId') == 1920))
 print('ALL OK')

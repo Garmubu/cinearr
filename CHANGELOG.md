@@ -4,6 +4,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+- **Releases in RAR archives**, in one or several volumes (`.rar` and `.r00`, `.part01.rar`), films and whole seasons: they are no longer refused. The import extracts the video and its subtitles to the library, and nothing else; *Extracting…* is shown meanwhile, and the torrent goes on seeding. An archive with a password, a program, another archive or no real video refuses the release like a dangerous one; one that is damaged or not whole is an import error. The other formats (`.zip`, `.7z`…) are still refused.
 - **The videos are checked by their content**: at import, the start of each video is read, and a release whose video is not one is refused like a dangerous one (removed with its files, blocklisted, the reason in the history). Before playback, with any player, a file that is not a video is not opened; it stays where it is.
 - **Only the videos and their subtitles are taken from a download**, by the same rules before it and at import. The other files (links to a site, web pages, images, playlists, disc images, unknown types) are ignored and do not refuse the release; programs, scripts and shortcuts still do, with a longer list. A disc image or a playlist is not a film: alone, it refuses the release. Nothing changes for the files already in the library.
 - qBittorrent set not to create a folder for each torrent: the import looks at the files of the torrent only, not at those of the others in the same folder.

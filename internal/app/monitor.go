@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -124,12 +125,16 @@ func (a *App) gone(hash string, present bool) bool {
 	return true
 }
 
-// importDue lets an import run at most every five minutes per torrent: a
-// failed import is retried once the user fixed a folder or a path mapping,
-// not on every poll.
-func (a *App) importDue(hash string) bool {
+// importDue lets the import of a complete torrent run at most every five
+// minutes: a failed import is retried once the user fixed a folder or a path
+// mapping, not on every poll.
+func (a *App) importDue(hash string, complete bool) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if !complete {
+		delete(a.imported, hash)
+		return false
+	}
 	if last, ok := a.imported[hash]; ok && time.Since(last) < 5*time.Minute {
 		return false
 	}
@@ -137,21 +142,30 @@ func (a *App) importDue(hash string) bool {
 	return true
 }
 
+// importLater leaves alone a download whose import ended with err, when its archive
+// is to blame, until its client downloads it again or Cinearr is restarted: it may
+// be extracted for a long time before it proves damaged.
+func (a *App) importLater(hash string, err error) {
+	if !errors.As(err, new(badArchive)) {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.imported[strings.ToUpper(hash)] = time.Now().AddDate(1, 0, 0)
+}
+
 // checkContent inspects the file list of a magnet download once the client
 // knows it. checked is false while the list is not available yet.
-func checkContent(ctx context.Context, dc dlclient.Client, hash string, rejected []string) (checked bool, problems string) {
+func checkContent(ctx context.Context, dc dlclient.Client, hash string, rejected []string) (rep torrent.Report, checked bool) {
 	files, err := dc.Files(ctx, hash)
 	if err != nil || len(files) == 0 {
-		return false, ""
+		return rep, false
 	}
 	tf := make([]torrent.File, 0, len(files))
 	for _, f := range files {
 		tf = append(tf, torrent.File{Path: f.Path, Size: f.Size})
 	}
-	if rep := torrent.Inspect(tf, rejected); !rep.OK {
-		return true, strings.Join(rep.Problems, " ; ")
-	}
-	return true, ""
+	return torrent.Inspect(tf, rejected), true
 }
 
 func clientError(dc dlclient.Client, t dlclient.Torrent) string {
@@ -188,7 +202,7 @@ func (a *App) syncDownload(ctx context.Context, dc dlclient.Client, byHash map[s
 	if !importing && len(movedVideos(f.dl)) > 0 {
 		// interrupted once files had left the download: the torrent may be in
 		// error, or no longer there
-		if t.Hash = h; a.importDue(h) {
+		if t.Hash = h; a.importDue(h, true) {
 			a.startImport(f, h, t)
 		}
 		return
@@ -200,24 +214,25 @@ func (a *App) syncDownload(ctx context.Context, dc dlclient.Client, byHash map[s
 	if !ok {
 		return
 	}
-	checked := f.dl.Checked
+	checked, archived := f.dl.Checked, false
 	if !checked && t.Status != "metadata" {
-		var problems string
-		if checked, problems = checkContent(ctx, dc, h, a.Store.Settings().RejectedExtensions); problems != "" {
+		var rep torrent.Report
+		if rep, checked = checkContent(ctx, dc, h, a.Store.Settings().RejectedExtensions); checked && !rep.OK {
 			_ = dc.Remove(ctx, h, true)
-			a.failDownload(f.ref, f.dl, f.episodes, i18n.Tf("dangerous or suspicious content: %s", problems), true)
+			a.failDownload(f.ref, f.dl, f.episodes, i18n.Tf("dangerous or suspicious content: %s", strings.Join(rep.Problems, " ; ")), true)
 			return
 		}
+		archived = rep.Archived
 	}
 	a.updateDownload(f.ref, h, func(d *model.Download) {
 		progress(d, t)
-		d.Checked = d.Checked || checked
+		d.Checked, d.Archived = d.Checked || checked, d.Archived || archived
 	})
 	switch {
 	case importing: // its end decides
 	case t.Status == "error":
 		a.failDownload(f.ref, f.dl, f.episodes, clientError(dc, t), false)
-	case t.Completed && checked && a.importDue(h):
+	case checked && a.importDue(h, t.Completed):
 		a.startImport(f, h, t)
 	}
 }
@@ -318,6 +333,9 @@ func (a *App) importAgain(r Ref, hash string) {
 	}
 	if !r.isSeries() {
 		a.Store.UpdateMovie(r.Movie, func(m *model.Movie) {
+			if m.Download != nil {
+				m.Download.Extracting = false
+			}
 			if m.Status == model.StatusImporting {
 				m.Status = status(m.Download != nil, m.File)
 			}
@@ -328,7 +346,7 @@ func (a *App) importAgain(r Ref, hash string) {
 	a.Store.UpdateSeries(r.Series, func(s *model.Series) {
 		for i := range s.Downloads {
 			if is(s.Downloads[i].Hash) {
-				s.Downloads[i].Importing = false
+				s.Downloads[i].Importing, s.Downloads[i].Extracting = false, false
 			}
 		}
 		for e := range s.AllEpisodes() {

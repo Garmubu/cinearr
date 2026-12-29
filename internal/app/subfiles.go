@@ -73,8 +73,8 @@ var subsFolders = map[string]bool{"subs": true, "sub": true, "subtitles": true, 
 // subtitles that belong to the video src: next to it with its name, in a
 // "Subs" folder (for a season pack, the files or the folder named after the
 // episode), or anywhere when the download holds one video (episode < 1 for a
-// film).
-func releaseSubtitles(content string, files []string, src string, season, episode int, single bool) []string {
+// film). packed are those that come from an archive.
+func releaseSubtitles(content string, files []string, packed map[string]packedFile, src string, season, episode int, single bool) []string {
 	base := strings.ToLower(strings.TrimSuffix(filepath.Base(src), filepath.Ext(src)))
 	var out []string
 	for _, p := range files {
@@ -92,7 +92,7 @@ func releaseSubtitles(content string, files []string, src string, season, episod
 			out = append(out, p) // the only video of the download
 		case episode > 0:
 			// a season pack: "Subs/<episode>/2_English.srt" or "Show.S01E02.fr.srt"
-			for _, n := range []string{filepath.Base(p), filepath.Base(filepath.Dir(p))} {
+			for _, n := range numberedNames(p, packed[p].archive) {
 				if pe := parser.ParseEpisodeTitle(n); pe != nil && pe.Covers(season, episode) && !pe.FullSeason {
 					out = append(out, p)
 					break
@@ -106,12 +106,16 @@ func releaseSubtitles(content string, files []string, src string, season, episod
 // importReleaseSubtitles copies the subtitle files of a release (video is
 // the video of the download) next to the imported video dest, named
 // "<video>[.n].<lang>[.hi|.forced].<ext>" and converted to UTF-8; a file
-// that is not a subtitle is left out.
-func importReleaseSubtitles(srcs []string, video, dest string, have []model.SubtitleFile) []model.SubtitleFile {
+// that is not a subtitle is left out. packed is the content of those that
+// come from an archive.
+func importReleaseSubtitles(srcs []string, packed map[string]packedFile, video, dest string, have []model.SubtitleFile) []model.SubtitleFile {
 	out := have
 	srcBase := strings.ToLower(strings.TrimSuffix(filepath.Base(video), filepath.Ext(video))) + "."
 	for _, src := range srcs {
-		data := readSmall(src)
+		data := packed[src].data
+		if data == nil {
+			data = readSmall(src)
+		}
 		if data == nil {
 			continue
 		}

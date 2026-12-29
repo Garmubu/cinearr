@@ -222,7 +222,7 @@ func libraryVideos(dir string) []video {
 		if err != nil || (strings.Contains(base, "sample") && fi.Size() < 400<<20) {
 			return nil
 		}
-		out = append(out, video{p, fi.Size()})
+		out = append(out, video{path: p, size: fi.Size()})
 		return nil
 	})
 	return out

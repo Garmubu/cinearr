@@ -25,7 +25,7 @@ lint:
 # tests replay the usual ones; a failure is written in testdata/fuzz.
 FUZZTIME ?= 1m
 fuzz:
-	for t in torrent:FuzzDecode dom:FuzzPage indexer/cardigann:FuzzDefinition mediainfo:FuzzCheckVideo bt:FuzzMessages bt:FuzzReadMessage bt:FuzzTorrentFile bt:FuzzCompactPeers \
+	for t in torrent:FuzzDecode dom:FuzzPage indexer/cardigann:FuzzDefinition app:FuzzArchive mediainfo:FuzzCheckVideo bt:FuzzMessages bt:FuzzReadMessage bt:FuzzTorrentFile bt:FuzzCompactPeers \
 		bt/mse:FuzzExchange bt/utp:FuzzPackets bt/dht:FuzzPacket; do \
 		go test ./internal/$${t%:*} -run '^$$' -fuzz "^$${t#*:}\$$" -fuzztime $(FUZZTIME) -fuzzminimizetime 10x || exit 1; \
 	done

@@ -31,8 +31,11 @@ Their complete licences are in `THIRD-PARTY-LICENSES.txt`, joined to every publi
 | `golang.org/x/net` | BSD-3-Clause | The reading of the pages of the sites, corrected as in a browser (`internal/dom`) |
 | `github.com/andybalholm/cascadia` | BSD-2-Clause | The CSS selectors of the indexer definitions (`internal/dom`) |
 | `go.yaml.in/yaml/v4` | Apache-2.0 and MIT | The reading of the indexer definitions (`internal/indexer/cardigann`) |
+| `github.com/nwaples/rardecode/v2` | BSD-2-Clause | The releases in RAR archives (`internal/app/archive.go`) |
 
 ## Other works
+
+The archives of `internal/app/testdata/rar`, written by RAR itself, are test files of [rarfile](https://github.com/markokr/rarfile) (ISC, Marko Kreen).
 
 The presentation page (`site/`) uses the font [Archivo](https://github.com/Omnibus-Type/Archivo) (SIL Open Font License 1.1, `site/fonts/OFL.txt`), which is not part of the application.
 

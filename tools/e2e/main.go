@@ -26,6 +26,7 @@ import (
 	"cinearr/internal/api"
 	"cinearr/internal/app"
 	"cinearr/internal/diag"
+	"cinearr/internal/rartest"
 	"cinearr/internal/store"
 	"cinearr/internal/tmdb"
 	"cinearr/internal/torrent"
@@ -54,6 +55,7 @@ func main() {
 	if *slow > 0 {
 		tmdbHandler = slowTMDB(*slow)
 	}
+	tvReleases = append(tvReleases, archivedRelease(filepath.Join(*root, "archives")))
 	tmdbURL := serve(tmdbHandler)
 	trackerURL := serve(fakeTracker())
 	qbitURL := serve(newFakeQbit(dlDir).handler())
@@ -513,6 +515,33 @@ var tvReleases = func() []fakeRelease {
 	}
 }()
 
+// realFiles are the files of the releases whose content matters, by their path in
+// the torrent.
+var realFiles = map[string]string{}
+
+// archivedRelease is an episode in RAR volumes, as the scene releases them.
+func archivedRelease(dir string) fakeRelease {
+	r := fakeRelease{title: "Twin.Peaks.S01E03.1080p.BluRay.x264-REWARD", size: "2.1 GB", seed: "70"}
+	video := make([]byte, 60<<20)
+	copy(video, videoStart)
+	volumes, err := rartest.Archive{Format: 4, Volume: 15 << 20, OldNames: true}.Write(dir, "rwd-twinpeaks103",
+		rartest.File{Name: "rwd-twinpeaks103.mkv", Data: video},
+		rartest.File{Name: "rwd-twinpeaks103.en.srt", Data: []byte("1\n00:00:01,000 --> 00:00:03,000\nShe's dead, wrapped in plastic.\n")},
+		rartest.File{Name: "rwd.nfo", Data: []byte("REWARD")})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, p := range volumes {
+		st, err := os.Stat(p)
+		if err != nil {
+			log.Fatal(err)
+		}
+		r.files = append(r.files, torrent.File{Path: filepath.Base(p), Size: st.Size()})
+		realFiles[r.title+"/"+filepath.Base(p)] = p
+	}
+	return r
+}
+
 // matches emulates a tracker search: every word of the query appears in
 // the release name.
 func matches(title, q string) bool {
@@ -592,17 +621,27 @@ type fakeQbit struct {
 	ts  map[string]*fakeTorrent
 }
 
-// sparseFile creates a file of a torrent: the start of a real video, what
-// Cinearr reads of it, then nothing.
-func sparseFile(p string, size int64) {
+// videoStart is what Cinearr reads of a video.
+const videoStart = "\x1A\x45\xDF\xA3\x8B\x42\x82\x88matroska"
+
+// downloaded creates the file f of a torrent in dir: one of realFiles, or the
+// start of a real video, then nothing.
+func downloaded(dir string, f torrent.File) {
+	p := filepath.Join(dir, filepath.FromSlash(f.Path))
 	_ = os.MkdirAll(filepath.Dir(p), 0o755)
-	f, err := os.Create(p)
+	if src, ok := realFiles[f.Path]; ok {
+		if err := os.Link(src, p); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	out, err := os.Create(p)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer f.Close()
-	_, _ = f.WriteString("\x1A\x45\xDF\xA3\x8B\x42\x82\x88matroska")
-	_ = f.Truncate(size)
+	defer out.Close()
+	_, _ = out.WriteString(videoStart)
+	_ = out.Truncate(f.Size)
 }
 
 func newFakeQbit(dir string) *fakeQbit { return &fakeQbit{dir: dir, ts: map[string]*fakeTorrent{}} }
@@ -650,7 +689,7 @@ func (q *fakeQbit) handler() http.Handler {
 		content := filepath.Join(q.dir, info.Name)
 		_ = os.MkdirAll(content, 0o755)
 		for _, tf := range info.Files {
-			sparseFile(filepath.Join(q.dir, filepath.FromSlash(tf.Path)), tf.Size)
+			downloaded(q.dir, tf)
 		}
 		q.mu.Lock()
 		q.ts[h] = &fakeTorrent{Hash: h, Name: info.Name, Category: r.FormValue("category"), Tags: r.FormValue("tags"), State: "downloading",
@@ -751,7 +790,7 @@ func (f *fakeTransmission) handler() http.Handler {
 			}
 			h := strings.ToLower(info.InfoHash)
 			for _, tf := range info.Files {
-				sparseFile(filepath.Join(f.dir, filepath.FromSlash(tf.Path)), tf.Size)
+				downloaded(f.dir, tf)
 			}
 			f.ts[h] = &fakeTorrent{Hash: h, Name: info.Name, Size: info.Size, files: info.Files, SavePath: f.dir}
 			reply(map[string]any{"torrent-added": map[string]any{"hashString": h, "id": len(f.ts), "name": info.Name}})

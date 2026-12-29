@@ -51,7 +51,7 @@ func TestReleaseSubtitles(t *testing.T) {
 		"Sample/sample.srt", "notes.txt", "a/b/c/d/e/deep.srt"} {
 		touch(t, filepath.Join(film, p))
 	}
-	got := rel(t, film, releaseSubtitles(film, filesOf(t, film), filepath.Join(film, "Film.2010.1080p.mkv"), 0, 0, true))
+	got := rel(t, film, releaseSubtitles(film, filesOf(t, film), nil, filepath.Join(film, "Film.2010.1080p.mkv"), 0, 0, true))
 	if want := []string{"Film.2010.1080p.fr.srt", "Subs/2_English.srt", "Subs/3_French.SDH.srt"}; !slices.Equal(got, want) {
 		t.Errorf("film: %q, want %q", got, want)
 	}
@@ -61,14 +61,14 @@ func TestReleaseSubtitles(t *testing.T) {
 		"Subs/Show.S01E01/2_English.srt", "Subs/Show.S01E02/2_English.srt", "Subs/Show.S01.en.srt"} {
 		touch(t, filepath.Join(pack, p))
 	}
-	got = rel(t, pack, releaseSubtitles(pack, filesOf(t, pack), filepath.Join(pack, "Show.S01E02.mkv"), 1, 2, false))
+	got = rel(t, pack, releaseSubtitles(pack, filesOf(t, pack), nil, filepath.Join(pack, "Show.S01E02.mkv"), 1, 2, false))
 	if want := []string{"Show.S01E02.fr.srt", "Subs/Show.S01E02/2_English.srt"}; !slices.Equal(got, want) {
 		t.Errorf("season pack: %q, want %q", got, want)
 	}
 
 	// a single file download has no subtitles of its own
 	video := filepath.Join(film, "Film.2010.1080p.mkv")
-	if got := releaseSubtitles(video, filesOf(t, video), video, 0, 0, true); got != nil {
+	if got := releaseSubtitles(video, filesOf(t, video), nil, video, 0, 0, true); got != nil {
 		t.Errorf("single file: %q", got)
 	}
 }
@@ -95,7 +95,7 @@ func TestImportReleaseSubtitles(t *testing.T) {
 	}
 	slices.Sort(paths)
 	have := []model.SubtitleFile{{Path: filepath.Join(lib, "Film (2010)", "Film (2010).de.srt"), Language: "de", Provider: "opensubtitles"}}
-	got := importReleaseSubtitles(paths, video, dest, have)
+	got := importReleaseSubtitles(paths, nil, video, dest, have)
 
 	type sub struct {
 		name, lang string

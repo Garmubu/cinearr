@@ -21,16 +21,17 @@ function viewMovie(v, id) {
           <dt>${esc(t('Indexer'))}</dt><dd>${esc(d.indexer)}</dd><dt>${esc(t('Checked'))}</dt><dd>${d.checked ? `<span class="ok-text">${esc(cap(t('safe content')))}</span>` : `<span class="warn-text">${esc(cap(t('waiting for metadata')))}</span>`}</dd></dl>
         <div class="rel-title muted" style="margin-top:12px">${esc(d.releaseTitle)}</div>
         <div class="row" style="margin-top:14px;flex-wrap:wrap">
-          ${p > 3 && d.checked && canPlay() ? `<button data-act="play-live">${ICON.play}${esc(t('Play while downloading'))}</button>` : ''}
+          ${p > 3 && d.checked && !d.archived && canPlay() ? `<button data-act="play-live">${ICON.play}${esc(t('Play while downloading'))}</button>` : ''}
           <button class="danger" data-act="cancel">${ICON.x}${esc(t('Cancel'))}</button></div></div>` : '';
+    const shareable = csOn() && m.file?.torrentHash && !m.file.archived; // the files of the library are those of the torrent
     const sideFile = m.file ? `<div class="card"><h2>${esc(t('File'))}</h2>
         <dl class="kv"><dt>${esc(t('Quality'))}</dt><dd><span class="tag q">${esc(m.file.qualityName)}</span></dd><dt>${esc(t('Size'))}</dt><dd>${size(m.file.size)}</dd>
         ${m.file.releaseGroup ? `<dt>${esc(t('Group'))}</dt><dd>${esc(m.file.releaseGroup)}</dd>` : ''}
         ${(m.file.languages || []).length ? `<dt>${esc(t('Languages'))}</dt><dd>${m.file.languages.map((l) => `<span class="tag l">${esc(l)}</span>`).join('')}</dd>` : ''}
         <dt>${esc(t('Imported'))}</dt><dd>${date(m.file.imported)}</dd><dt>${esc(t('Path'))}</dt><dd class="mono">${esc(m.file.path)}</dd></dl>
-        ${csOn() && m.file.torrentHash ? crossSeedBox('movie-' + id) : ''}
+        ${shareable ? crossSeedBox('movie-' + id) : ''}
         <div class="row" style="margin-top:14px;flex-wrap:wrap"><button data-act="open-folder">${ICON.folder}${esc(t('Open the folder'))}</button>
-          ${csOn() && m.file.torrentHash ? `<button data-act="cs-search" data-movie="${id}">${ICON.refresh}${esc(t('Find where to share'))}</button>` : ''}</div></div>
+          ${shareable ? `<button data-act="cs-search" data-movie="${id}">${ICON.refresh}${esc(t('Find where to share'))}</button>` : ''}</div></div>
       <div class="card"><h2>${esc(t('Subtitles'))}</h2>
         ${(m.subtitles || []).length || (m.file.embedded || []).length ? subtitleRows(m.subtitles, m.file.embedded) :
           `<p class="muted">${esc(t('No subtitles yet.'))}</p>`}

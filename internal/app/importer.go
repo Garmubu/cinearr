@@ -24,11 +24,27 @@ import (
 // Import of finished downloads into the library (Radarr's
 // DownloadedMovieImportService and Sonarr's episode import).
 
-// video is a video file found in a download.
+// video is a video file found in a download. One that is in an archive (archive,
+// its first volume) has the name packed there, and a path that is not on the disk
+// (see packedPath).
 type video struct {
-	path string
-	size int64
+	path    string
+	size    int64
+	archive string
+	packed  string
 }
+
+// inDownload is the path, with slashes, of a file of the download content, the
+// folder of the release included.
+func inDownload(content, p string) string {
+	rel, err := filepath.Rel(filepath.Dir(content), p)
+	if err != nil {
+		return filepath.Base(p)
+	}
+	return filepath.ToSlash(rel)
+}
+
+func notVideo(name string) string { return i18n.Tf("this file is not a video: %s", name) }
 
 // locate returns the local path of a finished download, or a message
 // explaining why its files cannot be reached.
@@ -85,6 +101,7 @@ func (a *App) readDownload(ctx context.Context, d model.Download, t dlclient.Tor
 		} else {
 			videos, problem, err = a.scanDownload(ctx, t, content, files, sampleMax)
 			refused = problem != ""
+			a.importLater(d.Hash, err)
 		}
 		if err != nil {
 			problem = err.Error()
@@ -108,29 +125,21 @@ func (a *App) foreign(ctx context.Context, t dlclient.Torrent, p string) bool {
 
 // scanDownload checks the files of the download t, found at content, and lists
 // its videos, samples smaller than sampleMax left out. A dangerous or
-// executable file, a file whose extension the user refused, an archive, a
-// video that is not one or the absence of video refuses the release (problem
-// is set); the other files are ignored, as before the download
-// (torrent.Inspect). A file that cannot be read says nothing of the release:
-// it is an error.
+// executable file, a file whose extension the user refused, a video that is not
+// one or the absence of video refuses the release (problem is set); the other
+// files are ignored, as before the download (torrent.Inspect). The RAR archives
+// are only read when there is no video beside them. A file that cannot be read
+// says nothing of the release: it is an error.
 func (a *App) scanDownload(ctx context.Context, t dlclient.Torrent, content string, files []string, sampleMax int64) (videos []video, problem string, err error) {
 	rejected := a.Store.Settings().RejectedExtensions
-	archive := false
+	archive, rar := false, false
 	for _, f := range files { // the names first: they need no reading
-		rel, err := filepath.Rel(filepath.Dir(content), f) // the folder of the release included
-		if err != nil {
-			return nil, "", unreadable(err)
+		risk, name := quality.FileRisk(inDownload(content, f), rejected)
+		if problem := quality.Refusal(risk, name); problem != "" {
+			return nil, problem, nil
 		}
-		switch risk, name := quality.FileRisk(filepath.ToSlash(rel), rejected); risk {
-		case "dangerous":
-			return nil, i18n.Tf("potentially dangerous file: %s", name), nil
-		case "executable":
-			return nil, i18n.Tf("executable file: %s", name), nil
-		case "rejected":
-			return nil, i18n.Tf("file with an extension refused in the settings: %s", name), nil
-		case "archive":
-			archive = true
-		}
+		volume, _ := quality.RARVolume(name)
+		archive, rar = archive || risk == "archive", rar || volume
 	}
 	for _, f := range files {
 		base := filepath.Base(f)
@@ -141,21 +150,23 @@ func (a *App) scanDownload(ctx context.Context, t dlclient.Torrent, content stri
 		if err != nil {
 			return nil, "", unreadable(err)
 		}
-		if strings.Contains(strings.ToLower(base), "sample") && fi.Size() < sampleMax {
+		if quality.IsSample(inDownload(content, f)) && fi.Size() < sampleMax {
 			continue
 		}
 		switch err := mediainfo.CheckVideo(f); {
 		case err == nil:
-			videos = append(videos, video{f, fi.Size()})
+			videos = append(videos, video{path: f, size: fi.Size()})
 		case !errors.Is(err, mediainfo.ErrNotVideo):
 			return nil, "", unreadable(err)
 		case !a.foreign(ctx, t, f): // else a download not complete, perhaps
-			return nil, i18n.Tf("this file is not a video: %s", base), nil
+			return nil, notVideo(base), nil
 		}
 	}
 	switch {
 	case len(videos) > 0:
 		return videos, "", nil
+	case rar:
+		return scanArchives(content, files, sampleMax, rejected)
 	case archive:
 		return nil, i18n.T("the content is an archive to extract (not supported)"), nil
 	}
@@ -215,28 +226,31 @@ const partialExt = ".partial"
 
 // place transfers the video v of the download hash of r to dest with the import
 // mode of the settings and returns the hash of the torrent still seeding (""
-// when the file was moved: the torrent is then removed from the client). current
-// is the file that the library has until now.
+// when the file was moved: the torrent is then removed from the client). A video
+// in an archive is extracted: nothing leaves the download. current is the file
+// that the library has until now.
 func (a *App) place(r Ref, hash string, v video, dest string, current *model.MovieFile) (seeding string, err error) {
 	s := a.Store.Settings()
 	d, _ := a.download(r, hash)
-	p := model.Placement{From: v.path, To: dest, Size: v.size}
-	src, mode := placedBefore(d, p, current), s.ImportMode
-	if src != v.path {
-		mode = "move"
+	p := model.Placement{From: v.path, To: dest, Size: v.size, Archive: v.archive}
+	src, mode := v, s.ImportMode
+	if at := placedBefore(d, p, current); at != v.path {
+		src, mode = video{path: at, size: v.size}, "move"
 	}
-	if !sameFile(src, dest) {
+	if !sameFile(src.path, dest) {
 		a.updateDownload(r, hash, func(d *model.Download) {
+			d.Extracting = src.archive != ""
 			if !slices.Contains(d.Placing, p) {
 				d.Placing = append(d.Placing, p)
 			}
 		})
 		if err := a.transfer(src, dest, mode, int64(s.MinFreeSpaceMB)<<20); err != nil {
 			removeIfEmpty(filepath.Dir(dest))
+			a.importLater(hash, err)
 			return "", err
 		}
 	}
-	if s.ImportMode != "move" {
+	if s.ImportMode != "move" || v.archive != "" {
 		return hash, nil
 	}
 	if fileExists(v.path) && !sameFile(v.path, dest) { // moved to another disk: a copy
@@ -267,9 +281,9 @@ func placedBefore(d model.Download, p model.Placement, current *model.MovieFile)
 
 // movedTo is where the video of p was moved, by an import that was interrupted:
 // in the library, under its provisional name or its own ("" when it is still in
-// the download).
+// the download, which what is in an archive never leaves).
 func movedTo(p model.Placement) string {
-	if fileExists(p.From) {
+	if p.Archive != "" || fileExists(p.From) {
 		return ""
 	}
 	for _, to := range []string{p.To + partialExt, p.To} {
@@ -284,7 +298,7 @@ func movedTo(p model.Placement) string {
 func movedVideos(d model.Download) (videos []video) {
 	for _, p := range d.Placing {
 		if movedTo(p) != "" {
-			videos = append(videos, video{p.From, p.Size})
+			videos = append(videos, video{path: p.From, size: p.Size})
 		}
 	}
 	return videos
@@ -307,15 +321,18 @@ func dropPartial(p model.Placement) {
 	}
 }
 
-// transfer hardlinks (falling back to copy), copies or moves the file src to dst,
-// under a provisional name until it is complete: only then does it replace what
-// dst was. A copy must leave minFree bytes free on the destination disk; a move
-// to another disk is one, src is still there.
-func (a *App) transfer(src, dst, mode string, minFree int64) error {
+// transfer hardlinks (falling back to copy), copies or moves the video v to dst, or
+// extracts it, under a provisional name until it is complete: only then does it
+// replace what dst was. A copy must leave minFree bytes free on the destination
+// disk; a move to another disk is one, v is still there.
+func (a *App) transfer(v video, dst, mode string, minFree int64) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	tmp := dst + partialExt
+	src, tmp := v.path, dst+partialExt
+	if v.archive != "" {
+		mode = "extract"
+	}
 	if src != tmp {
 		_ = os.Remove(tmp) // left by an earlier version
 	}
@@ -323,12 +340,12 @@ func (a *App) transfer(src, dst, mode string, minFree int64) error {
 	switch mode {
 	case "move":
 		moved = src == tmp || os.Rename(src, tmp) == nil
-	case "copy":
+	case "copy", "extract":
 	default: // a hard link keeps seeding without using twice the space
 		linked = os.Link(src, tmp) == nil
 	}
 	if !moved && !linked {
-		if err := copyFile(src, tmp, minFree); err != nil {
+		if err := copyVideo(v, tmp, minFree); err != nil {
 			return err
 		}
 	}
@@ -390,27 +407,41 @@ func usableSpace(path string, minFreeMB int) int64 {
 	return max(free-int64(minFreeMB)<<20, 1)
 }
 
-func copyFile(src, dst string, minFree int64) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	if st, err := in.Stat(); err == nil {
-		if err := enoughSpace(dst, st.Size(), minFree); err != nil {
+// copyVideo copies the video v to dst, or extracts it from its archive.
+func copyVideo(v video, dst string, minFree int64) error {
+	read, size := v.extract, v.size
+	if v.archive == "" {
+		in, err := os.Open(v.path)
+		if err != nil {
 			return err
 		}
+		defer in.Close()
+		if st, err := in.Stat(); err == nil {
+			size = st.Size()
+		}
+		read = func(w io.Writer) error {
+			_, err := io.Copy(w, in)
+			return err
+		}
+	}
+	if err := enoughSpace(dst, size, minFree); err != nil {
+		return err
 	}
 	out, err := os.Create(dst)
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, in)
+	err = read(out)
 	if err == nil {
 		err = out.Sync()
 	}
 	if cerr := out.Close(); err == nil {
 		err = cerr
+	}
+	if err == nil && v.archive != "" {
+		if err = mediainfo.CheckVideo(dst); errors.Is(err, mediainfo.ErrNotVideo) {
+			err = errors.New(notVideo(path.Base(v.packed)))
+		}
 	}
 	if err != nil {
 		_ = os.Remove(dst)

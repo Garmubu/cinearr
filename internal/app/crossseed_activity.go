@@ -167,7 +167,7 @@ func (a *App) backfillCrossSeeds() {
 	}
 	var cands []cand
 	for _, m := range a.Store.Movies() {
-		if m.File != nil && m.File.TorrentHash != "" {
+		if crossSeedable(m.File) {
 			cands = append(cands, cand{csJob{ref: MovieRef(m.TmdbID), source: strings.ToUpper(m.File.TorrentHash), kind: crossseed.KindCatchUp}, m.File.Imported})
 		}
 	}
@@ -264,7 +264,7 @@ func (a *App) CrossSeedScope(ctx context.Context) (CrossSeedScope, error) {
 	count := func(f *model.MovieFile, yes, no *int) {
 		switch {
 		case f == nil:
-		case seeding[strings.ToUpper(f.TorrentHash)]:
+		case crossSeedable(f) && seeding[strings.ToUpper(f.TorrentHash)]:
 			*yes++
 		default:
 			*no++

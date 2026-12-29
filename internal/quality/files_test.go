@@ -79,3 +79,27 @@ func TestDownloadVideos(t *testing.T) {
 		}
 	}
 }
+
+func TestRARVolume(t *testing.T) {
+	for name, want := range map[string]string{
+		"film.rar": "first", "Film.2020.RAR": "first", "film.part1.rar": "first", "film.part01.rar": "first", "film.PART001.rar. ": "first",
+		"film.part2.rar": "next", "film.part10.rar": "next", "film.r00": "next", "film.R99": "next", "film.s00": "next",
+		"film.part1.exe": "", "film.zip": "", "film.z01": "", "film.001": "", "film.mkv": "", "film.r0": "", "rar": "",
+	} {
+		volume, first := RARVolume(name)
+		if volume != (want != "") || first != (want == "first") {
+			t.Errorf("%s: volume %v, first %v", name, volume, first)
+		}
+	}
+}
+
+func TestIsSample(t *testing.T) {
+	for p, want := range map[string]bool{
+		"Release/film-sample.mkv": true, "Release/Sample/film.mkv": true, "sample/film.mkv": true, "SAMPLE.mkv": true,
+		"Release/film.mkv": false, "Release.Sampled/film.mkv": false, "Release/Samples of life/film.mkv": false,
+	} {
+		if IsSample(p) != want {
+			t.Errorf("%s: %v", p, !want)
+		}
+	}
+}

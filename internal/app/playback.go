@@ -69,6 +69,9 @@ func (a *App) Play(r Ref, whileDownloading bool, choice SubtitleChoice, with str
 		if !md.checked { // the files may still be refused
 			return errNotReady()
 		}
+		if md.archived {
+			return i18n.New("the video is in an archive: it can be played once it is imported")
+		}
 		live = true
 		videos, err := a.liveVideos(md.hash)
 		if err != nil {
@@ -245,7 +248,7 @@ func videosIn(content string, files []string) []video {
 			continue
 		}
 		if fi, err := os.Stat(f); err == nil {
-			out = append(out, video{f, fi.Size()})
+			out = append(out, video{path: f, size: fi.Size()})
 		}
 	}
 	return out
