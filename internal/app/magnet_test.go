@@ -3,10 +3,15 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"cinearr/internal/bt"
@@ -15,6 +20,7 @@ import (
 	"cinearr/internal/dlclient"
 	"cinearr/internal/model"
 	"cinearr/internal/proxy"
+	"cinearr/internal/torrent"
 )
 
 func TestMain(m *testing.M) {
@@ -35,21 +41,25 @@ func dhtSeeder(t *testing.T, files map[string]int64) string {
 	for name, size := range files {
 		touchSize(t, filepath.Join(root, name), size)
 	}
-	return dhtSeeds(t, root)[0]
+	port, links := seeder(t, nil, root)
+	dht.Bootstrap = []string{"127.0.0.1:" + strconv.Itoa(port)}
+	t.Cleanup(func() { dht.Bootstrap = nil })
+	return links[0]
 }
 
-// dhtSeeds is dhtSeeder for folders already written, all shared by one client.
-func dhtSeeds(t *testing.T, roots ...string) (links []string) {
+// seeder is a client that shares the folders roots, told to trackers or, without
+// any, to the DHT.
+func seeder(t *testing.T, trackers []string, roots ...string) (port int, links []string) {
 	t.Helper()
 	s := bt.NewSession(t.TempDir(), t.Logf)
-	port := freePort()
-	s.Configure(bt.Config{Port: port, DHT: true, RatioLimit: -1})
+	port = freePort()
+	s.Configure(bt.Config{Port: port, DHT: len(trackers) == 0, RatioLimit: -1})
 	if err := s.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
 	for _, root := range roots {
-		data, err := bt.MakeTorrent(root, 4<<20, nil)
+		data, err := bt.MakeTorrent(root, 4<<20, trackers)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,11 +67,14 @@ func dhtSeeds(t *testing.T, roots ...string) (links []string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		links = append(links, "magnet:?xt=urn:btih:"+hash)
+		waitUntil(t, "shared", func() bool { st, _ := s.Get(hash); return st.State == bt.StateSeeding })
+		link := "magnet:?xt=urn:btih:" + hash
+		for _, u := range trackers {
+			link += "&tr=" + url.QueryEscape(u)
+		}
+		links = append(links, link)
 	}
-	dht.Bootstrap = []string{"127.0.0.1:" + strconv.Itoa(port)}
-	t.Cleanup(func() { dht.Bootstrap = nil })
-	return links
+	return port, links
 }
 
 func magnetApp(t *testing.T) *App {
@@ -146,7 +159,14 @@ func TestUpgradeSameNames(t *testing.T) {
 	}
 	first, film1 := release("first release ")
 	second, film2 := release("a better release ")
-	links := dhtSeeds(t, first, second)
+	var port atomic.Int64
+	tracker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		peers := binary.BigEndian.AppendUint16([]byte{127, 0, 0, 1}, uint16(port.Load()))
+		_, _ = w.Write(torrent.Encode(map[string]any{"interval": 60, "complete": 1, "peers": peers}))
+	}))
+	defer tracker.Close()
+	n, links := seeder(t, []string{tracker.URL + "/announce"}, first, second)
+	port.Store(int64(n))
 	a := magnetApp(t)
 	s := a.Store.Settings()
 	s.MinFreeSpaceMB, s.Subtitles.Auto, s.RecycleDays = 0, false, 7
