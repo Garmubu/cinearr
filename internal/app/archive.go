@@ -53,7 +53,7 @@ func archiveError(archive string, err error) error {
 	case errors.As(err, &disk) && disk.Op == "write":
 		return err
 	case errors.As(err, &disk):
-		return unreadable(err)
+		return cannotRead(disk.Path, err)
 	}
 	return badArchive(i18n.Tf("the archive is damaged: %s (%s)", name, strings.TrimPrefix(err.Error(), "rardecode: ")))
 }
