@@ -69,7 +69,7 @@
  "Safety": "Seguridad",
  "Search": "Búsqueda",
  "See what is trending or popular, then add a film, whole seasons or single episodes. The information comes from TMDB.": "Consulte las tendencias y los títulos populares, y añada una película, temporadas enteras o episodios sueltos. La información procede de TMDB.",
- "Send a film to a television or a Chromecast. Releases in RAR archives are extracted, the library follows the changes in your folders, and files are checked more closely: a fake video is refused.": "Envíe una película a un televisor o a un Chromecast. Las releases en archivos RAR se extraen, la biblioteca sigue los cambios de sus carpetas y los archivos se controlan mejor: un vídeo falso se rechaza.",
+ "Search for an actor or a director to see all their films and series. Send a film to a television or a Chromecast. Put a deleted film back from the recycle bin. Releases in RAR archives are extracted, the library follows the changes in your folders, and a fake video is refused.": "Busque un actor o una directora para ver todas sus películas y series. Envíe una película a un televisor o a un Chromecast. Restaure desde la papelera una película borrada. Las releases en archivos RAR se extraen, la biblioteca sigue los cambios de sus carpetas y un vídeo falso se rechaza.",
  "Set it up with Docker Compose": "Instalarlo con Docker Compose",
  "Skip to the content": "Ir al contenido",
  "Source code": "Código fuente",
