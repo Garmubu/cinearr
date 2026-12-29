@@ -29,6 +29,17 @@ func openFile(path string, write bool) (*os.File, error) {
 	return os.NewFile(uintptr(h), path), nil
 }
 
+// hardLinked reports that a file has other names on the disk.
+func hardLinked(path string) bool {
+	f, err := openFile(path, false)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var d syscall.ByHandleFileInformation
+	return syscall.GetFileInformationByHandle(syscall.Handle(f.Fd()), &d) == nil && d.NumberOfLinks > 1
+}
+
 // sparse marks a new file sparse (NTFS): writing far in it does not fill
 // it with zeros first.
 func sparse(f *os.File) {

@@ -1,11 +1,13 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"cinearr/internal/dlclient"
 	"cinearr/internal/subtitles"
 )
 
@@ -44,10 +46,19 @@ func TestScanDownloadRejected(t *testing.T) {
 	touch(t, filepath.Join(dir, "Film", "Film.mkv"))
 	touch(t, filepath.Join(dir, "Film", "Visit.url"))
 	content := filepath.Join(dir, "Film")
-	if vs, problem, err := scanDownload(content, filesOf(t, content), 0, nil); err != nil || problem != "" || len(vs) != 1 {
+	a := testApp(t)
+	scan := func() ([]video, string, error) {
+		return a.scanDownload(context.Background(), dlclient.Torrent{}, content, filesOf(t, content), 0)
+	}
+	if vs, problem, err := scan(); err != nil || problem != "" || len(vs) != 1 {
 		t.Fatalf("without the setting: %v %q %v", vs, problem, err)
 	}
-	if _, problem, err := scanDownload(content, filesOf(t, content), 0, []string{".url"}); err != nil || !strings.Contains(problem, "Visit.url") {
+	s := a.Store.Settings()
+	s.RejectedExtensions = []string{".url"}
+	if err := a.Store.SaveSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, problem, err := scan(); err != nil || !strings.Contains(problem, "Visit.url") {
 		t.Fatalf("refused extension imported: %q %v", problem, err)
 	}
 }

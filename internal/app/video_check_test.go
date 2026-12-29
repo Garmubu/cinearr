@@ -24,7 +24,8 @@ const checkedHash = "0123456789ABCDEF0123456789ABCDEF01234567"
 type checkedDownload struct {
 	*App
 	dir, library string
-	shared       bool // dir is the download folder itself
+	shared       bool   // dir is the download folder itself
+	list         string // the files the client gives (JSON)
 
 	mu      sync.Mutex
 	removed []string // the requests that remove a torrent
@@ -47,7 +48,13 @@ func newCheckedDownload(t *testing.T) *checkedDownload {
 		case "/api/v2/app/webapiVersion":
 			_, _ = io.WriteString(w, "2.11.4")
 		case "/api/v2/torrents/info":
-			fmt.Fprintf(w, `[{"hash":%q,"state":"downloading","progress":0.5,"size":1500000000,"content_path":%q}]`, strings.ToLower(checkedHash), d.dir)
+			save := filepath.Dir(d.dir)
+			if d.shared {
+				save = d.dir + string(filepath.Separator)
+			}
+			fmt.Fprintf(w, `[{"hash":%q,"state":"downloading","progress":0.5,"size":1500000000,"content_path":%q,"save_path":%q}]`, strings.ToLower(checkedHash), d.dir, save)
+		case "/api/v2/torrents/files":
+			_, _ = io.WriteString(w, d.list)
 		case "/api/v2/torrents/delete":
 			d.mu.Lock()
 			d.removed = append(d.removed, r.FormValue("hashes")+" "+r.FormValue("deleteFiles"))

@@ -112,7 +112,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		fail(unreadable(err).Error(), false)
 		return
 	}
-	videos, problem, err := scanDownload(content, files, 150<<20, st.RejectedExtensions)
+	videos, problem, err := a.scanDownload(ctx, t, content, files, 150<<20)
 	if err != nil {
 		fail(err.Error(), false)
 		return
