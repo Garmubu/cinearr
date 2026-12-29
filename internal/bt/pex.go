@@ -120,23 +120,24 @@ func (r *runner) sendPex(now time.Time) {
 	}
 }
 
-// readPex reads the peers another one tells us. The messages too frequent,
-// too long or malformed are left out, and one peer cannot fill our list.
-func (r *runner) readPex(p *peer, b []byte) {
+// readPex reads the peers another one tells us; false: the message makes no
+// sense. Those too frequent or too long are left out, and one peer cannot fill
+// our list.
+func (r *runner) readPex(p *peer, b []byte) bool {
 	now := time.Now()
 	if !r.open() || now.Sub(p.pex.received) < pexEvery*3/4 {
-		return
+		return true
 	}
 	v, err := torrent.Decode(b)
 	d, ok := v.(map[string]any)
-	if err != nil || !ok {
-		return
-	}
-	p.pex.received = now
 	v4, _ := d["added"].([]byte)
 	v6, _ := d["added6"].([]byte)
-	if len(v4)%6 != 0 || len(v6)%18 != 0 || len(v4)/6+len(v6)/18 > pexTooLong {
-		return
+	if err != nil || !ok || len(v4)%6 != 0 || len(v6)%18 != 0 {
+		return false
+	}
+	p.pex.received = now
+	if len(v4)/6+len(v6)/18 > pexTooLong {
+		return true
 	}
 	from, _ := netip.ParseAddrPort(p.addr)
 	n := 0
@@ -155,6 +156,7 @@ func (r *runner) readPex(p *peer, b []byte) {
 		}
 	}
 	r.connect()
+	return true
 }
 
 // inside tells the addresses of this computer or of its local network.

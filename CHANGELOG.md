@@ -9,6 +9,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - qBittorrent set not to create a folder for each torrent: the import looks at the files of the torrent only, not at those of the others in the same folder.
 - Cinearr player: it opens the chosen film and its subtitles only, never another file or an internet address that the video would name. An MKV some of whose chapters are in other files plays its own only.
 - Integrated client: two torrents whose files have the same names each keep their own. The second one is saved in a folder of its own inside the download folder; the first one goes on seeding, and the library does not change. Removing one of the two with its files leaves the other.
+- Integrated client: everything the other clients send is checked before it is used. A peer whose messages make no sense is dropped, with a line in the log, and the downloads go on with the others.
 - Import: a download that cannot be read (disk unplugged, permissions) is an import error, tried again later: it is neither removed nor blocklisted.
 
 ## [0.9.0]

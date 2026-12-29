@@ -100,6 +100,13 @@ func (r *runner) call(px proxy.Settings, addr string, encrypted bool, overUTP *b
 	if err != nil {
 		return nil, hi, false
 	}
+	defer func() {
+		if e := recover(); e != nil {
+			r.s.oddity("%s: peer not reached, %v", r.name(), recovered(e))
+			raw.Close()
+			c, reached = nil, true
+		}
+	}()
 	*overUTP = isUTP(raw)
 	defer context.AfterFunc(r.ctx, func() { _ = raw.SetDeadline(time.Unix(1, 0)) })()
 	c, hash := raw, r.t.hash

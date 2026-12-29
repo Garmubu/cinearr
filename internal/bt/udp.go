@@ -18,6 +18,7 @@ import (
 
 // udpPort is the open port.
 type udpPort struct {
+	s    *Session
 	conn *net.UDPConn
 	dht  *dht.Server // nil when it is turned off
 	utp  *utp.Socket // same
@@ -37,7 +38,7 @@ func (s *Session) openUDP(cfg Config) *udpPort {
 			return nil
 		}
 	}
-	u := &udpPort{conn: conn}
+	u := &udpPort{s: s, conn: conn}
 	if cfg.DHT {
 		state, _ := os.ReadFile(s.dhtFile())
 		u.dht = dht.New(dht.Options{State: state, Bootstrap: dht.Bootstrap, IPv6: hasIPv6(), Send: u.send, Logf: s.logf})
@@ -79,15 +80,26 @@ func (u *udpPort) read() {
 			continue
 		}
 		fails = 0
-		switch {
-		case n == 0:
-		case buf[0] == 'd': // a dictionary; µTP starts with its version and type
-			if u.dht != nil {
-				u.dht.Handle(buf[:n], from)
-			}
-		case u.utp != nil:
-			u.utp.Handle(buf[:n], from)
+		u.take(buf[:n], from)
+	}
+}
+
+// take gives a packet to the one it is for. As a last resort, an unexpected
+// error costs this packet, not the application.
+func (u *udpPort) take(b []byte, from netip.AddrPort) {
+	defer func() {
+		if e := recover(); e != nil {
+			u.s.oddity("packet left out, unexpected error: %v (%s)", e, origin())
 		}
+	}()
+	switch {
+	case len(b) == 0:
+	case b[0] == 'd': // a dictionary; µTP starts with its version and type
+		if u.dht != nil {
+			u.dht.Handle(b, from)
+		}
+	case u.utp != nil:
+		u.utp.Handle(b, from)
 	}
 }
 

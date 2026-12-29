@@ -97,11 +97,7 @@ func (p *peer) write(b []byte) {
 func (p *peer) readLoop(ctx context.Context, events chan<- event) {
 	var lenBuf [4]byte
 	for {
-		_ = p.conn.SetReadDeadline(time.Now().Add(3 * time.Minute))
-		m, err := readMessage(p.conn, &lenBuf)
-		if err == nil && m.id == msgPiece {
-			err = p.r.s.down.wait(ctx, len(m.payload))
-		}
+		m, err := p.receive(ctx, &lenBuf)
 		select {
 		case events <- event{p: p, m: m, err: err}:
 		case <-ctx.Done():
@@ -117,7 +113,29 @@ func (p *peer) readLoop(ctx context.Context, events chan<- event) {
 	}
 }
 
+// receive waits for the next message.
+func (p *peer) receive(ctx context.Context, buf *[4]byte) (m message, err error) {
+	defer p.survive(&err)
+	_ = p.conn.SetReadDeadline(time.Now().Add(3 * time.Minute))
+	if m, err = readMessage(p.conn, buf); err == nil && m.id == msgPiece {
+		err = p.r.s.down.wait(ctx, len(m.payload))
+	}
+	return m, err
+}
+
+// survive closes the connection of a peer after an unexpected error, instead
+// of ending the application.
+func (p *peer) survive(err *error) {
+	if e := recover(); e != nil {
+		*err = recovered(e)
+		p.r.s.oddity("peer dropped, %v", *err)
+		p.close()
+	}
+}
+
 func (p *peer) writeLoop(ctx context.Context) {
+	var failure error
+	defer p.survive(&failure)
 	keepAlive := time.NewTicker(90 * time.Second)
 	defer keepAlive.Stop()
 	write := func(b []byte) bool {

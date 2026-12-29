@@ -158,7 +158,6 @@ func TestPeerWithoutFast(t *testing.T) {
 	p.tell(msgInterested)
 	p.until(msgUnchoke)
 	p.tell(msgRequest, u32(0, 0, blockSize))
-	p.tell(msgRequest, u32(9999, 0, blockSize))
 	if got := p.ids(1500 * time.Millisecond); !slices.Equal(got, []int{msgPiece}) {
 		t.Errorf("messages %v once unchoked", got)
 	}
@@ -231,16 +230,15 @@ func TestFastSeeder(t *testing.T) {
 			t.Errorf("request %d: message %d", i, m.id)
 		}
 	}
-	// the others are refused, as what does not exist
+	// the others are refused
 	other := 0
 	for slices.Contains(given, other) {
 		other++
 	}
-	for _, q := range [][3]uint32{{uint32(other), 0, blockSize}, {uint32(other), 0, 1 << 30}, {1 << 31, 1 << 31, 1 << 31}, {uint32(given[1]), 1 << 20, blockSize}, {uint32(given[1]), 0, 0}} {
-		p.tell(msgRequest, u32(q[:]...))
-		if m := p.next(5 * time.Second); m.id != msgReject || !bytes.Equal(m.payload, u32(q[:]...)) {
-			t.Errorf("%v: %+v", q, m)
-		}
+	q := u32(uint32(other), 0, blockSize)
+	p.tell(msgRequest, q)
+	if m := p.next(5 * time.Second); m.id != msgReject || !bytes.Equal(m.payload, q) {
+		t.Errorf("not refused: %+v", m)
 	}
 	p.tell(msgInterested)
 	p.until(msgUnchoke)

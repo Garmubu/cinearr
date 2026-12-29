@@ -308,17 +308,28 @@ func (s *Server) Handle(b []byte, from netip.AddrPort) {
 		s.answer(m, from)
 		return
 	}
+	q, doubt := s.answered(&m, from)
+	if q != nil {
+		q.answer <- m
+	}
+	if doubt != nil {
+		s.check(doubt.addr)
+	}
+}
+
+// answered finds the query that a packet answers, nil when there is none.
+// doubt is a node to question again, whose place is asked for.
+func (s *Server) answered(m *message, from netip.AddrPort) (q *query, doubt *node) {
 	if len(m.tid) != 4 {
-		return
+		return nil, nil
 	}
 	s.mu.Lock()
-	q := s.pending[binary.BigEndian.Uint32(m.tid)]
-	if q == nil || q.to != from {
-		s.mu.Unlock()
-		return // not an answer to one of our queries
+	defer s.mu.Unlock()
+	tid := binary.BigEndian.Uint32(m.tid)
+	if q = s.pending[tid]; q == nil || q.to != from {
+		return nil, nil
 	}
-	delete(s.pending, binary.BigEndian.Uint32(m.tid))
-	var doubt *node
+	delete(s.pending, tid)
 	if id, ok := m.id("id"); ok && m.kind == 'r' {
 		f := s.family(from)
 		if !m.ro {
@@ -328,11 +339,7 @@ func (s *Server) Handle(b []byte, from netip.AddrPort) {
 	} else if m.kind == 'r' {
 		m.kind = 'e' // an answer without identifier is not one
 	}
-	s.mu.Unlock()
-	q.answer <- m
-	if doubt != nil {
-		s.check(doubt.addr)
-	}
+	return q, doubt
 }
 
 // vote counts the nodes that agree on our address, and takes an identifier
@@ -376,26 +383,36 @@ func (s *Server) token(ip netip.Addr, secret int) []byte {
 	return h.Sum(nil)[:8]
 }
 
-// answer answers a query. The answer to an address that never proved it is
-// real (a packet can lie about its origin) stays small.
+// answer answers a query.
 func (s *Server) answer(m message, from netip.AddrPort) {
+	a, stranger := s.reply(m, from)
+	if a != nil {
+		_ = s.send(a, from)
+	}
+	if stranger {
+		s.check(from) // in the table once it answers
+	}
+}
+
+// reply is the answer to a query, nil when it has none; stranger: it comes
+// from a node to know. The answer to an address that never proved it is real
+// (a packet can lie about its origin) stays small.
+func (s *Server) reply(m message, from netip.AddrPort) (a map[string]any, stranger bool) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	f := s.family(from)
 	if f == nil || s.closed || !s.allowed(from.Addr()) {
-		s.mu.Unlock()
-		return
+		return nil, false
 	}
-	fail := func(code int, text string) {
-		s.mu.Unlock()
-		_ = s.send(map[string]any{"t": m.tid, "y": "e", "e": []any{code, text}}, from)
+	fail := func(code int, text string) (map[string]any, bool) {
+		return map[string]any{"t": m.tid, "y": "e", "e": []any{code, text}}, false
 	}
 	id, ok := ID{}, false
 	if m.body != nil {
 		id, ok = m.id("id")
 	}
 	if !ok {
-		fail(203, "Protocol Error")
-		return
+		return fail(203, "Protocol Error")
 	}
 	known := f.table.find(id)
 	real := known != nil && known.addr == from
@@ -427,15 +444,13 @@ func (s *Server) answer(m message, from netip.AddrPort) {
 	case "find_node":
 		target, ok := m.id("target")
 		if !ok {
-			fail(203, "Protocol Error")
-			return
+			return fail(203, "Protocol Error")
 		}
 		nodes(target)
 	case "get_peers":
 		hash, ok := m.id("info_hash")
 		if !ok {
-			fail(203, "Protocol Error")
-			return
+			return fail(203, "Protocol Error")
 		}
 		r["token"] = s.token(from.Addr(), 0)
 		limit := maxShown
@@ -452,31 +467,23 @@ func (s *Server) answer(m message, from netip.AddrPort) {
 	case "announce_peer":
 		hash, ok := m.id("info_hash")
 		if !ok {
-			fail(203, "Protocol Error")
-			return
+			return fail(203, "Protocol Error")
 		}
 		if t := m.bytes("token"); !hmac.Equal(t, s.token(from.Addr(), 0)) && !hmac.Equal(t, s.token(from.Addr(), 1)) {
-			fail(203, "Bad Token")
-			return
+			return fail(203, "Bad Token")
 		}
 		port, _ := m.body["port"].(int64)
 		if implied, _ := m.body["implied_port"].(int64); implied == 1 {
 			port = int64(from.Port())
 		}
 		if port <= 0 || port > 65535 {
-			fail(203, "Protocol Error")
-			return
+			return fail(203, "Protocol Error")
 		}
 		s.storeLocked(hash, from.Addr(), uint16(port))
 	default:
-		fail(204, "Method Unknown")
-		return
+		return fail(204, "Method Unknown")
 	}
-	s.mu.Unlock()
-	_ = s.send(map[string]any{"t": m.tid, "y": "r", "r": r, "ip": compactAddr(from)}, from)
-	if known == nil && !m.ro {
-		s.check(from) // in the table once it answers
-	}
+	return map[string]any{"t": m.tid, "y": "r", "r": r, "ip": compactAddr(from)}, known == nil && !m.ro
 }
 
 // peersLocked are the peers announced to us for a torrent.

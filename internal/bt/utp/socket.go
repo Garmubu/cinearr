@@ -141,7 +141,7 @@ func (s *Socket) run() {
 		}
 		now := time.Now()
 		for _, c := range list {
-			c.tick(now)
+			c.guard(func() { c.tick(now) })
 		}
 		select {
 		case <-t.C:
@@ -229,7 +229,7 @@ func (s *Socket) Handle(b []byte, from netip.AddrPort) {
 	s.mu.Unlock()
 	switch {
 	case c != nil:
-		c.handle(h, data)
+		c.guard(func() { c.handle(h, data) })
 	case h.kind == typeSyn:
 		s.received(h, from)
 	case reset: // a connection we no longer have: the other side stops waiting

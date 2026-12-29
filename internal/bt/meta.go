@@ -104,9 +104,14 @@ func ParseTorrent(data []byte) (*Meta, error) {
 	return m, nil
 }
 
-// maxPieceLength bounds the size of a piece kept in memory while it is
-// downloaded.
-const maxPieceLength = 64 << 20
+const (
+	// maxPieceLength bounds the size of a piece kept in memory while it is
+	// downloaded.
+	maxPieceLength = 64 << 20
+	// maxLength bounds the size of a torrent, more than any disk holds: the
+	// sums of the lengths stay far from the limits of the numbers.
+	maxLength = 1 << 50
+)
 
 // ParseInfo reads an info dictionary whose SHA-1 must be hash (the one of a
 // magnet link, or the one computed from a .torrent).
@@ -162,7 +167,7 @@ func ParseInfo(raw []byte, hash [20]byte) (*Meta, error) {
 				segs = append(segs, cleanSegment(string(b)))
 			}
 			length, _ := fm["length"].(int64)
-			if len(segs) < 2 || length < 0 {
+			if len(segs) < 2 || length < 0 || length > maxLength-m.Length {
 				return nil, i18n.New("invalid torrent metadata")
 			}
 			attr, _ := fm["attr"].([]byte)
@@ -171,7 +176,7 @@ func ParseInfo(raw []byte, hash [20]byte) (*Meta, error) {
 		}
 	} else {
 		length, _ := info["length"].(int64)
-		if length < 0 {
+		if length < 0 || length > maxLength {
 			return nil, i18n.New("invalid torrent metadata")
 		}
 		m.Files = []FileEntry{{Path: m.Name, Length: length}}
