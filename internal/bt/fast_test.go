@@ -533,8 +533,10 @@ func TestRemoveWhileDownloading(t *testing.T) {
 	if _, err := a.AddTorrent(data, AddOptions{SavePath: dir}); err != nil {
 		t.Fatal(err)
 	}
-	b := newSession(t, Config{})
 	for i := range 15 {
+		// another client each time: the seeder may still have the connection of
+		// the one before, and calls it back a minute later only
+		b := newSession(t, Config{})
 		dest := t.TempDir()
 		hash, err := b.AddTorrent(data, AddOptions{SavePath: dest})
 		if err != nil {

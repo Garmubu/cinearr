@@ -14,7 +14,7 @@ Never post your settings file or a log exported by other means: they may contain
 
 ## Development setup
 
-You only need **Go 1.23 or newer**. The project has no external dependency.
+You only need **Go 1.26 or newer** (an older one, from 1.21, downloads it by itself). The few modules used are downloaded by the first build.
 
 ```bash
 git clone https://github.com/<you>/cinearr && cd cinearr
@@ -59,7 +59,8 @@ The page that presents Cinearr is in `site/`: `go run ./tools/site` builds it in
 
 ## Ground rules
 
-- **Standard library only**, `CGO_ENABLED=0`, and the six targets must keep building. Put OS-specific code in files with build constraints.
+- **Few dependencies, chosen**: a module replaces code that is hard to maintain or makes a requested feature possible. Ask before adding one, in an issue. It must be pure Go, maintained, under a licence compatible with the GPL-3.0, and bring few other modules; name it in `CREDITS.md`.
+- `CGO_ENABLED=0`, and the six targets must keep building. Put OS-specific code in files with build constraints.
 - **Interface**: plain JavaScript, HTML and CSS in `web/static/`, no framework or build step. The content security policy forbids inline handlers: use `data-act` attributes and the `actions` object (`web/static/js/`, one script per view).
 - **Safety**: never execute a downloaded file; keep the content checks; never log secrets.
 - **Faithful ports**: logic taken from Radarr, Sonarr, Prowlarr or Bazarr keeps its behaviour and its regular expressions (they run on `internal/rx`, a .NET-compatible engine). Mention the source in a comment and in [CREDITS.md](CREDITS.md).

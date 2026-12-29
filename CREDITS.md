@@ -20,6 +20,16 @@ The Cinearr player (`packaging/player`) is made of two unmodified programs: [mpv
 
 Other supported players (not included in the executable; VLC and MPC-HC can be downloaded by Cinearr from their official sites, at the user's request): [VLC](https://www.videolan.org/vlc/) (GPL-2.0, VideoLAN), [MPC-HC](https://github.com/clsid2/mpc-hc) (GPL-3.0), [mpv](https://mpv.io) (GPL-2.0+ / LGPL).
 
+## Modules compiled into Cinearr
+
+Their complete licences are in `THIRD-PARTY-LICENSES.txt`, joined to every published file (`tools/licenses`).
+
+| Module | License | Used for |
+|---|---|---|
+| `Go` | BSD-3-Clause | The language and its standard library |
+
+## Other works
+
 The .NET-compatible regular expression engine (`internal/rx`), the HTML/CSS selector engine (`internal/dom`, replacing AngleSharp) and the YAML reader (`internal/yaml`) were written for Cinearr so that the expressions and definitions above run unchanged.
 
 The presentation page (`site/`) uses the font [Archivo](https://github.com/Omnibus-Type/Archivo) (SIL Open Font License 1.1, `site/fonts/OFL.txt`), which is not part of the application.

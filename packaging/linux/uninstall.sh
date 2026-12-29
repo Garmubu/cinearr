@@ -55,7 +55,7 @@ if [ "$wipe" = yes ]; then
 	esac
 fi
 remove_player
-for f in cinearr update.sh uninstall.sh cinearr.png LICENSE README.md; do
+for f in cinearr update.sh uninstall.sh cinearr.png LICENSE THIRD-PARTY-LICENSES.txt README.md; do
 	rm -f "$dir/$f"
 done
 rmdir "$dir" 2>/dev/null || true

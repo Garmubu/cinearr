@@ -69,6 +69,16 @@ jobs:
         with:
           go-version: stable
       - run: go test -race ./...
+  # the vulnerabilities known in Go and in the modules, when Cinearr uses what
+  # they are about: one found is corrected by a new version of the module or of Go
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
   # macOS on its own: GitHub sometimes has no macOS machine for a long time
   # (the job waits in the queue, then is cancelled). No other job waits for
   # it and it is not a required check of main, so a pull request can be
@@ -160,3 +170,5 @@ jobs:
           test "$(code /)" = 302
           test "$(code /login)" = 200
           docker exec cinearr /usr/local/bin/cinearr -version
+          docker cp cinearr:/usr/share/licenses/cinearr licences
+          test -s licences/LICENSE && test -s licences/THIRD-PARTY-LICENSES.txt

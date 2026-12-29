@@ -1,0 +1,11 @@
+# One pull request a month with the new versions of the Go modules. The security
+# updates come on their own, as soon as they are known.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      go:
+        patterns: ["*"]

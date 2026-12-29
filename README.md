@@ -52,7 +52,7 @@ The **[user guide](docs/guide.md)** explains everything in detail: setup, everyd
 
 ## Contributing
 
-Bug reports, ideas, translations and code are welcome. Cinearr is written in Go with the standard library only: `go build ./cmd/cinearr` is all it takes. See [CONTRIBUTING.md](CONTRIBUTING.md). If you work with an AI coding assistant, [AGENTS.md](AGENTS.md) describes the project for it.
+Bug reports, ideas, translations and code are welcome. Cinearr is written in Go, with few dependencies: `go build ./cmd/cinearr` is all it takes. See [CONTRIBUTING.md](CONTRIBUTING.md). If you work with an AI coding assistant, [AGENTS.md](AGENTS.md) describes the project for it.
 
 ## Credits
 
