@@ -18,6 +18,7 @@ type system struct {
 	root   string
 	target string // root, without its symbolic links
 	skip   func(name string) bool
+	file   func(name string) bool
 	dirs   map[string]int // the folders watched, and the number of files each takes
 	files  int            // the sum of them
 	full   bool
@@ -25,8 +26,8 @@ type system struct {
 }
 
 // New watches the folder root. The folders whose name skip accepts are left out, with
-// what they hold.
-func New(root string, skip func(name string) bool) (*Watcher, error) {
+// what they hold; file is as said for Watcher.
+func New(root string, skip, file func(name string) bool) (*Watcher, error) {
 	target, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return nil, err
@@ -35,7 +36,7 @@ func New(root string, skip func(name string) bool) (*Watcher, error) {
 	if err != nil {
 		return nil, err
 	}
-	w := &Watcher{Ready: make(chan struct{}, 1), system: system{notify: notify, root: root, target: target, skip: skip, dirs: map[string]int{}, ended: make(chan struct{})}}
+	w := &Watcher{Ready: make(chan struct{}, 1), system: system{notify: notify, root: root, target: target, skip: skip, file: file, dirs: map[string]int{}, ended: make(chan struct{})}}
 	w.add(target)
 	go w.run()
 	return w, nil
@@ -68,7 +69,7 @@ func (w *Watcher) run() {
 }
 
 func (w *Watcher) event(e fsnotify.Event) {
-	if e.Op == fsnotify.Chmod {
+	if e.Op == fsnotify.Chmod || e.Op == fsnotify.Write && !w.file(filepath.Base(e.Name)) {
 		return
 	}
 	if e.Has(fsnotify.Remove | fsnotify.Rename) {

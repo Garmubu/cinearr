@@ -18,7 +18,7 @@ func TestLimit(t *testing.T) {
 		write(t, filepath.Join(dir, d, "film.mkv"), "x")
 	}
 	maxFiles = filesOf(dir) + filesOf(filepath.Join(dir, "a"))
-	w, err := New(dir, skip)
+	w, err := New(dir, skip, file)
 	if err != nil {
 		t.Fatal(err)
 	}

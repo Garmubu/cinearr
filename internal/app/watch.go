@@ -189,7 +189,7 @@ func (f *folderWatch) start() {
 		err = errors.New("the folder is empty, its disk may not be connected")
 	}
 	if err == nil {
-		f.watcher, err = watch.New(f.root, func(name string) bool { return skipDir(name, false) })
+		f.watcher, err = watch.New(f.root, func(name string) bool { return skipDir(name, false) }, isLibraryFile)
 	}
 	if err != nil {
 		f.missed = true

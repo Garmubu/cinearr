@@ -1,7 +1,9 @@
 // Package watch tells what changes in a folder and in all those below it, as the
 // system reports it: fsnotify on Linux and macOS, where each folder is watched, and
 // one request for the whole tree on Windows, where a folder that is watched keeps the
-// user from renaming the one above.
+// user from renaming the one above. For the same reason, nothing is looked at on the
+// disk when it changes: Windows refuses to rename a folder while a program looks at
+// what it holds, be it for its attributes only.
 package watch
 
 import (
@@ -21,7 +23,9 @@ var (
 // maxPaths is how many changes wait to be taken: beyond, they are missed.
 const maxPaths = 10_000
 
-// Watcher watches a folder. New starts it.
+// Watcher watches a folder. New starts it, with two functions that judge by the name:
+// skip, the folders to leave out (Windows tells what they hold all the same), and file,
+// the files whose content matters, as what is written in the others is not told.
 type Watcher struct {
 	// Ready receives a value when Take has something to give.
 	Ready chan struct{}
