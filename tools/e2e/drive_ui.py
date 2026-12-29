@@ -910,6 +910,20 @@ with sync_playwright() as p:
         line('Twin Peaks - Episode 8 VOSTFR').locator('button').click(); pg.wait_for_selector('.modal', state='detached')
         assert sent[-1]['release']['title'] == 'Twin Peaks - Episode 8 VOSTFR' and len(sent[-1]['episodes']) == (22 if season else 1), sent[-1]
     pg.unroute('**/grab')
+    # the notes of the tags, for a film and for a season, in every language
+    def open_season():
+        pg.goto(BASE + '#/series/1920'); pg.wait_for_selector('[data-act=season][data-n="2"]'); pg.click('[data-act=season][data-n="2"]')
+        pg.click('[data-act=season-manual]'); away(); pg.wait_for_selector('.modal')
+    for lang in ('en', 'es', 'it', 'de', 'pt', 'pt-br', 'fr'):
+        pg.evaluate(f"setLanguage('{lang}')")
+        want = ['Uploader: group that made this release', 'Download not counted by the site: your ratio does not drop']
+        if lang != 'en':
+            words = json.load(open(f'internal/i18n/locales/{lang}.json')); want = [words[k] for k in want]
+        for search in (open_film, open_season):
+            search(); done(); box('private').click()
+            tags = pg.evaluate("(x) => [...x.querySelectorAll('.tag')].filter((e) => ['CLUB', 'freeleech'].includes(e.textContent)).map((e) => e.title)", line('-CLUB').first.element_handle())
+            assert tags == want, (lang, search.__name__, tags)
+            pg.keyboard.press('Escape')
     # nothing kept: the message, with the box; only private results; nothing discarded
     for i in kept: remove(i['id'])
     sites(right='off'); open_film(); done()
