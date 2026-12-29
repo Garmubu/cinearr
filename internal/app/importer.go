@@ -183,6 +183,7 @@ func (a *App) replaceFile(old *model.MovieFile, dest string, subs []model.Subtit
 	if old == nil || old.Path == dest {
 		return subs
 	}
+	defer a.mine(old.Path)()
 	var kept []model.SubtitleFile
 	oldBase := strings.TrimSuffix(old.Path, filepath.Ext(old.Path))
 	newBase := strings.TrimSuffix(dest, filepath.Ext(dest))
@@ -311,7 +312,9 @@ func (a *App) abandon(d model.Download) {
 		return
 	}
 	for _, p := range d.Placing {
+		done := a.mine(p.To)
 		dropPartial(p)
+		done()
 	}
 }
 

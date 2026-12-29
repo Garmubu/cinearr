@@ -2,10 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -19,10 +22,69 @@ import (
 )
 
 // Library scan (Radarr's and Sonarr's "rescan", Jellyfin's "scan library"):
-// the films and series folders are read at each launch and on demand, so
-// files added, moved or deleted by hand are taken into account. The films
-// folder may hold one folder per film ("Title (Year)/…") or the videos
-// directly; the series folder holds one folder per series.
+// the films and series folders are read at each launch and on demand, and what
+// changes there while Cinearr runs (watch.go), so files added, moved or deleted
+// by hand are taken into account. The films folder may hold one folder per film
+// ("Title (Year)/…") or the videos directly; the series folder holds one folder
+// per series.
+
+// entries are the only films or series of a library folder that a scan reads, by the
+// name of their folder in it, or of their file (pathKey): those that changed
+// (watch.go). nil stands for all of them.
+type entries map[string]bool
+
+// hold reports whether the file p of the folder root is, or was, in one of them.
+func (e entries) hold(root, p string) bool {
+	if e == nil {
+		return true
+	}
+	p, ok := rebase(p, root, root)
+	rel, err := filepath.Rel(root, p)
+	if !ok || err != nil {
+		return false
+	}
+	name, _, inFolder := strings.Cut(pathKey(rel), string(filepath.Separator))
+	if e[name] || inFolder {
+		return e[name]
+	}
+	for changed := range e { // a subtitle of a film that has no folder
+		if strings.HasPrefix(changed, strings.TrimSuffix(name, filepath.Ext(name))+".") {
+			return true
+		}
+	}
+	return false
+}
+
+// unplugged reports whether the library folder root is that of a disk that is not
+// connected: it is there, empty, while the library has files in it. When it held
+// something since Cinearr started, it is the user who emptied it.
+func (a *App) unplugged(root string) bool {
+	if !emptyFolder(root) || a.seenFull(root) {
+		return false
+	}
+	files, _, _ := a.libraryFiles()
+	return slices.ContainsFunc(files, func(p string) bool { return within(p, root) })
+}
+
+// seenFull reports whether the folder root is the one that held something since Cinearr
+// started, and not another one that took its place.
+func (a *App) seenFull(root string) bool {
+	a.mu.Lock()
+	seen := a.folders[root]
+	a.mu.Unlock()
+	fi, err := os.Stat(root)
+	return seen != nil && err == nil && os.SameFile(seen, fi)
+}
+
+func emptyFolder(p string) bool {
+	d, err := os.Open(p)
+	if err != nil {
+		return true
+	}
+	defer d.Close()
+	_, err = d.Readdirnames(1)
+	return errors.Is(err, io.EOF)
+}
 
 // ScanReport sums up the last scan.
 type ScanReport struct {
@@ -107,6 +169,8 @@ func recoveryText(rc safefile.Recovery) (string, []any) {
 }
 
 func (a *App) scanLibrary(ctx context.Context) ScanReport {
+	a.scanning.Lock()
+	defer a.scanning.Unlock()
 	var r ScanReport
 	for _, rc := range a.Store.Recovered() {
 		if rc.File == "library.json" || rc.File == "series.json" {
@@ -116,10 +180,10 @@ func (a *App) scanLibrary(ctx context.Context) ScanReport {
 	}
 	st := a.Store.Settings()
 	if st.LibraryPath != "" {
-		a.scanFilms(ctx, st.LibraryPath, &r)
+		a.scanFilms(ctx, st.LibraryPath, nil, &r)
 	}
 	if st.SeriesPath != "" {
-		a.scanSeries(ctx, st.SeriesPath, &r)
+		a.scanSeries(ctx, st.SeriesPath, nil, &r)
 	}
 	sort.Strings(r.Unknown)
 	return r

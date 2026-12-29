@@ -67,12 +67,13 @@ func TestScanDownloadRejected(t *testing.T) {
 // A language code coming from a provider or a request can never place a
 // subtitle outside the folder of the video.
 func TestSubtitleLanguageTraversal(t *testing.T) {
+	a := testApp(t)
 	dir := t.TempDir()
 	video := filepath.Join(dir, "Films", "Film (2020)", "Film (2020).mkv")
 	touch(t, video)
 	srt := []byte("1\n00:00:01,000 --> 00:00:02,000\nHi\n")
 	for _, lang := range []string{"../../../evil", `..\..\evil`, "fr/../../evil"} {
-		if _, err := writeSubtitle(subtitles.Video{Path: video}, srt, "x.srt", lang, false, false, false); err == nil {
+		if _, err := a.writeSubtitle(subtitles.Video{Path: video}, srt, "x.srt", lang, false, false, false); err == nil {
 			t.Errorf("language %q accepted", lang)
 		}
 	}
@@ -80,7 +81,7 @@ func TestSubtitleLanguageTraversal(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatalf("file written outside the film folder: %v", entries)
 	}
-	sf, err := writeSubtitle(subtitles.Video{Path: video}, srt, "x.srt", "PT_br", false, false, false)
+	sf, err := a.writeSubtitle(subtitles.Video{Path: video}, srt, "x.srt", "PT_br", false, false, false)
 	if err != nil || filepath.Base(sf.Path) != "Film (2020).pt-br.srt" {
 		t.Fatalf("%+v %v", sf, err)
 	}

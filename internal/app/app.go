@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -57,8 +58,12 @@ type App struct {
 	lastRecycle     time.Time           // last cleanup of the recycle bins
 	meta            MetadataReport      // reload of the pages after a language change
 	metaAgain       bool
-	scan            ScanReport // last library scan
-	startScan       bool       // the scan of the launch is done
+	scan            ScanReport             // last library scan
+	scanning        sync.Mutex             // held while the library is read, whole or not
+	folders         map[string]os.FileInfo // the library folders, seen with something in them
+	own             ownFiles
+	second          time.Duration // of the watch of the library
+	startScan       bool          // the scan of the launch is done
 	probeKey        string
 	cs              crossSeeds        // the cross-seed (crossseed.go), idle while it is off
 	playings        map[*playing]bool // open in the Cinearr player
@@ -88,6 +93,8 @@ func New(st *store.Store, logger *log.Logger) *App {
 		imported:   map[string]time.Time{},
 		importing:  map[string]bool{},
 		playings:   map[*playing]bool{},
+		folders:    map[string]os.FileInfo{},
+		second:     time.Second,
 		// in a folder of its own: the backups do not need it
 		discover: tmdb.NewDiscover(filepath.Join(st.Dir(), "cache", "discover.json"), logger.Printf),
 	}
@@ -365,6 +372,12 @@ func (a *App) Run(ctx context.Context) {
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
 	a.resumeImports()
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		watchLibrary(ctx, a.folderWatches())
+	}()
+	defer func() { <-watched }()
 	for {
 		func() {
 			defer diag.Recover("download monitoring")

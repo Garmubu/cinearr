@@ -29,9 +29,11 @@ func (a *App) recycle(paths ...string) {
 		if _, err := os.Lstat(p); err != nil {
 			continue
 		}
+		done := a.mine(p)
 		if a.toBin(p) == "" {
 			_ = os.Remove(p)
 		}
+		done()
 	}
 }
 

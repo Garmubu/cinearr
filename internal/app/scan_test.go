@@ -296,7 +296,7 @@ func TestScanYearOfFolder(t *testing.T) {
 	_ = st.SaveSettings(s)
 	scan := func() ScanReport {
 		var r ScanReport
-		a.scanFilms(context.Background(), films, &r)
+		a.scanFilms(context.Background(), films, nil, &r)
 		return r
 	}
 	rename := func(from, to string) {
