@@ -374,7 +374,7 @@ func (a *App) transfer(v video, dst, mode string, minFree int64) error {
 func (a *App) replace(dst, tmp string) error {
 	bin := ""
 	if fileExists(dst) {
-		bin = a.toBin(dst)
+		bin = a.toBin(dst, a.binFor(dst))
 	}
 	err := os.Rename(tmp, dst)
 	if err == nil {

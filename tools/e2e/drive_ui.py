@@ -427,15 +427,74 @@ with sync_playwright() as p:
     wait_text(pg, '#list-file-state', '1 titre', 20)
     assert 'watchlist.csv' in pg.inner_text('#list-file-state')
 
-    # ---- recycle bin: its content, deletion of a selection, then of everything
+    # ---- recycle bin: films put back in the library, one that is no longer there and
+    #      another version of one that is
     rbin = os.path.join(info['library'], '.cinearr-recycle')
+    movie = lambda id: pg.evaluate("id => fetch('/api/movies').then(r => r.json()).then(l => l.find(m => m.tmdbId === id))", id)
+    def binned(*names):
+        for n in names:
+            d = os.path.join(rbin, '2026-12-03', n.split(' [')[0])
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, n + '.mkv'), 'wb') as f:
+                f.truncate(len(n) << 16)
+        if '#/settings' in pg.url:
+            pg.click('[data-act=set-tab][data-tab=general]'); pg.wait_for_selector('#recycle-box', state='detached')
+        pg.goto(BASE + '#/settings/recycle'); pg.click('[data-act=set-tab][data-tab=recycle]')
+        pg.wait_for_selector('#recycle-box table')
+    assert not movie(603) and not movie(680), 'the films are already in the library'
+    # a film that is no longer in the library: no question
+    binned('Matrix (1999) [Bluray-1080p]')
+    assert pg.is_disabled('#recycle-restore')
+    pg.click('[data-act=recycle-check]'); pg.click('#recycle-restore')
+    wait_text(pg, '#toasts', '1 titre restauré'); wait_text(pg, '#recycle-box', 'La corbeille est vide.')
+    assert not pg.query_selector('.modal')
+    before = movie(603)['file']
+    assert movie(603)['status'] == 'available' and os.path.exists(before['path']), movie(603)
+    binned('Pulp Fiction (1994) [DVD]', 'Pulp Fiction (1994) [Bluray-720p]', 'Matrix (1999) [WEBDL-720p]', 'Nobody Knows It (2003)')
+    pg.click('[data-act=recycle-all]'); pg.click('#recycle-restore')
+    # two versions of the same film: one is chosen
+    pg.wait_for_selector('.modal .version'); pg.wait_for_timeout(250)
+    assert pg.inner_text('.modal h2') == 'Plusieurs versions du même titre' and pg.is_disabled('.modal [data-yes]')
+    assert pg.locator('.modal .version').count() == 2
+    pg.screenshot(path=shots + '29e-recycle-same.png')
+    pg.click('.modal .version:has-text("Bluray-720p") input'); pg.click('.modal [data-yes]')
+    # the film that has another version in the library: both are shown, nothing has moved
+    pg.wait_for_selector('.modal .swap'); pg.wait_for_timeout(250); text = pg.inner_text('.modal')
+    for part in ('Déjà dans la bibliothèque', 'changent de place', 'Matrix (1999)', os.path.basename(before['path']), 'WEBDL-720p', 'Restaurer seulement les autres'):
+        assert part in text, (part, text)
+    assert pg.locator('.modal .swap').count() == 1 and not movie(680)
+    pg.screenshot(path=shots + '29f-recycle-replace.png')
+    pg.click('.modal [data-others]')
+    pg.wait_for_selector('.modal .bad-text'); pg.wait_for_timeout(250); text = pg.inner_text('.modal')
+    assert '1 titre restauré' in text and 'Nobody Knows It' in text and 'identifié' in text, text
+    pg.screenshot(path=shots + '29g-recycle-failed.png')
+    pg.keyboard.press('Escape')
+    assert movie(680)['file']['qualityName'] == 'Bluray-720p', movie(680)
+    assert movie(603)['file'] == before
+    # then the two versions of Matrix change places, twice
+    for name in ('WEBDL-720p', os.path.basename(before['path'])):
+        pg.click(f'#recycle-box tr:has-text("{name}") [data-act=recycle-check]'); pg.click('#recycle-restore')
+        pg.wait_for_selector('.modal .swap'); assert not pg.query_selector('.modal [data-others]')
+        pg.click('.modal [data-yes]'); pg.wait_for_selector('.modal', state='detached')
+        wait_text(pg, '#toasts', '1 titre restauré')
+        assert name in movie(603)['file']['path'], movie(603)
+        pg.wait_for_timeout(200)
+    assert os.path.exists(before['path']) and movie(603)['file']['path'] == before['path']
+    for id in (603, 680):
+        pg.evaluate("id => fetch('/api/movies/' + id + '?files=false', {method: 'DELETE', headers: {'X-Cinearr': '1'}})", id)
+    shutil.rmtree(rbin)
+    for d in ('Matrix (1999)', 'Pulp Fiction (1994)'):
+        shutil.rmtree(os.path.join(info['library'], d))
+
+    # ---- its content, deletion of a selection, then of everything
     old = os.path.join(rbin, '2026-12-01', 'Old Film (1999)', 'Old Film (1999).mkv')
     other = os.path.join(rbin, '2026-12-02', 'Other Film (2001)', 'Other Film (2001).mkv')
     for p, n in [(old, 3 << 20), (old[:-4] + '.fr.srt', 2048), (other, 1 << 20)]:
         os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p, 'wb') as f:
             f.truncate(n)
-    pg.goto(BASE + '#/settings/recycle'); pg.wait_for_selector('#recycle-box table')
+    pg.click('[data-act=set-tab][data-tab=general]'); pg.wait_for_selector('#recycle-box', state='detached')
+    pg.click('[data-act=set-tab][data-tab=recycle]'); pg.wait_for_selector('#recycle-box table')
     assert pg.locator('#recycle-box tbody tr').count() == 2
     assert '2 éléments' in pg.inner_text('#recycle-total'), pg.inner_text('#recycle-total')
     assert '+ 1 fichier associé' in pg.inner_text('#recycle-box'), pg.inner_text('#recycle-box')

@@ -1,7 +1,8 @@
 /* Settings › Recycle bin: what the recycle bins of the films and series
    folders hold (the files removed from the library or replaced by a
-   better release), and their deletion for good before the delay. The
-   content comes from /api/recycle; the items are deleted by their id. */
+   better release), their return to the library, and their deletion for good
+   before the delay. The content comes from /api/recycle; the items are
+   restored and deleted by their id. */
 
 let recycleData = null; // the last listing
 const recycleSel = new Set(); // ids of the ticked items
@@ -35,6 +36,7 @@ function renderRecycle() {
   const kind = (k) => k === 'series' ? t('Series') : t('Films');
   box.innerHTML = `<div class="row wrap" style="margin-bottom:10px"><h2 style="margin:0">${esc(t('Content'))}</h2>
       <span class="muted" id="recycle-total">${esc(plural(b.items.length, '1 item', '{n} items'))} · ${esc(size(b.size))}</span><div class="spacer"></div>
+      <button class="small" data-act="recycle-restore" id="recycle-restore">${ICON.undo}${esc(t('Restore'))}</button>
       <button class="small danger" data-act="recycle-delete" id="recycle-delete"></button>
       <button class="small danger" data-act="recycle-empty">${ICON.trash}${esc(t('Empty the recycle bin'))}</button></div>
     <table><thead><tr><th style="width:28px"><input type="checkbox" data-act="recycle-all" id="recycle-all" aria-label="${esc(t('Select all'))}"></th>
@@ -49,6 +51,7 @@ function renderRecycle() {
 // ticks every item.
 function recycleButtons() {
   const sel = recycleSelected();
+  if ($('#recycle-restore')) $('#recycle-restore').disabled = !sel.length;
   const btn = $('#recycle-delete');
   if (btn) {
     btn.disabled = !sel.length;
@@ -78,6 +81,74 @@ async function recycleRemove(items, all) {
   } catch (e) { fail(e); drawRecycle(); }
 }
 
+// recycleRestore puts items back in the library. The server moves nothing while
+// there is something to choose: one version of a title among several, then what to
+// do with the titles that have a file in the library (replace: those that the user
+// agreed to replace).
+async function recycleRestore(ids, replace = []) {
+  const btn = $('#recycle-restore');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>' + esc(t('Restore'));
+  }
+  try {
+    const res = await api('POST', '/recycle/restore', { ids, replace });
+    if (res.same) chooseVersion(res.same, ids);
+    else if (res.conflicts) confirmReplace(res.conflicts, ids, res.days);
+    else {
+      recycleData = res;
+      recycleSel.clear();
+      const done = plural(res.restored, '1 title restored', '{n} titles restored');
+      if (res.failed) {
+        modal({ title: res.restored ? done : t('Nothing was restored'), body: `<p>${esc(plural(res.failed.length, 'This title could not be restored:', '{n} titles could not be restored:'))}</p>
+          <div class="list">${res.failed.map((f) => `<div><b>${esc(f.title)}</b><div class="bad-text">${esc(cap(f.reason))}</div></div>`).join('')}</div>` });
+      } else toast(done, 'ok');
+      refreshStatus();
+    }
+    renderRecycle();
+  } catch (e) { fail(e); drawRecycle(); }
+}
+
+const versionLine = (v) => `<span class="tag q">${esc(v.quality)}</span> ${esc(size(v.size))}<div class="rel-title muted">${esc(v.name)}</div>`;
+
+// chooseVersion asks for one version of each title of which several are selected.
+function chooseVersion(same, ids) {
+  const m = ask({ title: t('Several versions of the same title'), yes: t('Restore'),
+    body: `<p>${esc(t('Choose the version to restore. The others stay in the recycle bin.'))}</p>
+      <div class="list">${same.map((s, i) => `<div><b>${esc(s.title)}</b>${s.versions.map((v) => `<label class="check version"><input type="radio" name="same-${i}" value="${esc(v.id)}"><span>${versionLine(v)}<span class="muted">${esc(dayDate(v.day))}</span></span></label>`).join('')}</div>`).join('')}</div>`,
+    run: () => {
+      const kept = $$('input:checked', m.body).map((x) => x.value);
+      const all = new Set(same.flatMap((s) => s.versions.map((v) => v.id)));
+      m.close();
+      recycleRestore(ids.filter((id) => !all.has(id) || kept.includes(id)));
+    } });
+  const yes = m.el.querySelector('[data-yes]');
+  yes.disabled = true;
+  m.body.addEventListener('change', () => { yes.disabled = $$('input:checked', m.body).length < same.length; });
+}
+
+// confirmReplace lists the titles that have a file in the library: the two versions
+// change places.
+function confirmReplace(conflicts, ids, days) {
+  const swapped = conflicts.map((c) => c.binned.id);
+  const others = ids.filter((id) => !swapped.includes(id));
+  const n = conflicts.length;
+  const m = modal({ title: t('Already in the library'),
+    body: `<p>${esc(days > 0
+      ? plural(n, 'This title has another version in the library. The two versions change places: the one of the recycle bin goes back to the library, the current one goes to the recycle bin.',
+        'These {n} titles have another version in the library. The two versions change places: the one of the recycle bin goes back to the library, the current one goes to the recycle bin.')
+      : plural(n, 'This title has another version in the library. The one of the recycle bin takes its place.', 'These {n} titles have another version in the library. Those of the recycle bin take their place.'))}</p>
+      ${days > 0 ? '' : `<div class="callout warn">${esc(plural(n, 'The recycle bin is disabled: the current version will be permanently deleted.', 'The recycle bin is disabled: the current versions will be permanently deleted.'))}</div>`}
+      <div class="list">${conflicts.map((c) => `<div class="swap"><b>${esc(c.title)}</b>
+        <dl class="kv"><dt>${esc(t('In library'))}</dt><dd>${c.current.map(versionLine).join('')}${c.left ? `<div class="warn-text">${esc(t('This file also holds {episodes}, which will no longer have a file.', { episodes: c.left }))}</div>` : ''}</dd>
+          <dt>${esc(t('In the recycle bin'))}</dt><dd>${versionLine(c.binned)}</dd></dl></div>`).join('')}</div>`,
+    footer: `<button data-no>${esc(t('Cancel'))}</button>${others.length ? `<button data-others>${esc(t('Restore only the others'))}</button>` : ''}<button class="primary" data-yes>${esc(t('Replace and restore'))}</button>` });
+  const then = (fn) => () => { m.close(); fn(); };
+  m.el.querySelector('[data-no]').onclick = m.close;
+  if (others.length) m.el.querySelector('[data-others]').onclick = then(() => recycleRestore(others));
+  m.el.querySelector('[data-yes]').onclick = then(() => recycleRestore(ids, swapped));
+}
+
 Object.assign(actions, {
   'recycle-check': (el) => {
     if (el.checked) recycleSel.add(el.dataset.id); else recycleSel.delete(el.dataset.id);
@@ -88,6 +159,7 @@ Object.assign(actions, {
     $$('[data-act="recycle-check"]').forEach((c) => { c.checked = el.checked; });
     recycleButtons();
   },
+  'recycle-restore': () => { const sel = recycleSelected(); if (sel.length) recycleRestore(sel.map((it) => it.id)); },
   'recycle-delete': () => { const sel = recycleSelected(); if (sel.length) recycleRemove(sel, false); },
   'recycle-empty': () => { if (recycleData?.items.length) recycleRemove(recycleData.items, true); },
 });

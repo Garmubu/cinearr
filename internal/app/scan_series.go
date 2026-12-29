@@ -40,6 +40,21 @@ func (a *App) identifySeries(ctx context.Context, title string, year int, imdb s
 	return 0, nil
 }
 
+// matchSeries finds the series of the library a name designates (0: none).
+func matchSeries(all []model.Series, title string, year int) (id int) {
+	for _, s := range all {
+		if year > 0 && s.Year > 0 && abs(year-s.Year) > 1 {
+			continue
+		}
+		for _, t := range append([]string{s.Title, s.OriginalTitle, s.EnglishTitle}, s.AlternativeTitles...) {
+			if t != "" && parser.CleanSeriesTitle(t) == parser.CleanSeriesTitle(title) {
+				id = s.TmdbID
+			}
+		}
+	}
+	return id
+}
+
 func (a *App) scanSeries(ctx context.Context, root string, only entries, r *ScanReport) {
 	list, err := os.ReadDir(root)
 	if err != nil {
@@ -63,17 +78,7 @@ func (a *App) scanSeries(ctx context.Context, root string, only entries, r *Scan
 			continue
 		}
 		title, year, imdb, _ := movieName(e.Name())
-		var id int
-		for _, s := range all {
-			if year > 0 && s.Year > 0 && abs(year-s.Year) > 1 {
-				continue
-			}
-			for _, t := range append([]string{s.Title, s.OriginalTitle, s.EnglishTitle}, s.AlternativeTitles...) {
-				if t != "" && parser.CleanSeriesTitle(t) == parser.CleanSeriesTitle(title) {
-					id = s.TmdbID
-				}
-			}
-		}
+		id := matchSeries(all, title, year)
 		if id == 0 {
 			found, err := a.identifySeries(ctx, title, year, imdb)
 			if err != nil {
