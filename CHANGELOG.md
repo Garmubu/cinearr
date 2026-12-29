@@ -19,6 +19,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - **Data files that withstand a power cut**: the settings, the library, the history, the account of the server mode, the torrents of the integrated client and the records of the cross-seed each keep their previous version. When one is damaged, Cinearr starts with its previous version, keeps the damaged file beside it and says so in the history. Damaged settings without a previous version start the setup wizard again, and the torrents of the integrated client are never replaced by an empty list.
 - Server mode: an account that can no longer be read stays closed until `-reset-password` is used.
 - HUNO (hawke-uno) indexer: its releases are found. The rule that cleans their names was not understood.
+- RuTor indexer: the size of its releases is read. Diablo Torrent, eStone and World-In-HD: a login refused by the site is reported as such.
 - The names of the releases are read about twice as fast, and an expression too slow of an indexer definition no longer holds a search: it is left after a second.
 - The licences of the works that Cinearr is built with are joined to every download, in `THIRD-PARTY-LICENSES.txt`.
 

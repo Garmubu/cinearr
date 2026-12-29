@@ -241,12 +241,12 @@ func (t *TVSubtitles) showID(ctx context.Context, v Video) (int, error) {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	links, _ := dom.QuerySelectorAll(dom.Parse(string(body)), `a[href*="tvshow-"]`)
 	for _, a := range links {
-		href, _ := a.Attr("href")
+		href, _ := dom.Attr(a, "href")
 		m := tvsShowRe.FindStringSubmatch(href)
 		if m == nil {
 			continue
 		}
-		text := strings.TrimSpace(a.TextContent())
+		text := strings.TrimSpace(dom.Text(a))
 		year := 0
 		if y := tvsYearsRe.FindStringSubmatch(text); y != nil {
 			year, _ = strconv.Atoi(y[1])
@@ -286,7 +286,7 @@ func (t *TVSubtitles) Search(ctx context.Context, v Video, langs []string) ([]Ca
 		if len(cells) < 2 {
 			continue
 		}
-		num := strings.TrimSpace(cells[0].TextContent())
+		num := strings.TrimSpace(dom.Text(cells[0]))
 		parts := strings.Split(num, "x")
 		if len(parts) != 2 {
 			continue
@@ -295,7 +295,7 @@ func (t *TVSubtitles) Search(ctx context.Context, v Video, langs []string) ([]Ca
 			continue
 		}
 		if a, _ := dom.QuerySelector(cells[1], "a"); a != nil {
-			href, _ := a.Attr("href")
+			href, _ := dom.Attr(a, "href")
 			if m := tvsIDRe.FindStringSubmatch(href); m != nil {
 				episodeID, _ = strconv.Atoi(m[1])
 			}
@@ -311,18 +311,18 @@ func (t *TVSubtitles) Search(ctx context.Context, v Video, langs []string) ([]Ca
 	var out []Candidate
 	subs, _ := dom.QuerySelectorAll(dom.Parse(string(page)), ".subtitlen")
 	for _, s := range subs {
-		link := s.ParentElement()
-		if link == nil || link.Tag != "a" {
+		link := dom.Parent(s)
+		if link == nil || link.Data != "a" {
 			continue
 		}
-		href, _ := link.Attr("href")
+		href, _ := dom.Attr(link, "href")
 		m := tvsIDRe.FindStringSubmatch(href)
 		if m == nil {
 			continue
 		}
 		lang := ""
 		if img, _ := dom.QuerySelector(s, "h5 img"); img != nil {
-			src, _ := img.Attr("src")
+			src, _ := dom.Attr(img, "src")
 			if f := tvsFlagRe.FindStringSubmatch(src); f != nil {
 				lang = f[1]
 				if mapped, ok := tvsLanguages[lang]; ok {
@@ -335,10 +335,10 @@ func (t *TVSubtitles) Search(ctx context.Context, v Video, langs []string) ([]Ca
 		}
 		release := ""
 		if h5, _ := dom.QuerySelector(s, "h5"); h5 != nil {
-			release = strings.TrimSpace(h5.TextContent())
+			release = strings.TrimSpace(dom.Text(h5))
 		}
 		if rip, _ := dom.QuerySelector(s, `p[title="rip"]`); rip != nil {
-			release += " " + strings.TrimSpace(rip.TextContent())
+			release += " " + strings.TrimSpace(dom.Text(rip))
 		}
 		out = append(out, Candidate{Provider: t.Name(), ID: m[1], Release: episodeRelease(v, release), Language: lang,
 			EpisodeMatch: true, ref: m[1]})

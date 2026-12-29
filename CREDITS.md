@@ -28,10 +28,12 @@ Their complete licences are in `THIRD-PARTY-LICENSES.txt`, joined to every publi
 |---|---|---|
 | `Go` | BSD-3-Clause | The language and its standard library |
 | `github.com/dlclark/regexp2/v2` | MIT | The regular expressions of the projects above and of the indexer definitions: a port of the .NET engine they were written for (`internal/rx`) |
+| `golang.org/x/net` | BSD-3-Clause | The reading of the pages of the sites, corrected as in a browser (`internal/dom`) |
+| `github.com/andybalholm/cascadia` | BSD-2-Clause | The CSS selectors of the indexer definitions (`internal/dom`) |
 
 ## Other works
 
-The HTML/CSS selector engine (`internal/dom`, replacing AngleSharp) and the YAML reader (`internal/yaml`) were written for Cinearr so that the definitions above run unchanged.
+The YAML reader (`internal/yaml`) was written for Cinearr so that the definitions above run unchanged.
 
 The presentation page (`site/`) uses the font [Archivo](https://github.com/Omnibus-Type/Archivo) (SIL Open Font License 1.1, `site/fonts/OFL.txt`), which is not part of the application.
 

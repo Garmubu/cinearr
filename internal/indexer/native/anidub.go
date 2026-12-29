@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/net/html"
+
 	"cinearr/internal/dom"
 	"cinearr/internal/i18n"
 	"cinearr/internal/indexer/cardigann"
@@ -138,7 +140,7 @@ func anidubSearch(ctx context.Context, ix *Indexer, q cardigann.Query) ([]model.
 		return nil, err
 	}
 	for _, a := range links {
-		href, _ := a.Attr("href")
+		href, _ := dom.Attr(a, "href")
 		page, err := base.Parse(strings.TrimSpace(href))
 		if err != nil || page.Scheme != "http" && page.Scheme != "https" || slices.Contains(seen, page.String()) {
 			continue
@@ -179,7 +181,7 @@ func anidubParse(ix *Indexer, link, page string, categories []int, now time.Time
 	tabs, _ := dom.QuerySelectorAll(doc, "#tabs .torrent_c > div")
 	var out []model.Release
 	for _, tab := range tabs {
-		id, _ := tab.Attr("id") // torrent_{id}_info
+		id, _ := dom.Attr(tab, "id") // torrent_{id}_info
 		number := strings.ReplaceAll(strings.ReplaceAll(id, "torrent_", ""), "_info", "")
 		if number == "" {
 			continue
@@ -201,7 +203,7 @@ func anidubParse(ix *Indexer, link, page string, categories []int, now time.Time
 
 // anidubQuality is the quality of the block of a torrent (GetQuality).
 func anidubQuality(block *dom.Node) string {
-	id, _ := block.Attr("id")
+	id, _ := dom.Attr(block, "id")
 	switch id = strings.TrimSpace(id); strings.ToLower(id) {
 	case "tv720":
 		return "HDTV 720p"
@@ -223,9 +225,9 @@ func anidubDate(doc *dom.Node, now time.Time) time.Time {
 	const layout = "2-01-2006"
 	moscow := time.FixedZone("MSK", 3*60*60)
 	text := ""
-	if e, _ := dom.QuerySelector(doc, ".story_inf > li:nth-child(2)"); e != nil && len(e.Children) > 0 {
-		if last := e.Children[len(e.Children)-1]; last.Type == dom.TextNode {
-			text = strings.TrimSpace(last.Text)
+	if e, _ := dom.QuerySelector(doc, ".story_inf > li:nth-child(2)"); e != nil {
+		if last := e.LastChild; last != nil && last.Type == html.TextNode {
+			text = strings.TrimSpace(last.Data)
 		}
 	}
 	text = strings.NewReplacer("Вчера", now.In(moscow).AddDate(0, 0, -1).Format(layout), "Сегодня", now.In(moscow).Format(layout)).Replace(text)

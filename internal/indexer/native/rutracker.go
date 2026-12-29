@@ -133,7 +133,7 @@ func rutrackerDownload(ctx context.Context, ix *Indexer, link string) (*cardigan
 	}
 	if strings.Contains(link, "viewtopic.php?t=") {
 		if a, _ := dom.QuerySelector(dom.Parse(string(body)), `table.attach a.magnet-link[href^="magnet:?"]`); a != nil {
-			href, _ := a.Attr("href")
+			href, _ := dom.Attr(a, "href")
 			return &cardigann.DownloadResult{Magnet: href}, nil
 		}
 		return nil, i18n.Errorf("%s: no download link found on the page", ix.Name)

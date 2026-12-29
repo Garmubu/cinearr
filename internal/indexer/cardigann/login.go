@@ -164,24 +164,24 @@ func (ix *Indexer) formLogin(ctx context.Context, vars Vars, hdr http.Header) er
 	pairs := url.Values{}
 	inputs, _ := dom.QuerySelectorAll(form, "input")
 	for _, in := range inputs {
-		name, ok := in.Attr("name")
+		name, ok := dom.Attr(in, "name")
 		if !ok {
 			continue
 		}
-		if _, dis := in.Attr("disabled"); dis {
+		if _, dis := dom.Attr(in, "disabled"); dis {
 			continue
 		}
-		typ, _ := in.Attr("type")
+		typ, _ := dom.Attr(in, "type")
 		typ = strings.ToLower(typ)
 		if typ == "checkbox" || typ == "radio" {
-			if _, checked := in.Attr("checked"); !checked {
+			if _, checked := dom.Attr(in, "checked"); !checked {
 				continue
 			}
 		}
-		v, _ := in.Attr("value")
+		v, _ := dom.Attr(in, "value")
 		pairs.Set(name, v)
 	}
-	submit, _ := form.Attr("action")
+	submit, _ := dom.Attr(form, "action")
 	if login.Submitpath != "" {
 		submit = login.Submitpath
 	}
@@ -196,7 +196,7 @@ func (ix *Indexer) formLogin(ctx context.Context, vars Vars, hdr http.Header) er
 			if el == nil {
 				return i18n.Errorf("%s: login field not found (%s)", ix.Name, in.Key)
 			}
-			key, _ = el.Attr("name")
+			key, _ = dom.Attr(el, "name")
 		}
 		pairs.Set(key, v)
 	}
@@ -476,13 +476,13 @@ func (ix *Indexer) matchSelector(page []byte, sel SelectorField, vars Vars) (str
 	}
 	var v string
 	if sel.Attribute != "" {
-		a, ok := el.Attr(sel.Attribute)
+		a, ok := dom.Attr(el, sel.Attribute)
 		if !ok {
 			return "", fmt.Errorf("attribut %q absent", sel.Attribute)
 		}
 		v = a
 	} else {
-		v = el.TextContent()
+		v = dom.Text(el)
 	}
 	return ApplyFilters(v, sel.Filters, vars)
 }
