@@ -13,6 +13,8 @@ import (
 
 func skip(name string) bool { return strings.HasPrefix(name, ".") }
 
+func file(name string) bool { return filepath.Ext(name) != "" && filepath.Ext(name) != ".nfo" }
+
 // watched starts a watch on a folder that holds the files.
 func watched(t *testing.T, files ...string) (root string, w *Watcher) {
 	t.Helper()
@@ -23,7 +25,7 @@ func watched(t *testing.T, files ...string) (root string, w *Watcher) {
 	for _, f := range files {
 		write(t, filepath.Join(root, f), "x")
 	}
-	w, err := New(root, skip)
+	w, err := New(root, skip, file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,6 +83,14 @@ func TestChanges(t *testing.T) {
 	w.quiet()
 	write(t, at("Film (2010)/Film.mkv"), "more")
 	w.told(t, at("Film (2010)/Film.mkv"))
+	write(t, at("Film (2010)/Film.nfo"), "x")
+	w.told(t, at("Film (2010)/Film.nfo"))
+	w.quiet()
+	write(t, at("Film (2010)/Film.nfo"), "more")
+	time.Sleep(300 * time.Millisecond)
+	if got, err := w.Take(); len(got) > 0 || err != nil {
+		t.Errorf("the content of another file is told: %q, %v", got, err)
+	}
 	must(os.Rename(at("Show/Season 01/S01E01.mkv"), at("Show/Season 01/S01E02.mkv")))
 	w.told(t, at("Show/Season 01/S01E01.mkv"), at("Show/Season 01/S01E02.mkv"))
 	must(os.Remove(at("Show/Season 01/S01E02.mkv")))
@@ -138,7 +148,7 @@ func TestLinkedFolder(t *testing.T) {
 		t.Skip(err) // Windows without the right to
 	}
 	write(t, filepath.Join(target, "Film", "Film.mkv"), "x")
-	w, err := New(link, skip)
+	w, err := New(link, skip, file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +170,7 @@ func TestEnded(t *testing.T) {
 			t.Fatal("the end is not told")
 		}
 	}
-	if _, err := New(root, skip); err == nil {
+	if _, err := New(root, skip, file); err == nil {
 		t.Error("a folder that is not there is watched")
 	}
 }

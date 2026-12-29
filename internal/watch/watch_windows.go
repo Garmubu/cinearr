@@ -13,6 +13,7 @@ import (
 
 type system struct {
 	root    string
+	file    func(name string) bool
 	handle  windows.Handle
 	request windows.Overlapped
 	buffer  []byte
@@ -22,7 +23,7 @@ type system struct {
 
 // New watches the folder root. The second argument is for the other systems: here
 // everything below root is watched.
-func New(root string, _ func(name string) bool) (*Watcher, error) {
+func New(root string, _, file func(name string) bool) (*Watcher, error) {
 	name, err := windows.UTF16PtrFromString(root)
 	if err != nil {
 		return nil, err
@@ -38,7 +39,7 @@ func New(root string, _ func(name string) bool) (*Watcher, error) {
 		_ = windows.CloseHandle(handle)
 		return nil, err
 	}
-	w := &Watcher{Ready: make(chan struct{}, 1), system: system{root: root, handle: handle, buffer: make([]byte, 64<<10), // the most a network folder accepts
+	w := &Watcher{Ready: make(chan struct{}, 1), system: system{root: root, file: file, handle: handle, buffer: make([]byte, 64<<10), // the most a network folder accepts
 		request: windows.Overlapped{HEvent: done}, ended: make(chan struct{})}}
 	if err := w.ask(); err != nil {
 		_ = windows.CloseHandle(handle)
@@ -88,7 +89,8 @@ func (w *Watcher) run() {
 		for at := uint32(0); n > 0; {
 			change := (*windows.FileNotifyInformation)(unsafe.Pointer(&w.buffer[at]))
 			p := filepath.Join(w.root, windows.UTF16ToString(unsafe.Slice(&change.FileName, change.FileNameLength/2)))
-			if change.Action != windows.FILE_ACTION_MODIFIED || !isFolder(p) { // only its date: what changed in it is told too
+			// a folder is modified too, when something is created or deleted in it
+			if change.Action != windows.FILE_ACTION_MODIFIED || w.file(filepath.Base(p)) {
 				w.changed(p)
 			}
 			if change.NextEntryOffset == 0 {
@@ -101,9 +103,4 @@ func (w *Watcher) run() {
 			return
 		}
 	}
-}
-
-func isFolder(p string) bool {
-	fi, err := os.Lstat(p)
-	return err == nil && fi.IsDir()
 }
