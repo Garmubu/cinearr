@@ -285,6 +285,7 @@ func (c *qbittorrent) Torrents(ctx context.Context, hashes []string) ([]Torrent,
 		Progress      float64 `json:"progress"`
 		DlSpeed       int64   `json:"dlspeed"`
 		UpSpeed       int64   `json:"upspeed"`
+		Uploaded      *int64  `json:"uploaded"`
 		ETA           int64   `json:"eta"`
 		State         string  `json:"state"`
 		SavePath      string  `json:"save_path"`
@@ -313,7 +314,7 @@ func (c *qbittorrent) Torrents(ctx context.Context, hashes []string) ([]Torrent,
 		out = append(out, Torrent{
 			Hash: strings.ToUpper(t.Hash), Name: t.Name, Size: t.Size, Progress: t.Progress, DlSpeed: t.DlSpeed, ETA: eta,
 			Seeds: t.NumSeeds, Peers: known(t.NumLeechs), SwarmSeeds: known(t.NumComplete), SwarmPeers: known(t.NumIncomplete),
-			UpSpeed: t.UpSpeed, Status: status, Completed: completed,
+			UpSpeed: t.UpSpeed, Uploaded: given(t.Uploaded), Status: status, Completed: completed,
 			SeedingDone: t.State == "pausedUP" || t.State == "stoppedUP",
 			ContentPath: content, Shared: strings.TrimRight(content, `/\`) == strings.TrimRight(t.SavePath, `/\`),
 			State: t.State, Ratio: known(t.Ratio),

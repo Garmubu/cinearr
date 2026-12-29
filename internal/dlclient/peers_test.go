@@ -121,3 +121,44 @@ func TestPeersAndTrackers(t *testing.T) {
 		})
 	}
 }
+
+// The bytes sent in all: a value, nothing sent, and a client that does not
+// tell. The answer is only given to a request that asks for them.
+func TestUploaded(t *testing.T) {
+	row := func(key string) func(string) string {
+		return func(v string) string {
+			if v != "" {
+				v = `,"` + key + `":` + v
+			}
+			return v
+		}
+	}
+	torrent := `"hash":"` + hashA + `","state":"downloading"`
+	qbit, transmission, deluge := row("uploaded"), row("uploadedEver"), row("total_uploaded")
+	for kind, answer := range map[string]func(v string) [][2]string{
+		QBittorrent: func(v string) [][2]string {
+			return [][2]string{{"auth/login", "Ok."}, {"torrents/info", `[{` + torrent + qbit(v) + `}]`}}
+		},
+		Transmission: func(v string) [][2]string {
+			return [][2]string{{`"uploadedEver"`, `{"result":"success","arguments":{"torrents":[{"hashString":"` + hashA + `"` + transmission(v) + `}]}}`}}
+		},
+		Deluge: func(v string) [][2]string {
+			return [][2]string{{"auth.login", `{"result":true}`}, {"web.connected", `{"result":true}`}, {`"total_uploaded"`, `{"result":{"x":{` + torrent + deluge(v) + `}}}`}}
+		},
+		UTorrent: func(v string) [][2]string {
+			if v == "" {
+				v = "-1" // the list always has its column
+			}
+			return [][2]string{{"token.html", "<html><div id='token' style='display:none;'>TOK</div></html>"},
+				{"list=1", `{"torrents":[["` + hashA + `",201,"Film",10,500,5,` + v + `,250,700,100,60,"",1,2,3,4,65536,1,5]]}`}}
+		},
+	} {
+		for v, want := range map[string]int64{"13314398617": 13314398617, "0": 0, "": Unknown} {
+			cl := New(Settings{Kind: kind, URL: answers(t, answer(v)).URL, Username: "u", Password: "p"})
+			list, err := cl.Torrents(context.Background(), []string{hashA})
+			if err != nil || len(list) != 1 || list[0].Uploaded != want {
+				t.Errorf("%s, %q: %+v %v", kind, v, list, err)
+			}
+		}
+	}
+}

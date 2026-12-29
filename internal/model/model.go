@@ -144,6 +144,7 @@ type Download struct {
 	SwarmSeeds *int     `json:"swarmSeeds,omitempty"`
 	SwarmPeers *int     `json:"swarmPeers,omitempty"`
 	UpSpeed    *int64   `json:"upSpeed,omitempty"`
+	Uploaded   *int64   `json:"uploaded,omitempty"` // in all
 	Ratio      *float64 `json:"ratio,omitempty"`
 	Checked    bool     `json:"checked"` // file list verified for dangerous content
 }

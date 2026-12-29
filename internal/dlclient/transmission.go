@@ -254,6 +254,7 @@ type trTorrent struct {
 	PeersSendingToUs int     `json:"peersSendingToUs"`
 	PeersGetting     int     `json:"peersGettingFromUs"`
 	RateUpload       int64   `json:"rateUpload"`
+	UploadedEver     *int64  `json:"uploadedEver"`
 	UploadRatio      float64 `json:"uploadRatio"` // -1 not available, -2 infinite
 	TrackerStats     []struct {
 		Announce      string `json:"announce"`
@@ -287,7 +288,7 @@ func (c *transmission) Torrents(ctx context.Context, hashes []string) ([]Torrent
 	args := map[string]any{
 		"ids": lower(hashes),
 		"fields": []string{"hashString", "name", "downloadDir", "totalSize", "leftUntilDone", "isFinished", "eta", "status",
-			"error", "errorString", "percentDone", "rateDownload", "peersSendingToUs", "peersGettingFromUs", "rateUpload", "uploadRatio",
+			"error", "errorString", "percentDone", "rateDownload", "peersSendingToUs", "peersGettingFromUs", "rateUpload", "uploadedEver", "uploadRatio",
 			"trackerStats"},
 	}
 	var out struct {
@@ -307,7 +308,7 @@ func (c *transmission) Torrents(ctx context.Context, hashes []string) ([]Torrent
 func (t trTorrent) normalise() Torrent {
 	r := Torrent{
 		Hash: strings.ToUpper(t.HashString), Name: t.Name, Size: t.TotalSize, Progress: t.PercentDone,
-		DlSpeed: t.RateDownload, UpSpeed: t.RateUpload, ETA: t.ETA, Seeds: t.PeersSendingToUs, Peers: t.PeersGetting,
+		DlSpeed: t.RateDownload, UpSpeed: t.RateUpload, Uploaded: given(t.UploadedEver), ETA: t.ETA, Seeds: t.PeersSendingToUs, Peers: t.PeersGetting,
 		SwarmSeeds: Unknown, SwarmPeers: Unknown, Ratio: known(t.UploadRatio), Message: t.ErrorString,
 		// Transmission replaces ':' in names on disk
 		ContentPath: JoinRemote(t.DownloadDir, strings.ReplaceAll(t.Name, ":", "_")),

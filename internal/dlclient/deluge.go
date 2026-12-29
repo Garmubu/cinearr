@@ -295,6 +295,7 @@ type delugeTorrent struct {
 	SavePath      string  `json:"save_path"`
 	TotalSize     int64   `json:"total_size"`
 	TotalDone     int64   `json:"total_done"`
+	TotalUploaded *int64  `json:"total_uploaded"`
 	Ratio         float64 `json:"ratio"`
 	DownloadRate  float64 `json:"download_payload_rate"`
 	UploadRate    float64 `json:"upload_payload_rate"`
@@ -308,7 +309,7 @@ type delugeTorrent struct {
 }
 
 var delugeFields = []string{"hash", "name", "state", "progress", "eta", "message", "is_finished", "save_path", "total_size", "total_done",
-	"ratio", "download_payload_rate", "upload_payload_rate", "num_seeds", "num_peers", "total_seeds", "total_peers", "is_auto_managed",
+	"total_uploaded", "ratio", "download_payload_rate", "upload_payload_rate", "num_seeds", "num_peers", "total_seeds", "total_peers", "is_auto_managed",
 	"stop_at_ratio", "stop_ratio"}
 
 func (c *deluge) Torrents(ctx context.Context, hashes []string) ([]Torrent, error) {
@@ -337,7 +338,7 @@ func (c *deluge) Torrents(ctx context.Context, hashes []string) ([]Torrent, erro
 func (t delugeTorrent) normalise() Torrent {
 	r := Torrent{
 		Hash: strings.ToUpper(t.Hash), Name: t.Name, Size: t.TotalSize, Progress: t.Progress / 100, DlSpeed: int64(t.DownloadRate),
-		UpSpeed: int64(t.UploadRate), ETA: int64(t.ETA), Seeds: t.NumSeeds, Peers: known(t.NumPeers), SwarmSeeds: known(t.TotalSeeds),
+		UpSpeed: int64(t.UploadRate), Uploaded: given(t.TotalUploaded), ETA: int64(t.ETA), Seeds: t.NumSeeds, Peers: known(t.NumPeers), SwarmSeeds: known(t.TotalSeeds),
 		SwarmPeers: known(t.TotalPeers), ContentPath: JoinRemote(t.SavePath, t.Name), State: t.State, Ratio: known(t.Ratio),
 	}
 	if t.State == "Error" {

@@ -126,10 +126,11 @@ type Torrent struct {
 	Seeds    int   // connected seeds
 	// Unknown when the client does not tell them: the connected peers that
 	// are not seeds, the seeds and the other peers its trackers announce,
-	// the upload rate and the upload ratio.
+	// the upload rate, the bytes sent in all and the upload ratio.
 	Peers                  int
 	SwarmSeeds, SwarmPeers int
 	UpSpeed                int64
+	Uploaded               int64
 	Ratio                  float64
 	// Status is one of downloading, stalled, metadata, queued, paused,
 	// completed, error.
@@ -153,6 +154,14 @@ const Unknown = -1
 
 // known is n, or Unknown for any negative value (the clients have several).
 func known[T int | int64 | float64](n T) T { return max(n, Unknown) }
+
+// given is n, or Unknown when it is not in the answer of the client.
+func given(n *int64) int64 {
+	if n == nil {
+		return Unknown
+	}
+	return known(*n)
+}
 
 // File is a file of a torrent.
 type File struct {
