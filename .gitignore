@@ -11,4 +11,7 @@ deploy/docker/.env
 deploy/docker/config/
 deploy/docker/data/
 deploy/docker/qbittorrent/
+
+# programs built at the root by go build
 /cinearr
+/veille-prowlarr
