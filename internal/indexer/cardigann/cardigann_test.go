@@ -266,3 +266,21 @@ func TestSizesAndDates(t *testing.T) {
 		}
 	}
 }
+
+// The rules of the names of HUNO (hawke-uno), whose parentheses are counted with
+// the balancing groups of .NET.
+func TestBalancedParentheses(t *testing.T) {
+	rules := []FilterBlock{
+		{Name: "re_replace", Args: []any{`\(((?>[^()]+|(?<o>)\(|(?<-o>)\))*(?(o)(?!)))(?<!\bHONE)(?<=\s*- [\w]+)\)$`, "$1"}},
+		{Name: "re_replace", Args: []any{`\s*-\s+(\w+)$`, "-$1"}},
+	}
+	for in, want := range map[string]string{
+		"Film (2020) (1080p BluRay x265 10bit AAC 5.1 - Grp)":         "Film (2020) 1080p BluRay x265 10bit AAC 5.1-Grp",
+		"Film (2020) (1080p BluRay x265 (HDR) DTS 5.1 English - Grp)": "Film (2020) 1080p BluRay x265 (HDR) DTS 5.1 English-Grp",
+		"Film (2020) (1080p WEB-DL H265 AAC 2.0 HONE)":                "Film (2020) (1080p WEB-DL H265 AAC 2.0 HONE)",
+	} {
+		if got, err := ApplyFilters(in, rules, nil); err != nil || got != want {
+			t.Errorf("%q: %q, %v", in, got, err)
+		}
+	}
+}

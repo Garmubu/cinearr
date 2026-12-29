@@ -35,7 +35,7 @@ func ApplyFilters(data string, filters []FilterBlock, vars Vars) (string, error)
 				return "", err
 			}
 			if m := re.FindStringMatch(data); m != nil {
-				data = m.GroupNum(1).Value
+				data = rx.Text(m, "1")
 			} else {
 				data = ""
 			}

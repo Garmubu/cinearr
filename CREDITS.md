@@ -27,10 +27,11 @@ Their complete licences are in `THIRD-PARTY-LICENSES.txt`, joined to every publi
 | Module | License | Used for |
 |---|---|---|
 | `Go` | BSD-3-Clause | The language and its standard library |
+| `github.com/dlclark/regexp2/v2` | MIT | The regular expressions of the projects above and of the indexer definitions: a port of the .NET engine they were written for (`internal/rx`) |
 
 ## Other works
 
-The .NET-compatible regular expression engine (`internal/rx`), the HTML/CSS selector engine (`internal/dom`, replacing AngleSharp) and the YAML reader (`internal/yaml`) were written for Cinearr so that the expressions and definitions above run unchanged.
+The HTML/CSS selector engine (`internal/dom`, replacing AngleSharp) and the YAML reader (`internal/yaml`) were written for Cinearr so that the definitions above run unchanged.
 
 The presentation page (`site/`) uses the font [Archivo](https://github.com/Omnibus-Type/Archivo) (SIL Open Font License 1.1, `site/fonts/OFL.txt`), which is not part of the application.
 

@@ -26,18 +26,18 @@ func ParseReleaseGroup(title string) string {
 	title = cleanTorrentSuffixRegex.ReplaceAllString(title, "")
 
 	if m := animeReleaseGroupRegex.FindStringMatch(title); m != nil {
-		return m.Value("subgroup")
+		return rx.Text(m, "subgroup")
 	}
 	title = cleanReleaseGroupRegex.ReplaceAllString(title, "")
 
 	if m := exceptionReleaseGroupRegexExact.LastMatch(title); m != nil {
-		return m.Value("releasegroup")
+		return rx.Text(m, "releasegroup")
 	}
 	if m := exceptionReleaseGroupRegex.LastMatch(title); m != nil {
-		return m.Value("releasegroup")
+		return rx.Text(m, "releasegroup")
 	}
 	if m := releaseGroupRegex.LastMatch(title); m != nil {
-		group := m.Value("releasegroup")
+		group := rx.Text(m, "releasegroup")
 		if _, err := strconv.Atoi(group); err == nil {
 			return ""
 		}
