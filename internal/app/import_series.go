@@ -165,6 +165,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		}
 		dest := filepath.Join(seriesDir, seasonFolder(keys[0].Season), name+quality.Extension(filepath.Base(src)))
 		v := byPath[src]
+		defer a.mine(dest)() // until the end of the import: its subtitles come with it
 		seed, err := a.place(SeriesRef(id), t.Hash, v, dest, first.File)
 		if err != nil {
 			errs = append(errs, err.Error())

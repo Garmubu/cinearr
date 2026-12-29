@@ -69,6 +69,7 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 		name += " [" + q.Name + "]"
 	}
 	dest := filepath.Join(s.LibraryPath, folder, name+quality.Extension(filepath.Base(main.path)))
+	defer a.mine(dest)()
 	hash, err := a.place(MovieRef(id), t.Hash, main, dest, m.File)
 	if err != nil {
 		fail(err.Error(), false)

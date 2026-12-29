@@ -63,6 +63,7 @@ internal/
   store/                persistence as JSON files in the data folder, settings and their migrations, backups
   safefile/             writing of the data files: on the disk before it replaces the old one, previous version (.bak) read when one is damaged
   auth/                 server mode: account, sessions, API key, failed logins
+  watch/                what changes in a folder and below it: fsnotify on macOS and Linux, one request for the whole tree on Windows (a folder watched by itself there keeps the user from renaming the one above); files that a program still writes
   update/               latest release of a channel (stable or beta), version comparison, checked downloads
   desktop/              application window (window_windows.go: ours, drawn by WebView2; window_other.go: a browser), native dialogs, folder picker
   webview2/             WebView2 through COM, without cgo nor DLL; its detection and its silent installation, signature checked
@@ -83,7 +84,8 @@ tools/                  e2e/ (end-to-end harness), licenses/ (licences of the mo
 - `release.go` (fetch, check, send) → `monitor.go` (one loop follows the torrent client) → `importer.go` (`import_movie.go`, `import_series.go`) → `subtitles.go`, `playback.go`, with `media.go` for what both read of a film or an episode.
 - `playing.go`: the Cinearr player while it is open. Its script (`cinearr-ui.lua`) sends messages that start with `cinearr`, about the ids Cinearr gave it, never a path; every other message is ignored. `playing_search.go`: the search of subtitles during the film; the script asks for a search or for the result number n, the providers and their keys stay in Cinearr. `watched.go`: the marks *watched* (`model.Viewing`), by hand or by the player; nothing else may depend on them: no file, download or sharing.
 - `archive.go`: releases in RAR archives (rardecode), read and extracted by the import. A file of an archive has a path made of that of the archive and of its name (`packedPath`): nothing is there on the disk. `internal/rartest` writes archives for the tests.
-- `scan.go` (`scan_movies.go`, `scan_series.go`): reading of the library folders. `folders.go`: folders that are refused.
+- `scan.go` (`scan_movies.go`, `scan_series.go`): reading of the library folders, or of some `entries` of them only. The disk is read before the library is locked. A library folder found empty is that of a disk not connected (`unplugged`): nothing is removed. `folders.go`: folders that are refused.
+- `watch.go`: the two folders watched while Cinearr runs; a film or a series that changed is read once it is quiet. Whatever Cinearr writes, renames or deletes in the library is announced with `App.mine`, so that it is not read again.
 - `recycle.go`, `recycle_bin.go`: the bins are emptied by the ids of the listing, never by a path, and links are never followed.
 - `downloads.go`: rows of the Downloads page. `shares.go`: deletion of the sharing files, never a file of the library (`keeper`).
 - `crossseed.go`, `crossseed_activity.go`: the cross-seed. While the option is off, nothing runs: no request, no file, no entry in the history.

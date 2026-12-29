@@ -93,15 +93,22 @@ func bestMatch(list []tmdb.Summary, title string, year int) int {
 	return 0
 }
 
-func (a *App) scanFilms(ctx context.Context, root string, r *ScanReport) {
-	entries, err := os.ReadDir(root)
+func (a *App) scanFilms(ctx context.Context, root string, only entries, r *ScanReport) {
+	list, err := os.ReadDir(root)
 	if err != nil {
 		r.Errors = append(r.Errors, i18n.Tf("films folder not readable (%s): %v", root, err))
 		return
 	}
+	if a.unplugged(root) {
+		r.Errors = append(r.Errors, i18n.Tf("films folder empty (%s): its disk may not be connected, the library is left as it is", root))
+		return
+	}
 	// one candidate per folder (its main video) and per video at the root
 	var found []video
-	for _, e := range entries {
+	for _, e := range list {
+		if only != nil && !only[pathKey(e.Name())] {
+			continue
+		}
 		p := filepath.Join(root, e.Name())
 		if e.IsDir() {
 			if skipDir(e.Name(), false) || ctx.Err() != nil {
@@ -134,7 +141,7 @@ func (a *App) scanFilms(ctx context.Context, root string, r *ScanReport) {
 	// id was added) goes to that film
 	var moves []relink
 	for _, m := range movies {
-		if m.File == nil || m.Status == model.StatusImporting {
+		if m.File == nil || m.Status == model.StatusImporting || !only.hold(root, m.File.Path) {
 			continue
 		}
 		cur, moved := video{}, false
@@ -159,6 +166,13 @@ func (a *App) scanFilms(ctx context.Context, root string, r *ScanReport) {
 					}
 				})
 				r.Linked++
+			} else if cur.size != m.File.Size { // another file of the same name
+				f := fileFor(cur)
+				a.Store.UpdateMovie(m.TmdbID, func(x *model.Movie) {
+					if x.File != nil && x.File.Path == cur.path {
+						x.File.Size, x.File.Embedded, x.File.TracksRead = f.Size, f.Embedded, f.TracksRead
+					}
+				})
 			}
 			continue
 		}
@@ -254,7 +268,7 @@ func (a *App) scanFilms(ctx context.Context, root string, r *ScanReport) {
 
 	// subtitles added by hand next to the videos
 	for _, m := range a.Store.Movies() {
-		if m.File == nil {
+		if m.File == nil || !only.hold(root, m.File.Path) {
 			continue
 		}
 		subs, n := sideSubtitles(m.File.Path, m.Subtitles)

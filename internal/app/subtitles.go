@@ -65,7 +65,7 @@ func (a *App) saveSubtitle(ctx context.Context, c subtitles.Candidate, v subtitl
 		subtitles.Failed(ctx, c.Provider, err)
 		return model.SubtitleFile{}, err
 	}
-	sf, err := writeSubtitle(v, data, "", c.Language, c.HI, c.Forced, true)
+	sf, err := a.writeSubtitle(v, data, "", c.Language, c.HI, c.Forced, true)
 	if err != nil {
 		return sf, err
 	}
@@ -81,7 +81,7 @@ var subtitleExts = map[string]bool{".srt": true, ".ass": true, ".ssa": true, ".v
 // name is the original file name when known. With detect, the language
 // read in the text replaces a different one given by the site (a site may
 // label an English subtitle as French).
-func writeSubtitle(v subtitles.Video, data []byte, name, lang string, hi, forced, detect bool) (model.SubtitleFile, error) {
+func (a *App) writeSubtitle(v subtitles.Video, data []byte, name, lang string, hi, forced, detect bool) (model.SubtitleFile, error) {
 	content, ext, err := subtitles.ExtractSubtitleFor(data, v.Season, v.Episode)
 	if err != nil {
 		return model.SubtitleFile{}, err
@@ -110,6 +110,7 @@ func writeSubtitle(v subtitles.Video, data []byte, name, lang string, hi, forced
 	if filepath.Dir(path) != filepath.Dir(v.Path) {
 		return model.SubtitleFile{}, i18n.Errorf("invalid subtitle file name: %s", filepath.Base(path))
 	}
+	defer a.mine(path)()
 	if err := os.WriteFile(path, content, 0o644); err != nil {
 		return model.SubtitleFile{}, err
 	}
@@ -127,7 +128,7 @@ func (a *App) ImportSubtitle(r Ref, data []byte, name, lang string) error {
 	if err != nil {
 		return err
 	}
-	sf, err := writeSubtitle(v, data, name, lang, false, false, false)
+	sf, err := a.writeSubtitle(v, data, name, lang, false, false, false)
 	if err != nil {
 		return err
 	}
