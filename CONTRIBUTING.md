@@ -10,6 +10,8 @@ If you work with an AI coding assistant, it will find the project guide in [AGEN
 2. Click **Export a diagnostic**: the zip contains the log, the version, the system, the settings, the library and the history, with passwords, keys, cookies and passkeys hidden.
 3. Open an issue describing what you did, what you expected and what happened, and attach the zip.
 
+A security problem is not reported in an issue, but in private: see [SECURITY.md](SECURITY.md).
+
 Never post your settings file or a log exported by other means: they may contain credentials.
 
 ## Development setup
