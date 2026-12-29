@@ -245,6 +245,7 @@ func TestInstalledPlayerResume(t *testing.T) {
 	}
 	c, wait := start(dir, true)
 	property(t, c, "duration", func(d float64) bool { return d > 200 })
+	property(t, c, "time-pos", func(p float64) bool { return p >= 0 }) // no seek before the first picture
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	if _, err := c.Command(ctx, "seek", 100, "absolute", "exact"); err != nil {

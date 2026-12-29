@@ -219,12 +219,16 @@ func TestFastSeeder(t *testing.T) {
 		t.Errorf("given %v, want %v", given, want)
 	}
 	// a piece of the set comes although we are choked, once
-	p.tell(msgRequest, u32(uint32(given[0]), 0, blockSize))
-	if m := p.until(msgPiece); int(binary.BigEndian.Uint32(m.payload)) != given[0] {
+	allowed := given[0]
+	if allowed == pieces-1 { // the last one is shorter
+		allowed = given[1]
+	}
+	p.tell(msgRequest, u32(uint32(allowed), 0, blockSize))
+	if m := p.until(msgPiece); int(binary.BigEndian.Uint32(m.payload)) != allowed {
 		t.Error("another piece")
 	}
 	for i := range 3 {
-		p.tell(msgRequest, u32(uint32(given[0]), 0, blockSize))
+		p.tell(msgRequest, u32(uint32(allowed), 0, blockSize))
 		m := p.next(5 * time.Second)
 		if i == 0 && m.id != msgPiece || i > 0 && m.id != msgReject { // 32 KiB in a piece
 			t.Errorf("request %d: message %d", i, m.id)
