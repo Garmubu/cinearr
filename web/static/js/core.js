@@ -208,6 +208,7 @@ function statusBadge(m) {
     if (st && st !== 'downloading' && DL_STATE()[st]) { label = DL_STATE()[st]; cls = st === 'error' ? 'failed' : 'wanted'; }
     label += ' ' + Math.floor((m.download.progress || 0) * 100) + ' %';
   }
+  if (m.status === 'importing' && m.download?.extracting) label = t('Extracting…');
   return `<span class="badge ${esc(cls)}">${esc(label)}</span>`;
 }
 const KIND = () => ({ added: t('added'), grabbed: t('grabbed'), imported: t('imported'), upgraded: t('upgraded'), failed: t('failed'), blocked: t('blocked'),

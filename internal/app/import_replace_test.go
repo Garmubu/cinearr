@@ -147,7 +147,7 @@ func TestReplaceNotRenamed(t *testing.T) {
 		write(t, filepath.Join(dest, "file"), nil) // a folder has the name: no file can take it
 		src := filepath.Join(d.dir, mode+".mkv")
 		touch(t, src)
-		if err := d.transfer(src, dest, mode, 0); err == nil {
+		if err := d.transfer(video{path: src}, dest, mode, 0); err == nil {
 			t.Errorf("%s: no error", mode)
 		}
 		if !fileExists(src) || fileExists(dest+partialExt) || !fileExists(filepath.Join(dest, "file")) {

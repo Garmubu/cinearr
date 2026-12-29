@@ -139,7 +139,7 @@ func (a *App) scanFilms(ctx context.Context, root string, r *ScanReport) {
 		}
 		cur, moved := video{}, false
 		if fi, err := os.Stat(m.File.Path); err == nil {
-			cur = video{m.File.Path, fi.Size()}
+			cur = video{path: m.File.Path, size: fi.Size()}
 		} else if vs := byName[strings.ToLower(filepath.Base(m.File.Path))]; len(vs) == 1 {
 			cur, moved = vs[0], true
 		}

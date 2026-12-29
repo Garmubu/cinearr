@@ -11,8 +11,8 @@ const dlDetail = {}; // "hash/tab" → { at, list, error }: files and trackers
 let dlSort = null; // { key, desc }, null: the default order
 try { dlSort = JSON.parse(localStorage.getItem('cinearr.downloads.sort')); } catch (e) { /* the default order */ }
 
-const DL_STATES = () => ({ ...DL_STATE(), importing: t('Importing'), checking: t('Checking the files'), seeding: t('Seeding') });
-const DL_TAG = { downloading: 'q', metadata: 'q', checking: 'q', importing: 'q', stalled: 'warn', paused: 'warn', seeding: 'g', error: 'r' };
+const DL_STATES = () => ({ ...DL_STATE(), importing: t('Importing'), extracting: t('Extracting…'), checking: t('Checking the files'), seeding: t('Seeding') });
+const DL_TAG = { downloading: 'q', metadata: 'q', checking: 'q', importing: 'q', extracting: 'q', stalled: 'warn', paused: 'warn', seeding: 'g', error: 'r' };
 const MIB = 1 << 20;
 
 // dlGroup is the filter a torrent belongs to: exactly one, besides "all".
@@ -53,7 +53,7 @@ const DL_COLUMNS = () => [
   { key: 'indexer', title: t('Indexer'), value: (x) => (x.indexer ? x.indexer.toLocaleLowerCase() : null), cell: (x) => (x.indexer ? `<div class="dl-site" title="${esc(x.indexer)}">${esc(x.indexer)}</div>` : NONE) },
 ];
 
-const dlLeft = (x) => !['seeding', 'completed', 'importing'].includes(x.state) && x.progress < 1;
+const dlLeft = (x) => !['seeding', 'completed', 'importing', 'extracting'].includes(x.state) && x.progress < 1;
 function dlEta(x) {
   if (!dlLeft(x)) return NONE;
   const s = eta(x.eta);

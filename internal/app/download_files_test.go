@@ -32,7 +32,7 @@ func TestDownloadRules(t *testing.T) {
 		{"a program of macOS", []string{film, "Setup.app/Contents/MacOS/Setup"}, "potentially dangerous file: Setup.app", nil},
 		{"a refused extension", []string{film, "Ad.wmv"}, "file with an extension refused in the settings: Ad.wmv", nil},
 		{"an archive beside", []string{film, "Extras.7z", "Extras.part1.rar", "Extras.zst"}, "", []string{".mkv"}},
-		{"an archive alone", []string{"Serie.S01E01.rar", "Serie.S01E01.r00"}, "archive", nil},
+		{"an archive alone", []string{"Serie.S01E01.7z"}, "archive", nil},
 		{"the parts of an archive", []string{"Serie.S01E01.mkv.001", "Serie.S01E01.mkv.002"}, "archive", nil},
 		{"a disc image beside", []string{film, "Bonus.iso", "Bonus.img"}, "", []string{".mkv"}},
 		{"a disc image alone", []string{"Serie.S01E01.iso"}, "no video file", nil},

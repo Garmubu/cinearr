@@ -36,7 +36,10 @@ func TestParseAndInspect(t *testing.T) {
 	}{
 		{"executable", []File{{"m/Movie.2020.1080p.mkv.exe", 3 << 20}}},
 		{"shortcut", []File{{"m/Movie.mkv", 4 << 30}, {"m/Play.lnk", 900}}},
-		{"archive only", []File{{"m/Movie.rar", 4 << 30}}},
+		{"archive only", []File{{"m/Movie.zip", 4 << 30}}},
+		{"RAR archive without its first volume", []File{{"m/Movie.r00", 4 << 30}, {"m/Movie.r01", 4 << 30}}},
+		{"small RAR archive", []File{{"m/Movie.part1.rar", 20 << 20}, {"m/Movie.part2.rar", 20 << 20}}},
+		{"RAR archive and program", []File{{"m/Movie.rar", 4 << 30}, {"m/unpack.exe", 900}}},
 		{"tiny video", []File{{"m/Movie.mkv", 10 << 20}}},
 		{"script", []File{{"m/Movie.mkv", 4 << 30}, {"m/codec.vbs", 900}}},
 	}
@@ -44,6 +47,21 @@ func TestParseAndInspect(t *testing.T) {
 		if r := Inspect(c.files, nil); r.OK {
 			t.Errorf("%s accepted", c.name)
 		}
+	}
+	// a video in RAR archives, with its sample beside
+	for _, files := range [][]File{
+		{{"m/grp-movie.rar", 50 << 20}, {"m/grp-movie.r00", 50 << 20}, {"m/grp-movie.nfo", 900}, {"m/Sample/grp-movie-s.mkv", 60 << 20}},
+		{{"m/Movie.part01.rar", 30 << 20}, {"m/Movie.part02.rar", 30 << 20}, {"m/movie-sample.mkv", 40 << 20}},
+	} {
+		if r := Inspect(files, nil); !r.OK || !r.Archived {
+			t.Errorf("RAR archives refused: %+v", r)
+		}
+		if r := Inspect(files, []string{".rar"}); r.OK {
+			t.Error("accepted with .rar refused by the user")
+		}
+	}
+	if r := Inspect([]File{{"m/Movie.mkv", 4 << 30}, {"m/Extras.rar", 1 << 30}}, nil); !r.OK || r.Archived {
+		t.Errorf("a video beside an archive: %+v", r)
 	}
 	// extensions refused by the user (Sonarr's rejected extensions)
 	withISO := []File{{"m/Movie.mkv", 4 << 30}, {"m/Bonus.iso", 700 << 20}}
@@ -106,7 +124,7 @@ func TestArchiveMessageTranslated(t *testing.T) {
 	defer i18n.SetLanguage("en")
 	for _, lang := range []string{"en", "fr", "es", "it", "de"} {
 		i18n.SetLanguage(lang)
-		r := Inspect([]File{{"m/Movie.rar", 4 << 30}}, nil)
+		r := Inspect([]File{{"m/Movie.zip", 4 << 30}}, nil)
 		want := i18n.T("no video: the content is an archive (often a password trap)")
 		if len(r.Problems) != 1 || r.Problems[0] != want {
 			t.Errorf("%s: %v", lang, r.Problems)

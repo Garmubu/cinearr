@@ -29,7 +29,7 @@ type TorrentRow struct {
 	Movie  int    `json:"movie,omitempty"`
 	Series int    `json:"series,omitempty"`
 
-	State      string   `json:"state"` // those of bt, and importing
+	State      string   `json:"state"` // those of bt, importing and extracting
 	Queue      int      `json:"queue,omitempty"`
 	Size       int64    `json:"size"`
 	Progress   float64  `json:"progress"`
@@ -112,6 +112,9 @@ func (a *App) Downloads() DownloadsView {
 		if importing {
 			r.State = "importing"
 		}
+		if importing && d.Extracting {
+			r.State = "extracting"
+		}
 		at[r.Hash] = len(out.Torrents)
 		out.Torrents = append(out.Torrents, r)
 	}
@@ -163,7 +166,7 @@ func (a *App) Downloads() DownloadsView {
 
 // integrated fills a row with what the integrated client knows.
 func (r *TorrentRow) integrated(t bt.Status) {
-	if r.State != "importing" {
+	if r.State != "importing" && r.State != "extracting" {
 		r.State = t.State
 	}
 	peers := t.Peers - t.Seeds

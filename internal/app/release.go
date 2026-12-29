@@ -129,7 +129,7 @@ func (a *App) send(ctx context.Context, r Ref, rel model.Release) (*model.Downlo
 		}
 		dl.Hash = info.InfoHash
 		dl.Size = info.Size
-		dl.Checked = true
+		dl.Checked, dl.Archived = true, rep.Archived
 		name := cleanFileName(rel.Title) + ".torrent"
 		if err := dc.Add(ctx, dlclient.AddRequest{File: res.Torrent, FileName: name, Hash: info.InfoHash, Tag: r.tag(), Labels: labels, Private: private}); err != nil {
 			return nil, err

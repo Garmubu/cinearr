@@ -23,17 +23,17 @@ func TestImportFreeSpace(t *testing.T) {
 	}
 	a := testApp(t)
 	huge := int64(1) << 62
-	err := a.transfer(src, filepath.Join(lib, "a.mkv"), "copy", huge)
+	err := a.transfer(video{path: src}, filepath.Join(lib, "a.mkv"), "copy", huge)
 	if err == nil || !strings.Contains(err.Error(), "free space") {
 		t.Fatalf("copy with no room: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(lib, "a.mkv.partial")); !os.IsNotExist(err) {
 		t.Fatal("partial file left")
 	}
-	if err := a.transfer(src, filepath.Join(lib, "b.mkv"), "copy", 100<<20); err != nil {
+	if err := a.transfer(video{path: src}, filepath.Join(lib, "b.mkv"), "copy", 100<<20); err != nil {
 		t.Fatalf("normal copy: %v", err)
 	}
-	if err := a.transfer(src, filepath.Join(lib, "c.mkv"), "hardlink", huge); err != nil {
+	if err := a.transfer(video{path: src}, filepath.Join(lib, "c.mkv"), "hardlink", huge); err != nil {
 		t.Fatalf("hard link checked for space: %v", err)
 	}
 	if usableSpace(lib, 0) <= 0 || usableSpace(lib, 1<<40) != 1 || usableSpace("", 100) != 0 {
