@@ -19,6 +19,7 @@ import (
 	"cinearr/internal/bt/portmap"
 	"cinearr/internal/i18n"
 	"cinearr/internal/proxy"
+	"cinearr/internal/safefile"
 	"cinearr/internal/torrent"
 )
 
@@ -182,6 +183,10 @@ type Session struct {
 	logf   func(format string, args ...any)
 	peerID [20]byte
 
+	saving    sync.Mutex // one writing of state at a time, in order
+	state     *safefile.File
+	recovered *safefile.Recovery // state could not be read
+
 	mu        sync.Mutex
 	cfg       Config
 	port      int
@@ -207,7 +212,7 @@ type Session struct {
 
 // NewSession prepares the client; Start loads its torrents and starts it.
 func NewSession(dir string, logf func(format string, args ...any)) *Session {
-	s := &Session{dir: dir, logf: logf, torrents: map[[20]byte]*Torrent{}, wake: make(chan struct{}, 1),
+	s := &Session{dir: dir, state: safefile.New(filepath.Join(dir, "state.json")), logf: logf, torrents: map[[20]byte]*Torrent{}, wake: make(chan struct{}, 1),
 		moved: make(chan struct{}), quit: make(chan struct{}), loopDone: make(chan struct{})}
 	s.router = portmap.New(filepath.Join(dir, "router.json"), logf, s.portMoved)
 	copy(s.peerID[:], "-CI0700-")
@@ -307,7 +312,7 @@ func (s *Session) Close() {
 		}
 	}
 	s.closeUDP(udp)
-	s.save()
+	s.write(s.state.WriteBoth) // the last word: the previous version is of no use
 	<-router
 }
 
@@ -703,7 +708,7 @@ func (s *Session) add(m *Meta, link string, trackers []string, o AddOptions) (st
 	if err := os.MkdirAll(s.dir, 0o755); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(s.dir, m.HexHash()+".torrent"), m.TorrentFile(), 0o644); err != nil {
+	if err := safefile.Write(filepath.Join(s.dir, m.HexHash()+".torrent"), m.TorrentFile()); err != nil {
 		return "", err
 	}
 	return s.addTorrent(&Torrent{hash: m.Hash, name: m.Name, magnet: link, trackers: trackers, meta: m}, o)
@@ -1031,7 +1036,11 @@ type savedTorrent struct {
 	Public      bool      `json:"public,omitempty"`
 }
 
-func (s *Session) save() {
+func (s *Session) save() { s.write(s.state.Write) }
+
+func (s *Session) write(write func([]byte) error) {
+	s.saving.Lock()
+	defer s.saving.Unlock()
 	s.mu.Lock()
 	list := make([]savedTorrent, 0, len(s.torrents))
 	for _, t := range s.torrents {
@@ -1045,32 +1054,39 @@ func (s *Session) save() {
 	s.savedAt = time.Now()
 	s.mu.Unlock()
 	sort.Slice(list, func(i, j int) bool { return list[i].Order < list[j].Order })
+	if len(list) == 0 && s.state.Damaged() {
+		return // a list that could not be read is not replaced by an empty one
+	}
 	data, err := json.MarshalIndent(list, "", " ")
+	if err == nil {
+		err = write(data)
+	}
 	if err != nil {
-		return
-	}
-	tmp := filepath.Join(s.dir, "state.json.tmp")
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		s.logf("[bt] state not saved: %v", err)
-		return
-	}
-	if err := os.Rename(tmp, filepath.Join(s.dir, "state.json")); err != nil {
 		s.logf("[bt] state not saved: %v", err)
 	}
 }
 
+// Recovered tells that the list of the torrents could not be read when the
+// client started, and what it goes on with (nil: it was).
+func (s *Session) Recovered() *safefile.Recovery {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.recovered
+}
+
 func (s *Session) load() {
-	data, err := os.ReadFile(filepath.Join(s.dir, "state.json"))
-	if err != nil {
-		return
-	}
-	var list []savedTorrent
-	if err := json.Unmarshal(data, &list); err != nil {
-		s.logf("[bt] state not read: %v", err)
-		return
+	_ = os.Chmod(filepath.Join(s.dir, "state.json"), 0o600) // readable by others with an earlier version
+	list, r, err := safefile.ReadList[savedTorrent](s.state)
+	if r != nil {
+		r.File = filepath.Base(s.dir) + "/" + r.File
+		if err != nil && r.Kept > 0 {
+			r.Aside = s.state.SetAside()
+			defer s.save()
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.recovered = r
 	for _, v := range list {
 		h, err := parseHash(v.Hash)
 		if err != nil {
@@ -1082,7 +1098,9 @@ func (s *Session) load() {
 			seedingDone: v.SeedingDone, manualSeed: v.ManualSeed, sequential: v.Sequential, seedOnly: v.SeedOnly, order: v.Order,
 			uploaded: v.Uploaded, downloaded: v.Downloaded, seedSeconds: v.SeedSeconds, err: v.Error, labels: v.Labels,
 			private: v.Private, public: v.Public}
-		if b, err := os.ReadFile(filepath.Join(s.dir, v.Hash+".torrent")); err == nil {
+		file := filepath.Join(s.dir, v.Hash+".torrent")
+		_ = os.Chmod(file, 0o600) // it may hold a passkey
+		if b, err := os.ReadFile(file); err == nil {
 			if m, err := ParseTorrent(b); err == nil && m.Hash == h {
 				t.meta = m
 				if len(t.have) != (m.NumPieces()+7)/8 {

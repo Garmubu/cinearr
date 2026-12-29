@@ -10,6 +10,7 @@ import (
 
 	"cinearr/internal/bt/dht"
 	"cinearr/internal/bt/utp"
+	"cinearr/internal/safefile"
 )
 
 // The UDP port of the client: the DHT and the connections in µTP. It has the
@@ -123,10 +124,7 @@ func (s *Session) saveDHT(u *udpPort) {
 	if u.dht == nil {
 		return
 	}
-	tmp := s.dhtFile() + ".tmp"
-	if os.WriteFile(tmp, u.dht.State(), 0o644) == nil {
-		_ = os.Rename(tmp, s.dhtFile())
-	}
+	_ = safefile.Write(s.dhtFile(), u.dht.State())
 }
 
 // port is the number of the open port.

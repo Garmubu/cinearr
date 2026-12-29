@@ -3,18 +3,19 @@
 package store
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"sync"
-	"time"
 
 	"cinearr/internal/decision"
+	"cinearr/internal/diag"
 	"cinearr/internal/model"
+	"cinearr/internal/safefile"
 )
 
 // Store holds the persisted state.
@@ -27,7 +28,9 @@ type Store struct {
 	blocklist []model.BlocklistEntry
 	history   []model.HistoryEvent
 	lists     map[string]model.ListState // import lists, by id
-	recovered []Recovery                 // data files that could not be read at startup
+	files     map[string]*safefile.File  // the data files, by name
+	unsaved   map[string]bool            // those whose last change could not be written
+	recovered []safefile.Recovery        // those that could not be read at startup
 }
 
 // DataDir returns the data folder: "data" next to the executable when it
@@ -55,126 +58,111 @@ func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, settings: Defaults(), movies: map[int]*model.Movie{}, series: map[int]*model.Series{}}
-	if err := readJSON(filepath.Join(dir, "settings.json"), &s.settings); errors.Is(err, os.ErrNotExist) {
-		s.settings = FirstRun() // new installation
-	} else if err != nil {
-		return nil, err
+	s := &Store{dir: dir, movies: map[int]*model.Movie{}, series: map[int]*model.Series{}, files: map[string]*safefile.File{}, unsaved: map[string]bool{}}
+	r, err := s.file("settings.json").Read(func(b []byte) error {
+		v := Defaults()
+		if err := json.Unmarshal(b, &v); err != nil {
+			return err
+		}
+		s.settings = v
+		return nil
+	})
+	var unreachable *fs.PathError
+	switch {
+	case errors.As(err, &unreachable) && r != nil:
+		return nil, err // no right to read them: they are perhaps not damaged
+	case err != nil:
+		s.settings = FirstRun() // new installation, or damaged settings
 	}
 	s.settings.migrate()
 	if s.settings.Profile.Allowed == nil {
 		s.settings.Profile = decision.DefaultProfile()
 	}
-	// an unreadable library does not stop Cinearr: the damaged file is set
-	// aside, the entries still readable are kept and the scan of the
-	// launch rebuilds the rest from the films and series folders
-	var movies []*model.Movie
-	s.note(readList(dir, "library.json", &movies))
-	for _, m := range movies {
+	s.note("settings.json", r, err, func() any { return s.settings })
+	// an unreadable library does not stop Cinearr: without a previous version,
+	// the entries still readable are kept and the scan of the launch rebuilds
+	// the rest from the films and series folders
+	for _, m := range readList[*model.Movie](s, "library.json") {
 		if m != nil && m.TmdbID != 0 {
 			s.movies[m.TmdbID] = m
 		}
 	}
-	var series []*model.Series
-	s.note(readList(dir, "series.json", &series))
-	for _, x := range series {
+	for _, x := range readList[*model.Series](s, "series.json") {
 		if x != nil && x.TmdbID != 0 {
 			s.series[x.TmdbID] = x
 		}
 	}
-	s.note(readList(dir, "blocklist.json", &s.blocklist))
-	s.note(readList(dir, "history.json", &s.history))
+	s.blocklist = readList[model.BlocklistEntry](s, "blocklist.json")
+	s.history = readList[model.HistoryEvent](s, "history.json")
 	// the state of the import lists is only a memory of the syncs: a file
 	// that cannot be read starts again empty
-	if err := readJSON(filepath.Join(dir, "lists.json"), &s.lists); err != nil || s.lists == nil {
+	r, err = safefile.ReadJSON(s.file("lists.json"), &s.lists)
+	if s.lists == nil {
 		s.lists = map[string]model.ListState{}
 	}
+	s.note("lists.json", r, err, func() any { return s.lists })
 	return s, nil
 }
 
-// Recovery describes a data file that could not be read at startup.
-type Recovery struct {
-	File  string // "library.json", "series.json", …
-	Err   string // why it could not be read
-	Kept  int    // entries still readable, kept
-	Aside string // name of the damaged copy kept in the data folder ("" if none)
-}
-
 // Recovered lists the data files that could not be read at startup.
-func (s *Store) Recovered() []Recovery {
+func (s *Store) Recovered() []safefile.Recovery {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return slices.Clone(s.recovered)
 }
 
-func (s *Store) note(r *Recovery) {
-	if r != nil {
-		s.recovered = append(s.recovered, *r)
-	}
+// readList reads a data file that is a list. Damaged, without a previous version,
+// it goes on with the entries that can still be read.
+func readList[T any](s *Store, name string) []T {
+	list, r, err := safefile.ReadList[T](s.file(name))
+	s.note(name, r, err, func() any { return append([]T{}, list...) })
+	return list
 }
 
-// readList reads a JSON array. A file that cannot be read or decoded is
-// set aside ("<name>.unreadable-<date>") and the elements decoded before
-// the damaged part are kept.
-func readList[T any](dir, name string, out *[]T) *Recovery {
-	path := filepath.Join(dir, name)
-	b, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+// note remembers that the data file name could not be read. Without a previous
+// version, it is set aside and replaced by what the store goes on with.
+func (s *Store) note(name string, r *safefile.Recovery, err error, now func() any) {
+	if r == nil {
+		return
 	}
-	if err == nil {
-		if err = json.Unmarshal(b, out); err == nil {
-			return nil
-		}
-		*out = salvage[T](b)
+	if err != nil {
+		r.Aside = s.file(name).SetAside()
+		_ = s.save(name, now())
 	}
-	r := &Recovery{File: name, Err: err.Error(), Kept: len(*out)}
-	aside := path + ".unreadable-" + time.Now().Format("20060102-150405")
-	if os.Rename(path, aside) == nil || (b != nil && os.WriteFile(aside, b, 0o600) == nil) {
-		r.Aside = filepath.Base(aside)
-	}
-	return r
-}
-
-// salvage decodes the elements of a damaged JSON array up to the first
-// one that cannot be read.
-func salvage[T any](b []byte) []T {
-	dec := json.NewDecoder(bytes.NewReader(b))
-	if t, err := dec.Token(); err != nil || t != json.Delim('[') {
-		return nil
-	}
-	var out []T
-	for dec.More() {
-		var v T
-		if dec.Decode(&v) != nil {
-			break
-		}
-		out = append(out, v)
-	}
-	return out
+	s.recovered = append(s.recovered, *r)
 }
 
 // Dir returns the data folder.
 func (s *Store) Dir() string { return s.dir }
 
-func readJSON(path string, v any) error {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return err
+func (s *Store) file(name string) *safefile.File {
+	f := s.files[name]
+	if f == nil {
+		f = safefile.New(filepath.Join(s.dir, name))
+		s.files[name] = f
 	}
-	return json.Unmarshal(b, v)
+	return f
 }
 
-func writeJSON(path string, v any) error {
+// save writes a data file. What could not be written stays in memory, and is
+// written with the next change: the log tells it, once.
+func (s *Store) save(name string, v any) error {
+	return s.write(name, v, (*safefile.File).Write)
+}
+
+func (s *Store) write(name string, v any, write func(*safefile.File, []byte) error) error {
 	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
+	if err == nil {
+		err = write(s.file(name), b)
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
+	if (err != nil) != s.unsaved[name] {
+		if s.unsaved[name] = err != nil; err != nil {
+			diag.Printf("[store] %s not saved: %v", name, err)
+		} else {
+			diag.Printf("[store] %s saved again", name)
+		}
 	}
-	return os.Rename(tmp, path)
+	return err
 }
 
 // Settings returns a copy of the settings.
@@ -193,28 +181,32 @@ func (s *Store) SaveSettings(v Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.settings = v
-	return writeJSON(filepath.Join(s.dir, "settings.json"), v)
+	return s.save("settings.json", v)
 }
 
 // Reset returns to a first-run state: default settings (the setup wizard
 // starts again), no indexers, empty history and blocklist, and empty lists
 // of films and series. No file on disk is touched: the films and series
-// of the folders chosen in the wizard are read again afterwards.
+// of the folders chosen in the wizard are read again afterwards. Nothing is
+// left of the settings, their previous version included.
 func (s *Store) Reset() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.settings = FirstRun()
-	if err := writeJSON(filepath.Join(s.dir, "settings.json"), s.settings); err != nil {
-		return err
-	}
 	s.history, s.blocklist, s.lists = nil, nil, map[string]model.ListState{}
-	_ = writeJSON(filepath.Join(s.dir, "history.json"), []model.HistoryEvent{})
-	_ = writeJSON(filepath.Join(s.dir, "lists.json"), s.lists)
-	_ = writeJSON(filepath.Join(s.dir, "blocklist.json"), []model.BlocklistEntry{})
-	s.movies = map[int]*model.Movie{}
-	s.series = map[int]*model.Series{}
-	if err := s.saveMoviesLocked(); err != nil {
+	s.movies, s.series = map[int]*model.Movie{}, map[int]*model.Series{}
+	if err := s.write("settings.json", s.settings, (*safefile.File).WriteBoth); err != nil {
 		return err
 	}
-	return s.saveSeriesLocked()
+	damaged, _ := filepath.Glob(filepath.Join(s.dir, "settings.json"+safefile.Aside+"*"))
+	for _, p := range damaged {
+		_ = os.Remove(p)
+	}
+	var failed error
+	for name, empty := range map[string]any{"history.json": []any{}, "blocklist.json": []any{}, "lists.json": s.lists, "library.json": []any{}, "series.json": []any{}} {
+		if err := s.write(name, empty, (*safefile.File).WriteBoth); err != nil {
+			failed = err
+		}
+	}
+	return failed
 }

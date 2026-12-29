@@ -15,7 +15,7 @@ import (
 	"cinearr/internal/model"
 	"cinearr/internal/parser"
 	"cinearr/internal/quality"
-	"cinearr/internal/store"
+	"cinearr/internal/safefile"
 )
 
 // Library scan (Radarr's and Sonarr's "rescan", Jellyfin's "scan library"):
@@ -74,25 +74,36 @@ func (a *App) StartScan() bool {
 	return true
 }
 
-// reportRecovery records the data files that could not be read at
-// startup (see store.Open): the library ones are rebuilt by the scan.
-func (a *App) reportRecovery() {
-	for _, rc := range a.Store.Recovered() {
-		a.Log.Printf("[store] %s could not be read: %s", rc.File, diag.RedactText(rc.Err))
-		if rc.File == "library.json" || rc.File == "series.json" {
-			f, args := recoveryText(rc)
-			a.record(model.HistoryEvent{Kind: "warning"}, f, args...)
-		}
+// ReportRecovery records in the history a data file that could not be read (nil:
+// it was).
+func (a *App) ReportRecovery(rc *safefile.Recovery) {
+	if rc == nil {
+		return
 	}
+	a.Log.Printf("[store] %s could not be read: %s", rc.File, diag.RedactText(rc.Err))
+	f, args := recoveryText(*rc)
+	a.record(model.HistoryEvent{Kind: "warning"}, f, args...)
 }
 
-// recoveryText explains a damaged library file, for the history and the
-// report of the scan.
-func recoveryText(rc store.Recovery) (string, []any) {
-	if rc.Aside != "" {
+// recoveryText tells what became of a damaged data file, for the history and,
+// for the library, the report of the scan that rebuilds it.
+func recoveryText(rc safefile.Recovery) (string, []any) {
+	library := rc.File == "library.json" || rc.File == "series.json"
+	switch {
+	case rc.Previous && rc.Aside != "":
+		return "%s could not be read: its previous version is used (damaged file kept as %s)", []any{rc.File, rc.Aside}
+	case rc.Previous:
+		return "%s could not be read: its previous version is used", []any{rc.File}
+	case library && rc.Aside != "":
 		return "%s could not be read: %d entries recovered, the rest is rebuilt from the folders (damaged file kept as %s)", []any{rc.File, rc.Kept, rc.Aside}
+	case library:
+		return "%s could not be read: %d entries recovered, the rest is rebuilt from the folders", []any{rc.File, rc.Kept}
+	case rc.File == "settings.json" && rc.Aside != "":
+		return "%s could not be read: the setup wizard starts again (damaged file kept as %s)", []any{rc.File, rc.Aside}
+	case rc.Aside != "":
+		return "%s could not be read: %d entries recovered (damaged file kept as %s)", []any{rc.File, rc.Kept, rc.Aside}
 	}
-	return "%s could not be read: %d entries recovered, the rest is rebuilt from the folders", []any{rc.File, rc.Kept}
+	return "%s could not be read", []any{rc.File}
 }
 
 func (a *App) scanLibrary(ctx context.Context) ScanReport {
