@@ -1,109 +1,175 @@
 {
- "anidex": {
+ "engine": {
   "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/Anidex.cs"
+   "src/NzbDrone.Core/Indexers/Definitions/Cardigann"
   ],
-  "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
- },
- "anidub": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/Anidub.cs"
+  "files": [
+   "internal/indexer/cardigann"
   ],
   "ported_from": "0317c7b22fd784744c7663fdbaaa629a0cd316d3"
  },
- "avistaz": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/Avistaz",
-   "src/NzbDrone.Core/Indexers/Definitions/AvistaZ.cs",
-   "src/NzbDrone.Core/Indexers/Definitions/PrivateHD.cs",
-   "src/NzbDrone.Core/Indexers/Definitions/CinemaZ.cs",
-   "src/NzbDrone.Core/Indexers/Definitions/ExoticaZ.cs",
-   "src/NzbDrone.Core/Indexers/Definitions/AnimeZ.cs"
-  ],
-  "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
- },
- "beyondhd": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/BeyondHD.cs"
-  ],
-  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
- },
- "broadcasthenet": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/BroadcastheNet"
-  ],
-  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
- },
- "filelist": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/FileList"
-  ],
-  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
- },
- "hdbits": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/HDBits"
-  ],
-  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
- },
- "iptorrents": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/IPTorrents.cs"
-  ],
-  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
- },
- "knaben": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/Knaben.cs"
-  ],
-  "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
- },
- "passthepopcorn": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/PassThePopcorn"
-  ],
-  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
- },
- "rutracker": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/RuTracker.cs"
-  ],
-  "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
- },
- "subsplease": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/SubsPlease.cs"
-  ],
-  "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
- },
- "toloka": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/Toloka.cs"
-  ],
-  "ported_from": "0317c7b22fd784744c7663fdbaaa629a0cd316d3"
- },
- "torrentday": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/TorrentDay.cs"
-  ],
-  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
- },
- "torrentscsv": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/TorrentsCSV.cs"
-  ],
-  "ported_from": "0317c7b22fd784744c7663fdbaaa629a0cd316d3"
- },
- "uniotaku": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/Uniotaku.cs"
-  ],
-  "ported_from": "0317c7b22fd784744c7663fdbaaa629a0cd316d3"
- },
- "xthor": {
-  "paths": [
-   "src/NzbDrone.Core/Indexers/Definitions/Xthor"
-  ],
-  "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+ "ignored": {},
+ "indexers": {
+  "anidex": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/Anidex.cs"
+   ],
+   "files": [
+    "internal/indexer/native/anidex.go"
+   ],
+   "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
+  },
+  "anidub": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/Anidub.cs"
+   ],
+   "files": [
+    "internal/indexer/native/anidub.go"
+   ],
+   "ported_from": "0317c7b22fd784744c7663fdbaaa629a0cd316d3"
+  },
+  "avistaz": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/Avistaz",
+    "src/NzbDrone.Core/Indexers/Definitions/AvistaZ.cs",
+    "src/NzbDrone.Core/Indexers/Definitions/PrivateHD.cs",
+    "src/NzbDrone.Core/Indexers/Definitions/CinemaZ.cs",
+    "src/NzbDrone.Core/Indexers/Definitions/ExoticaZ.cs",
+    "src/NzbDrone.Core/Indexers/Definitions/AnimeZ.cs"
+   ],
+   "files": [
+    "internal/indexer/native/avistaz.go"
+   ],
+   "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
+  },
+  "beyondhd": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/BeyondHD.cs"
+   ],
+   "files": [
+    "internal/indexer/native/beyondhd.go"
+   ],
+   "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+  },
+  "broadcasthenet": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/BroadcastheNet"
+   ],
+   "files": [
+    "internal/indexer/native/btn.go"
+   ],
+   "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+  },
+  "filelist": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/FileList"
+   ],
+   "files": [
+    "internal/indexer/native/filelist.go"
+   ],
+   "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+  },
+  "hdbits": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/HDBits"
+   ],
+   "files": [
+    "internal/indexer/native/hdbits.go"
+   ],
+   "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+  },
+  "iptorrents": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/IPTorrents.cs"
+   ],
+   "files": [
+    "internal/indexer/native/iptorrents.go"
+   ],
+   "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+  },
+  "knaben": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/Knaben.cs"
+   ],
+   "files": [
+    "internal/indexer/native/knaben.go"
+   ],
+   "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
+  },
+  "passthepopcorn": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/PassThePopcorn"
+   ],
+   "files": [
+    "internal/indexer/native/ptp.go"
+   ],
+   "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+  },
+  "rutracker": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/RuTracker.cs"
+   ],
+   "files": [
+    "internal/indexer/native/rutracker.go",
+    "internal/indexer/native/rutracker_categories.go",
+    "internal/indexer/native/rutracker_title.go"
+   ],
+   "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
+  },
+  "subsplease": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/SubsPlease.cs"
+   ],
+   "files": [
+    "internal/indexer/native/subsplease.go"
+   ],
+   "ported_from": "3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792"
+  },
+  "toloka": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/Toloka.cs"
+   ],
+   "files": [
+    "internal/indexer/native/toloka.go",
+    "internal/indexer/native/toloka_categories.go"
+   ],
+   "ported_from": "0317c7b22fd784744c7663fdbaaa629a0cd316d3"
+  },
+  "torrentday": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/TorrentDay.cs"
+   ],
+   "files": [
+    "internal/indexer/native/torrentday.go"
+   ],
+   "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+  },
+  "torrentscsv": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/TorrentsCSV.cs"
+   ],
+   "files": [
+    "internal/indexer/native/torrentscsv.go"
+   ],
+   "ported_from": "0317c7b22fd784744c7663fdbaaa629a0cd316d3"
+  },
+  "uniotaku": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/Uniotaku.cs"
+   ],
+   "files": [
+    "internal/indexer/native/uniotaku.go"
+   ],
+   "ported_from": "0317c7b22fd784744c7663fdbaaa629a0cd316d3"
+  },
+  "xthor": {
+   "paths": [
+    "src/NzbDrone.Core/Indexers/Definitions/Xthor"
+   ],
+   "files": [
+    "internal/indexer/native/xthor.go"
+   ],
+   "ported_from": "51c6aab6474b4c24578b015a620e46743ea5d78b"
+  }
  }
 }
