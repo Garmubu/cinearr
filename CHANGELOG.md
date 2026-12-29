@@ -20,6 +20,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - Server mode: an account that can no longer be read stays closed until `-reset-password` is used.
 - HUNO (hawke-uno) indexer: its releases are found. The rule that cleans their names was not understood.
 - RuTor indexer: the size of its releases is read. Diablo Torrent, eStone and World-In-HD: a login refused by the site is reported as such.
+- Magnetissimo and Marine Tracker indexers: their definitions are read to the end. They were cut at a quotation mark, which left Magnetissimo without its search.
 - The names of the releases are read about twice as fast, and an expression too slow of an indexer definition no longer holds a search: it is left after a second.
 - The licences of the works that Cinearr is built with are joined to every download, in `THIRD-PARTY-LICENSES.txt`.
 
