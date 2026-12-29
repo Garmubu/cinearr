@@ -15,8 +15,7 @@ on:
     paths:
       - site/**
       - tools/site/**
-      - docs/screenshots/manual-search.png
-      - docs/screenshots/downloads.png
+      - docs/screenshots/**
       - web/static/icon.svg
       - packaging/icons/icon-512.png
       - internal/i18n/i18n.go
