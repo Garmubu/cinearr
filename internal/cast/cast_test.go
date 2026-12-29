@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
@@ -19,6 +20,7 @@ import (
 
 	"cinearr/internal/cast"
 	"cinearr/internal/cast/casttest"
+	"cinearr/internal/diag"
 	"cinearr/internal/mediainfo"
 )
 
@@ -88,7 +90,7 @@ func TestSearch(t *testing.T) {
 	if len(list) != 1 || list[0].ID != "uuid:tv" || list[0].Name != "Salon & co" || list[0].Model != "Maker TV 1" {
 		t.Errorf("devices: %+v", list)
 	}
-	cast.System.Addresses = func() ([]netip.Addr, error) { return nil, nil }
+	cast.System.Addresses = func() ([]netip.Addr, []net.Interface, error) { return nil, nil, nil }
 	if err := cast.Search(t.Context(), nil); !errors.Is(err, cast.ErrNoNetwork) {
 		t.Errorf("without a network: %v", err)
 	}
@@ -339,6 +341,48 @@ func TestServer(t *testing.T) {
 	if r, err := other.Get(video); err == nil {
 		r.Body.Close()
 		t.Errorf("another computer is answered: %s", r.Status)
+	}
+}
+
+// TestDetailedLog: what the devices say is in the detailed log, without the address of the
+// video.
+func TestDetailedLog(t *testing.T) {
+	transport, dir := http.DefaultTransport, t.TempDir()
+	_, closeLog := diag.Setup(dir, true)
+	defer func() {
+		diag.SetDebug(false)
+		http.DefaultTransport = transport
+		_ = debug.SetCrashOutput(nil, debug.CrashOptions{})
+		closeLog()
+	}()
+	tv, chromecast := &casttest.Television{}, &casttest.Chromecast{}
+	if err := errors.Join(tv.Start(), chromecast.Start()); err != nil {
+		t.Fatal(err)
+	}
+	old := cast.System
+	defer func() { cast.System = old; tv.Off(); chromecast.Off() }()
+	var b []byte
+	for says, on := range map[string]cast.Network{`"Salon & co": playing`: tv.Network(), "MEDIA_STATUS": chromecast.Network()} {
+		cast.System = on
+		p, err := search(t)[0].Play(t.Context(), film(t, usual))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = until(t, p, func(cast.Status) bool {
+			b, _ = os.ReadFile(filepath.Join(dir, diag.LogFile))
+			return bytes.Contains(b, []byte(says))
+		})
+		if err != nil {
+			t.Error(err)
+		}
+		p.Close()
+	}
+	at, _, _, _, _ := tv.Given()
+	load, _, _ := chromecast.Given()
+	for _, video := range []string{at, load["media"].(map[string]any)["contentId"].(string)} {
+		if key := strings.Split(video, "/")[3]; len(key) != 32 || bytes.Contains(b, []byte(key)) {
+			t.Errorf("the key %q is in the log", key)
+		}
 	}
 }
 

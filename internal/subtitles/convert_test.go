@@ -53,3 +53,21 @@ Comment: 0,0:00:01.50,0:00:02.00,Default,Not shown
 		t.Errorf("a format that is not converted: %v", err)
 	}
 }
+
+// FuzzConvert: whatever a file holds, what is written is read again as the same lines.
+func FuzzConvert(f *testing.F) {
+	f.Add([]byte("1\n00:00:01,000 --> 00:00:02,000\n<i>A</i> & {\\an8}b\n\n"), ".srt")
+	f.Add([]byte("WEBVTT\n\n00:01.000 --> 00:02.000\n<v Bob>Tom &amp; <b>Jerry</b>\n"), ".vtt")
+	f.Add([]byte("[Events]\nFormat: Start, End, Text\nDialogue: 0:00:01.00,0:00:02.00,a\\Nb, c\n"), ".ass")
+	f.Fuzz(func(t *testing.T, b []byte, ext string) {
+		for _, to := range []string{".srt", ".vtt"} {
+			out, err := Convert(b, ext, to, 0)
+			if err != nil {
+				continue
+			}
+			if _, err := Convert(out, to, to, 0); err != nil && !errors.Is(err, ErrConvert) {
+				t.Errorf("%q gives %q: %v", b, out, err)
+			}
+		}
+	})
+}

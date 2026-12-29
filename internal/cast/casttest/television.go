@@ -1,5 +1,5 @@
 // Package casttest has devices for the tests of internal/cast, on the loopback address: a
-// DLNA television.
+// DLNA television, and a Chromecast.
 package casttest
 
 import (
@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
@@ -84,15 +83,11 @@ func (t *Television) Off() {
 	_ = t.ssdp.Close()
 }
 
-// Network is that of a computer that is next to the television, where the time flies.
-func (t *Television) Network() cast.Network {
-	return cast.Network{
-		Addresses: func() ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil },
-		SSDP:      t.ssdp.LocalAddr().String(),
-		Near:      func(a netip.Addr) bool { return a.IsLoopback() },
-		Second:    30 * time.Millisecond,
-	}
-}
+// Network is that of a computer next to the television, without a Chromecast.
+func (t *Television) Network() cast.Network { return Together(t, nil) }
+
+// client is what the devices read a video with.
+var client = &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
 
 // Do changes the television while it runs.
 func (t *Television) Do(change func()) {
@@ -268,7 +263,7 @@ func (t *Television) open(uri, didl string) {
 		}
 		r.Header.Set("Range", "bytes=0-")
 		r.Header.Set("getcontentFeatures.dlna.org", "1")
-		resp, err := http.DefaultClient.Do(r)
+		resp, err := client.Do(r)
 		if err != nil {
 			return nil, nil
 		}

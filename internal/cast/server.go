@@ -90,12 +90,22 @@ func (l only) Accept() (net.Conn, error) {
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	key, name, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
-	if subtle.ConstantTimeCompare([]byte(key), []byte(s.media.key)) != 1 || r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if subtle.ConstantTimeCompare([]byte(key), []byte(s.media.key)) != 1 ||
+		r.Method != http.MethodGet && r.Method != http.MethodHead && (r.Method != http.MethodOptions || !s.media.page) {
 		http.NotFound(w, r)
 		return
 	}
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
+	if s.media.page { // that of the player of a Chromecast, which is a site of Google
+		h.Set("Access-Control-Allow-Origin", "*")
+		h.Set("Access-Control-Allow-Headers", "Range, Content-Type, Accept-Encoding")
+		h.Set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges")
+	}
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	switch name, _, _ = strings.Cut(name, "."); {
 	case name == videoName:
 		if !s.asked.Swap(true) {

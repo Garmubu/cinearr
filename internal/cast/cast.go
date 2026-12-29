@@ -24,6 +24,7 @@ type Device struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Model string `json:"model"`
+	Kind  string `json:"kind"` // DLNA or Chromecast
 
 	addr   netip.Addr
 	remote remote
@@ -65,8 +66,9 @@ type Status struct {
 
 // remote is the remote control of a device, made for its protocol.
 type remote interface {
-	// prepare tells how to give a video of this format to the device.
-	prepare(ctx context.Context, f mediainfo.Format) served
+	// prepare tells how to give a video of this format to the device; a NotRead is an
+	// error known beforehand.
+	prepare(ctx context.Context, f mediainfo.Format) (served, error)
 	// load gives the device the addresses of a video and of its subtitle, and starts it.
 	load(ctx context.Context, m media) error
 	pause(ctx context.Context) error
@@ -85,12 +87,13 @@ type served struct {
 	mime      string // type of the video
 	features  string // what DLNA says of it besides
 	subtitles string // extension of the subtitles
+	page      bool   // a page of the web reads it: it has to be allowed to
 }
 
 // Search asks the network for its devices, during a few seconds, and gives each to found
 // when it is known.
 func Search(ctx context.Context, found func(Device)) error {
-	from, err := System.Addresses()
+	from, on, err := System.Addresses()
 	if err != nil {
 		return err
 	}
@@ -98,11 +101,23 @@ func Search(ctx context.Context, found func(Device)) error {
 		return ErrNoNetwork
 	}
 	var mu sync.Mutex
-	return searchDLNA(ctx, from, func(d Device) {
+	one := func(d Device) {
 		mu.Lock()
 		defer mu.Unlock()
 		found(d)
-	})
+	}
+	var wg sync.WaitGroup
+	var dlna, chromecasts error
+	wg.Go(func() { dlna = searchDLNA(ctx, from, one) })
+	wg.Go(func() { chromecasts = searchChromecasts(ctx, on, one) })
+	wg.Wait()
+	if err := errors.Join(dlna, chromecasts); err != nil {
+		diag.Printf("[television] search: %v", err)
+	}
+	if dlna != nil && chromecasts != nil {
+		return dlna
+	}
+	return nil
 }
 
 // media is a video as a device is given it.
@@ -175,10 +190,12 @@ type Playback struct {
 
 // Play starts a video on the device. The server of the playback runs until Close.
 func (d Device) Play(ctx context.Context, v Video) (*Playback, error) {
-	how := d.remote.prepare(ctx, v.Format)
+	how, err := d.remote.prepare(ctx, v.Format)
+	if err != nil {
+		return nil, err
+	}
 	var text []byte
 	if v.Subtitle != nil {
-		var err error
 		if text, err = subtitles.Convert(v.Subtitle.Text, v.Subtitle.Ext, how.subtitles, v.Subtitle.Delay); err != nil {
 			return nil, err
 		}

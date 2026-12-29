@@ -1,6 +1,7 @@
 package cast
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -9,14 +10,19 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/hashicorp/mdns"
 )
 
 // Network is what the search and the devices use of the network; the tests replace it.
 type Network struct {
-	// Addresses are those of this computer on the networks where devices are searched.
-	Addresses func() ([]netip.Addr, error)
-	// SSDP is where the DLNA devices listen.
+	// Addresses are those of this computer on the networks where devices are searched,
+	// and its interfaces there.
+	Addresses func() ([]netip.Addr, []net.Interface, error)
+	// SSDP is where the DLNA devices listen, and MDNS asks for the Chromecasts of a
+	// network.
 	SSDP string
+	MDNS func(context.Context, *net.Interface) ([]*mdns.ServiceEntry, error)
 	// Near tells an address of the local network: no other one is ever reached.
 	Near func(netip.Addr) bool
 	// Second is the unit of the delays of a playback.
@@ -27,29 +33,33 @@ type Network struct {
 var System = Network{
 	Addresses: addresses,
 	SSDP:      "239.255.255.250:1900",
+	MDNS:      queryMDNS,
 	Near:      func(a netip.Addr) bool { return a.IsPrivate() || a.IsLinkLocalUnicast() },
 	Second:    time.Second,
 }
 
 // addresses are the IPv4 addresses of the interfaces that are up.
-func addresses() ([]netip.Addr, error) {
+func addresses() (out []netip.Addr, on []net.Interface, err error) {
 	list, err := net.Interfaces()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []netip.Addr
 	for _, i := range list {
 		if i.Flags&(net.FlagUp|net.FlagMulticast) != net.FlagUp|net.FlagMulticast || i.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 {
 			continue
 		}
 		of, _ := i.Addrs()
+		n := len(out)
 		for _, a := range of {
 			if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr().Is4() {
 				out = append(out, p.Addr())
 			}
 		}
+		if len(out) > n {
+			on = append(on, i)
+		}
 	}
-	return out, nil
+	return out, on, nil
 }
 
 // maxAnswer is the longest answer of a device that is read.
