@@ -50,11 +50,11 @@ func TestDownloadsIntegrated(t *testing.T) {
 	}
 	r := rows[hash]
 	if !r.Followed || !r.Integrated || r.Done || r.Title != "Other (1950)" || r.Movie != 2 || r.Poster != "/p.jpg" ||
-		r.Name != "Other.1950.1080p-GRP" || r.Indexer != "Site" || r.Peers == nil || r.Ratio == nil || r.Share != nil {
+		r.Name != "Other.1950.1080p-GRP" || r.Indexer != "Site" || r.Peers == nil || r.Ratio == nil || r.Uploaded == nil || *r.Uploaded != 0 || r.Share != nil {
 		t.Errorf("download in progress: %+v", r)
 	}
 	r = rows[f.source]
-	if r.Followed || !r.Done || r.Title != "Film (2010)" || r.Movie != 27205 || r.Progress != 1 || r.Share == nil {
+	if r.Followed || !r.Done || r.Title != "Film (2010)" || r.Movie != 27205 || r.Progress != 1 || r.Share == nil || r.Uploaded == nil {
 		t.Errorf("torrent seeding: %+v", r)
 	}
 	if v.Freeable != r.Share.Freeable {
@@ -74,7 +74,7 @@ func TestDownloadsIntegrated(t *testing.T) {
 func TestDownloadsExternal(t *testing.T) {
 	const hash = "0123456789ABCDEF0123456789ABCDEF01234567"
 	srv := fakeQBittorrent(t, `[{"hash":"`+strings.ToLower(hash)+`","state":"downloading","size":1000,"progress":0.5,"dlspeed":100,"num_seeds":3,"num_leechs":0,
-		"num_complete":-1,"num_incomplete":40,"upspeed":0,"ratio":0.1,"eta":60}]`, `[{"name":"Film/Film.mkv","size":1000}]`)
+		"num_complete":-1,"num_incomplete":40,"upspeed":0,"uploaded":0,"ratio":0.1,"eta":60}]`, `[{"name":"Film/Film.mkv","size":1000}]`)
 	a := testApp(t)
 	s := a.Store.Settings()
 	s.SetupDone, s.Client = true, dlclient.Settings{Kind: dlclient.QBittorrent, URL: srv.URL}
@@ -90,7 +90,7 @@ func TestDownloadsExternal(t *testing.T) {
 	var row map[string]any
 	_ = json.Unmarshal(js, &row)
 	for k, want := range map[string]any{"title": "Twin Peaks · S02E01", "series": 1920.0, "state": "downloading", "seeds": 3.0, "peers": 0.0,
-		"swarmPeers": 40.0, "upRate": 0.0, "ratio": .1, "downRate": 100.0, "followed": true, "swarmSeeds": nil} {
+		"swarmPeers": 40.0, "upRate": 0.0, "uploaded": 0.0, "ratio": .1, "downRate": 100.0, "followed": true, "swarmSeeds": nil} {
 		if row[k] != want {
 			t.Errorf("%s = %v, want %v", k, row[k], want)
 		}
@@ -139,7 +139,7 @@ func TestDownloadsPasskey(t *testing.T) {
 // download are optional.
 func TestDownloadOptionalFields(t *testing.T) {
 	js, _ := json.Marshal(model.Download{Hash: "A"})
-	for _, k := range []string{"peers", "swarmSeeds", "swarmPeers", "upSpeed", "ratio"} {
+	for _, k := range []string{"peers", "swarmSeeds", "swarmPeers", "upSpeed", "uploaded", "ratio"} {
 		if strings.Contains(string(js), `"`+k+`"`) {
 			t.Errorf("%s written though unknown", k)
 		}

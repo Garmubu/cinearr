@@ -166,7 +166,7 @@ func clientError(dc dlclient.Client, t dlclient.Torrent) string {
 func progress(d *model.Download, t dlclient.Torrent) {
 	d.Progress, d.State, d.ETA, d.DlSpeed, d.Seeds = t.Progress, t.Status, t.ETA, t.DlSpeed, t.Seeds
 	d.Peers, d.SwarmSeeds, d.SwarmPeers = told(t.Peers), told(t.SwarmSeeds), told(t.SwarmPeers)
-	d.UpSpeed, d.Ratio = told(t.UpSpeed), told(t.Ratio)
+	d.UpSpeed, d.Uploaded, d.Ratio = told(t.UpSpeed), told(t.Uploaded), told(t.Ratio)
 	if t.Size > 0 {
 		d.Size = t.Size
 	}

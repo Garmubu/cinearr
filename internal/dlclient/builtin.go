@@ -91,7 +91,7 @@ func (c *builtin) Torrents(ctx context.Context, hashes []string) ([]Torrent, err
 			continue
 		}
 		t := Torrent{Hash: st.Hash, Name: st.Name, Size: st.Size, Progress: st.Progress, DlSpeed: st.DownRate, ETA: st.ETA,
-			Seeds: st.Seeds, Peers: st.Peers - st.Seeds, SwarmSeeds: st.SwarmSeeds, SwarmPeers: st.SwarmPeers, UpSpeed: st.UpRate, Ratio: st.Ratio,
+			Seeds: st.Seeds, Peers: st.Peers - st.Seeds, SwarmSeeds: st.SwarmSeeds, SwarmPeers: st.SwarmPeers, UpSpeed: st.UpRate, Uploaded: st.Uploaded, Ratio: st.Ratio,
 			Completed: st.Done, SeedingDone: st.SeedingDone, ContentPath: st.ContentPath, Message: st.Error, State: st.State}
 		switch st.State {
 		case bt.StateDownloading, bt.StateStalled, bt.StateMetadata, bt.StateQueued, bt.StatePaused:

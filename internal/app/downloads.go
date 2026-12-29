@@ -40,6 +40,7 @@ type TorrentRow struct {
 	DownRate   int64    `json:"downRate"`
 	UpRate     *int64   `json:"upRate,omitempty"`
 	ETA        int64    `json:"eta"` // seconds, < 0 unknown
+	Uploaded   *int64   `json:"uploaded,omitempty"`
 	Ratio      *float64 `json:"ratio,omitempty"`
 
 	Error        string    `json:"error,omitempty"`
@@ -59,7 +60,6 @@ type TorrentRow struct {
 	Private     bool   `json:"private,omitempty"`
 	ContentPath string `json:"contentPath,omitempty"`
 	Downloaded  int64  `json:"downloaded,omitempty"`
-	Uploaded    int64  `json:"uploaded,omitempty"`
 	// Share is what deleting its files would do, once it is imported.
 	Share *Share `json:"share,omitempty"`
 }
@@ -107,7 +107,7 @@ func (a *App) Downloads() DownloadsView {
 	follow := func(o owner, d model.Download, importing bool) {
 		r := TorrentRow{Hash: strings.ToUpper(d.Hash), Name: d.ReleaseTitle, State: d.State, Size: d.Size, Progress: d.Progress,
 			Seeds: &d.Seeds, SwarmSeeds: d.SwarmSeeds, Peers: d.Peers, SwarmPeers: d.SwarmPeers, DownRate: d.DlSpeed, UpRate: d.UpSpeed,
-			ETA: d.ETA, Ratio: d.Ratio, Added: d.Added, Indexer: d.Indexer, Quality: d.QualityName, Followed: true, Checked: d.Checked}
+			ETA: d.ETA, Uploaded: d.Uploaded, Ratio: d.Ratio, Added: d.Added, Indexer: d.Indexer, Quality: d.QualityName, Followed: true, Checked: d.Checked}
 		o.fill(&r)
 		if importing {
 			r.State = "importing"
@@ -172,7 +172,7 @@ func (r *TorrentRow) integrated(t bt.Status) {
 	r.DownRate, r.UpRate, r.ETA, r.Ratio = t.DownRate, &t.UpRate, t.ETA, &t.Ratio
 	r.Error, r.TrackerError, r.Completed = t.Error, t.TrackerError, t.Completed
 	r.Done, r.Paused, r.Private, r.ContentPath = t.Done, t.Paused, t.Private, t.ContentPath
-	r.Downloaded, r.Uploaded = t.Downloaded, t.Uploaded
+	r.Downloaded, r.Uploaded = t.Downloaded, &t.Uploaded
 	if r.Added.IsZero() {
 		r.Added = t.Added
 	}

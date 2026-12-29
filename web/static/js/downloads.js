@@ -48,7 +48,9 @@ const DL_COLUMNS = () => [
   { key: 'down', title: t('Down speed'), value: (x) => (dlRuns(x) ? x.downRate : null), cell: (x) => esc(dlRuns(x) ? rate(x.downRate) : NONE) + (dlRuns(x) && x.upRate ? `<div class="dl-up muted">↑ ${esc(rate(x.upRate))}</div>` : '') },
   { key: 'up', title: t('Up speed'), value: (x) => (dlRuns(x) ? x.upRate : null), cell: (x) => esc(dlRuns(x) ? rate(x.upRate) : NONE) },
   { key: 'eta', title: t('Time left'), value: (x) => (dlLeft(x) ? (x.eta > 0 ? x.eta : Infinity) : null), cell: (x) => esc(dlEta(x)) },
+  { key: 'uploaded', title: t('Shared'), tip: t('Total amount sent for this torrent'), value: (x) => x.uploaded, cell: (x) => esc(x.uploaded == null ? NONE : x.uploaded ? size(x.uploaded) : '0') },
   { key: 'ratio', title: t('Ratio'), value: (x) => x.ratio, cell: (x) => esc(dlRatio(x.ratio)) },
+  { key: 'indexer', title: t('Indexer'), value: (x) => (x.indexer ? x.indexer.toLocaleLowerCase() : null), cell: (x) => (x.indexer ? `<div class="dl-site" title="${esc(x.indexer)}">${esc(x.indexer)}</div>` : NONE) },
 ];
 
 const dlLeft = (x) => !['seeding', 'completed', 'importing'].includes(x.state) && x.progress < 1;
@@ -272,7 +274,7 @@ Object.assign(actions, {
   // a click sorts, a second one reverses, a third gives the default order back
   'dl-sort': (el) => {
     const key = el.dataset.k;
-    const first = !['name', 'state', 'eta'].includes(key); // the largest first
+    const first = !['name', 'state', 'eta', 'indexer'].includes(key); // the largest first
     if (dlSort?.key !== key) dlSort = { key, desc: first };
     else dlSort = dlSort.desc === first ? { key, desc: !first } : null;
     try { localStorage.setItem('cinearr.downloads.sort', JSON.stringify(dlSort)); } catch (err) { /* kept until the page is closed */ }

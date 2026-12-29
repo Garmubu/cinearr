@@ -235,6 +235,7 @@ type utTorrent struct {
 	SwarmSeeds     int
 	SwarmPeers     int
 	UpSpeed        int64
+	Uploaded       int64
 	Ratio          int // per mille
 	Remaining      int64
 	StatusMessage  string
@@ -266,6 +267,7 @@ func parseUTorrent(row []json.RawMessage) (utTorrent, bool) {
 	t.Name = str(2)
 	t.Size = num(3)
 	t.Progress = int(num(4))
+	t.Uploaded = num(6)
 	t.Ratio = int(num(7))
 	t.UpSpeed = num(8)
 	t.DownSpeed = num(9)
@@ -284,7 +286,7 @@ func parseUTorrent(row []json.RawMessage) (utTorrent, bool) {
 func (t utTorrent) normalise() Torrent {
 	r := Torrent{
 		Hash: t.Hash, Name: t.Name, Size: t.Size, Progress: float64(t.Progress) / 1000, DlSpeed: t.DownSpeed,
-		UpSpeed: t.UpSpeed, ETA: t.ETA, Seeds: t.SeedsConnected, Peers: known(t.PeersConnected), SwarmSeeds: known(t.SwarmSeeds),
+		UpSpeed: t.UpSpeed, Uploaded: known(t.Uploaded), ETA: t.ETA, Seeds: t.SeedsConnected, Peers: known(t.PeersConnected), SwarmSeeds: known(t.SwarmSeeds),
 		SwarmPeers: known(t.SwarmPeers), Ratio: known(float64(t.Ratio) / 1000), State: t.StatusMessage,
 	}
 	if t.SavePath != "" {

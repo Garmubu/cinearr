@@ -464,11 +464,15 @@ with sync_playwright() as p:
     assert m['status'] == 'available' and m['file']['releaseTitle'].endswith('-REAL'), (m['status'], m.get('file'), m.get('statusMessage'))
     assert m['file']['size'] == 64 << 20
     wait_text(pg, '#dl', 'Partage')
-    # one row for the torrent, now a file of the library, with its columns
+    # one row for the torrent, now a file of the library, with its columns:
+    # nothing sent yet is a 0, and the site it comes from stays known
+    view = pg.viewport_size
+    pg.set_viewport_size({'width': 1600, 'height': view['height']}); time.sleep(.3)
     assert pg.locator('#dl .dl-row').count() == 1, pg.inner_text('#dl')
     cell = lambda c: pg.inner_text(f'#dl .dl-row .c-{c}').strip()
     assert 'Inception (2010)' in cell('name') and 'x264-REAL' in cell('name'), cell('name')
-    assert [cell(c) for c in ('size', 'progress', 'state', 'seeds', 'eta', 'ratio')] == ['64 Mo', '100 %', 'Partage', '0 (1)', '–', '0,00'], pg.inner_text('#dl .dl-row')
+    assert [cell(c) for c in ('size', 'progress', 'state', 'seeds', 'eta', 'uploaded', 'ratio', 'indexer')] == ['64 Mo', '100 %', 'Partage', '0 (1)', '–', '0', '0,00', 'Demo Tracker'], pg.inner_text('#dl .dl-row')
+    pg.set_viewport_size(view)
     wait_text(pg, '#dl-top', 'port 7991 ouvert')  # by the fake router
     pg.click('#dl .dl-row .c-size'); wait_text(pg, '#dl', 'Inception · Même fichier que la bibliothèque (aucune place en plus)')
     text = pg.inner_text('#dl .dl-details')
@@ -506,6 +510,9 @@ with sync_playwright() as p:
     many = [{'hash': f'{i:040X}', 'name': f'Release.{i}', 'state': ('downloading', 'seeding', 'paused', 'completed', 'error')[i % 5], 'size': (i * 37 % 200 + 1) << 30,
              'progress': 1 if i % 5 in (1, 3) else .5, 'done': i % 5 in (1, 3), 'paused': i % 5 == 2, 'integrated': True, 'seeds': 1, 'peers': 2, 'swarmSeeds': 3, 'downRate': i, 'upRate': 1,
              'eta': -1, 'ratio': 1, 'added': f'2026-01-01T{i // 60:02d}:{i % 60:02d}:00Z', 'error': 'disque plein' if i % 5 == 4 else ''} for i in range(200)]
+    for i, x in enumerate(many):  # some with nothing sent, some for which the client or Cinearr does not know
+        if i % 4: x['uploaded'] = (i * 53 % 200) << 20 if i % 4 != 1 else 0
+        if i % 3: x['indexer'] = ('Zoo', 'alpha', 'Beta')[i // 3 % 3]
     pg.route('**/api/torrents', lambda r: (many[0].update(downRate=many[0]['downRate'] + 1024), r.fulfill(json={'torrents': many, 'integrated': True, 'port': 1, 'freeable': 0})))
     names = lambda: [x.split(chr(10))[0] for x in pg.locator('#dl .dl-row .rel-title').all_inner_texts()]
     pg.goto(BASE + '#/downloads'); pg.wait_for_selector('#dl .dl-row >> nth=199')
@@ -524,6 +531,29 @@ with sync_playwright() as p:
     pg.goto(BASE + '#/activity'); pg.reload(); pg.goto(BASE + '#/downloads'); pg.wait_for_selector('#dl .dl-row >> nth=199')
     assert pg.get_attribute('#dl th.c-size', 'aria-sort') == 'ascending'
     pg.click('#dl [data-act=dl-sort][data-k=size]'); assert names()[0] == 'Release.195', names()[:3]
+    # the amount sent and the indexer sort both ways, what is not known last
+    pg.set_viewport_size({'width': 1920, 'height': view['height']}); time.sleep(.3)
+    cells = lambda c: [x.strip() for x in pg.locator(f'#dl .dl-row .c-{c}').all_inner_texts()]
+    sent = lambda: [0 if x == '0' else None if x == '–' else int(x.split()[0]) for x in cells('uploaded')]
+    pg.click('#dl [data-act=dl-sort][data-k=uploaded]')
+    known = [x for x in sent() if x is not None]
+    assert known == sorted(known, reverse=True) and known[0] > 150 and known[-1] == 0 and sent()[150:] == [None] * 50, sent()
+    pg.click('#dl [data-act=dl-sort][data-k=uploaded]')
+    assert sent() == known[::-1] + [None] * 50, sent()
+    pg.click('#dl [data-act=dl-sort][data-k=indexer]')
+    group = [x for i, x in enumerate(cells('indexer')) if not i or cells('indexer')[i - 1] != x]
+    assert group == ['alpha', 'Beta', 'Zoo', '–'], group
+    pg.screenshot(path=shots + '29h-downloads-columns.png')
+    pg.click('#dl [data-act=dl-sort][data-k=indexer]')
+    group = [x for i, x in enumerate(cells('indexer')) if not i or cells('indexer')[i - 1] != x]
+    assert group == ['Zoo', 'Beta', 'alpha', '–'], group
+    pg.click('#dl [data-act=dl-sort][data-k=indexer]')
+    # a narrow window: the name of the film stays, the indexer longer than the amount sent
+    shown = lambda: [c for c in ('name', 'size', 'up', 'uploaded', 'ratio', 'indexer') if pg.locator(f'#dl thead .c-{c}').evaluate("e => getComputedStyle(e).visibility === 'visible' && e.offsetWidth > 60 || e.offsetWidth > 40 && e.matches('.c-ratio')")]
+    for width, want in ((1920, ['name', 'size', 'up', 'uploaded', 'ratio', 'indexer']), (1280, ['name', 'size', 'indexer']), (1000, ['name'])):
+        pg.set_viewport_size({'width': width, 'height': view['height']}); time.sleep(.3)
+        assert shown() == want and pg.locator('#dl td.c-name').first.evaluate('e => e.offsetWidth') >= 190, (width, shown())
+    pg.set_viewport_size(view)
     pg.unroute('**/api/torrents')
 
     # ---- update notice: a small window at the start, never blocking
