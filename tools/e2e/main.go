@@ -427,8 +427,12 @@ var otherSites = map[string]otherSite{
 }
 
 func (s otherSite) definition(id string) string {
-	return strings.NewReplacer("id: demotracker", "id: "+id, "name: Demo Tracker", "name: "+s.name, "Demonstration tracker", "Site with other titles", "type: public", "type: "+s.kind,
+	d := strings.NewReplacer("id: demotracker", "id: "+id, "name: Demo Tracker", "name: "+s.name, "Demonstration tracker", "Site with other titles", "type: public", "type: "+s.kind,
 		"TRACKER/", "TRACKER/other/"+id+"/", "movie-search: [q, imdbid]", "movie-search: [q]").Replace(definition)
+	if s.kind == "private" { // everything is freeleech there
+		d += "    downloadvolumefactor:\n      text: 0\n"
+	}
+	return d
 }
 
 // otherSitesHandler serves them. /other/set?late=off makes the late site wait
