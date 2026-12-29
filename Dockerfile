@@ -19,6 +19,9 @@ ARG TARGETARCH
 ARG VERSION=dev
 ARG REPO=Garmubu/cinearr
 WORKDIR /src
+# the modules, downloaded again only when they change
+COPY go.mod go.sum* ./
+RUN go mod download
 COPY . .
 # Go builds for the target system itself: no emulation for arm64. The
 # flags are those of tools/release/package.sh.
@@ -30,7 +33,9 @@ RUN --mount=type=secret,id=OPENSUBTITLES_API_KEY,required=false \
     CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath \
       -ldflags "-s -w -X cinearr/internal/api.Version=${VERSION} -X cinearr/internal/update.Version=${VERSION} -X cinearr/internal/update.Repo=${REPO} -X cinearr/internal/subtitles.BuiltinOpenSubtitlesKey=${os_key} -X cinearr/internal/tmdb.BuiltinKey=${tmdb_key}" \
       -o /out/cinearr ./cmd/cinearr && \
-    mkdir -p /out/config
+    mkdir -p /out/config /out/licenses && \
+    go run ./tools/licenses -systems linux > /out/licenses/THIRD-PARTY-LICENSES.txt && \
+    cp LICENSE /out/licenses/
 
 # distroless: no shell, no package manager; CA certificates and time zones
 # included, user nonroot (65532) unless compose sets another.
@@ -46,6 +51,7 @@ LABEL org.opencontainers.image.title="Cinearr" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}"
 COPY --from=build /out/cinearr /usr/local/bin/cinearr
+COPY --from=build /out/licenses /usr/share/licenses/cinearr
 # a volume created by Docker takes the owner of this folder
 COPY --from=build --chown=65532:65532 /out/config /config
 # server mode: login, no player, updates by a new image

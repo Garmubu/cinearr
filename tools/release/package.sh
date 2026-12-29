@@ -8,7 +8,7 @@
 #   Cinearr-V-linux-x64.tar.gz, Cinearr-V-linux-arm64.tar.gz (with install.sh
 #                       and the Cinearr player, packaging/player/fetch.sh)
 #   Cinearr-V-macos-apple-silicon.zip, Cinearr-V-macos-intel.zip (Cinearr.app)
-#   windows-installer/  cinearr.exe, update.exe, uninstall.exe and LICENSE,
+#   windows-installer/  cinearr.exe, update.exe, uninstall.exe and the licences,
 #                       for packaging/windows/cinearr.iss (Inno Setup), which
 #                       also needs player/ (packaging/player/fetch.sh)
 #   macos-arm64.app.tar, macos-amd64.app.tar: Cinearr.app with its file
@@ -33,7 +33,11 @@ mkdir -p "$out"
 ldflags="-s -w -X cinearr/internal/api.Version=$version -X cinearr/internal/update.Version=$version"
 ldflags+=" -X cinearr/internal/update.Repo=$repo -X cinearr/internal/subtitles.BuiltinOpenSubtitlesKey=${OPENSUBTITLES_API_KEY:-}"
 ldflags+=" -X cinearr/internal/tmdb.BuiltinKey=${TMDB_API_KEY:-}"
-docs=(README.md LICENSE CREDITS.md CHANGELOG.md)
+# the licences: that of Cinearr, those of the modules it is built with
+mkdir -p "$out/windows-installer"
+licenses=(LICENSE "$out/windows-installer/THIRD-PARTY-LICENSES.txt")
+go run ./tools/licenses > "${licenses[1]}"
+docs=(README.md CREDITS.md CHANGELOG.md "${licenses[@]}")
 
 build() { # goos goarch output package [extra ldflags]
 	GOOS=$1 GOARCH=$2 CGO_ENABLED=0 go build -trimpath -ldflags "$ldflags ${5:-}" -o "$3" "$4"
@@ -56,7 +60,6 @@ else
 fi
 
 # Windows: portable archives, and the files of the installer (x64)
-mkdir -p "$out/windows-installer"
 for arch in amd64:x64 arm64:arm64; do
 	goarch=${arch%%:*} label=${arch##*:}
 	dir="$out/Cinearr-$version-windows-$label"
@@ -102,7 +105,7 @@ for arch in arm64:apple-silicon amd64:intel; do
 	# macOS wants numbers only (MAJOR.MINOR.PATCH): a beta shows the version
 	# it prepares
 	sed "s|@VERSION@|$short|g" packaging/macos/Info.plist > "$app/Info.plist"
-	cp packaging/icons/cinearr.icns "$app/Resources/cinearr.icns"
+	cp packaging/icons/cinearr.icns "${licenses[@]}" "$app/Resources/"
 	tar -cf "$out/macos-$goarch.app.tar" -C "$stage" Cinearr.app
 	(cd "$stage" && zip -qry "../Cinearr-$version-macos-$label.zip" Cinearr.app)
 	rm -rf "$stage"

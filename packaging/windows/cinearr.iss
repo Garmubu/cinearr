@@ -2,8 +2,9 @@
 ;
 ; Built by the release workflow:
 ;   iscc /DAppVersion=0.2.0 /DNumericVersion=0.2.0.0 /DSourceDir=<folder with
-;        cinearr.exe, update.exe, uninstall.exe, LICENSE and player\, the
-;        Cinearr player made by packaging/player/fetch.sh>
+;        cinearr.exe, update.exe, uninstall.exe, LICENSE,
+;        THIRD-PARTY-LICENSES.txt and player\, the Cinearr player made by
+;        packaging/player/fetch.sh>
 ;        /DRepoURL=https://github.com/<owner>/<repo>
 ;        /O<output folder> packaging\windows\cinearr.iss
 ;
@@ -152,6 +153,7 @@ Source: "{#SourceDir}\cinearr.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\update.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\uninstall.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "{#SourceDir}\THIRD-PARTY-LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\player\*"; DestDir: "{app}\player"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
