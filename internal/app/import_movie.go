@@ -72,7 +72,7 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 	defer a.mine(dest)()
 	hash, err := a.place(MovieRef(id), t.Hash, main, dest, m.File)
 	if err != nil {
-		fail(err.Error(), false)
+		fail(a.reason(err), false)
 		return
 	}
 	if hash == "" {

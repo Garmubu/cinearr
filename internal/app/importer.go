@@ -54,7 +54,9 @@ func (a *App) locate(t dlclient.Torrent) (string, string) {
 		return "", i18n.Tf("%s does not give the location of the files", client)
 	}
 	content := a.mapPath(t.ContentPath)
-	if _, err := os.Stat(content); err != nil {
+	if _, err := os.Stat(content); errors.Is(err, fs.ErrPermission) {
+		return "", a.reason(deniedRead(content, err))
+	} else if err != nil {
 		return "", i18n.Tf("files not found (%s): check the download folder of %s or the path mappings", content, client)
 	}
 	return content, ""
@@ -97,14 +99,18 @@ func (a *App) readDownload(ctx context.Context, d model.Download, t dlclient.Tor
 	if content, problem = a.locate(t); problem == "" {
 		var err error
 		if files, err = a.downloadFiles(ctx, t, content); err != nil {
-			err = unreadable(err)
+			at := content
+			if where := new(fs.PathError); errors.As(err, &where) {
+				at = where.Path
+			}
+			err = cannotRead(at, err)
 		} else {
 			videos, problem, err = a.scanDownload(ctx, t, content, files, sampleMax)
 			refused = problem != ""
 			a.importLater(d.Hash, err)
 		}
 		if err != nil {
-			problem = err.Error()
+			problem = a.reason(err)
 		}
 	}
 	if moved := movedVideos(d); len(moved) > 0 { // the download was checked before they left it
@@ -148,7 +154,7 @@ func (a *App) scanDownload(ctx context.Context, t dlclient.Torrent, content stri
 		}
 		fi, err := os.Stat(f)
 		if err != nil {
-			return nil, "", unreadable(err)
+			return nil, "", cannotRead(f, err)
 		}
 		if quality.IsSample(inDownload(content, f)) && fi.Size() < sampleMax {
 			continue
@@ -157,7 +163,7 @@ func (a *App) scanDownload(ctx context.Context, t dlclient.Torrent, content stri
 		case err == nil:
 			videos = append(videos, video{path: f, size: fi.Size()})
 		case !errors.Is(err, mediainfo.ErrNotVideo):
-			return nil, "", unreadable(err)
+			return nil, "", cannotRead(f, err)
 		case !a.foreign(ctx, t, f): // else a download not complete, perhaps
 			return nil, notVideo(base), nil
 		}
@@ -330,7 +336,7 @@ func dropPartial(p model.Placement) {
 // disk; a move to another disk is one, v is still there.
 func (a *App) transfer(v video, dst, mode string, minFree int64) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
+		return deniedWrite(filepath.Dir(dst), err)
 	}
 	src, tmp := v.path, dst+partialExt
 	if v.archive != "" {
@@ -371,12 +377,15 @@ func (a *App) replace(dst, tmp string) error {
 		bin = a.toBin(dst)
 	}
 	err := os.Rename(tmp, dst)
-	if err != nil && bin != "" {
+	if err == nil {
+		return nil
+	}
+	if bin != "" {
 		if back := os.Rename(bin, dst); back != nil {
 			a.Log.Printf("[import] %s stays in the recycle bin: %v", bin, back)
 		}
 	}
-	return err
+	return deniedReplace(dst, tmp, err)
 }
 
 func sameFile(a, b string) bool {
@@ -416,7 +425,7 @@ func copyVideo(v video, dst string, minFree int64) error {
 	if v.archive == "" {
 		in, err := os.Open(v.path)
 		if err != nil {
-			return err
+			return deniedRead(v.path, err)
 		}
 		defer in.Close()
 		if st, err := in.Stat(); err == nil {
@@ -424,6 +433,9 @@ func copyVideo(v video, dst string, minFree int64) error {
 		}
 		read = func(w io.Writer) error {
 			_, err := io.Copy(w, in)
+			if where := new(fs.PathError); errors.As(err, &where) && where.Path == v.path {
+				err = deniedRead(v.path, err)
+			}
 			return err
 		}
 	}
@@ -432,7 +444,7 @@ func copyVideo(v video, dst string, minFree int64) error {
 	}
 	out, err := os.Create(dst)
 	if err != nil {
-		return err
+		return deniedWrite(dst, err)
 	}
 	err = read(out)
 	if err == nil {

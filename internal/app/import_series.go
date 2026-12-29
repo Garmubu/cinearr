@@ -1,7 +1,9 @@
 package app
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -104,9 +106,9 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		fail(i18n.T("series folder not configured (Settings › Library)"), false)
 		return
 	}
-	content, files, videos, problem, refused := a.readDownload(ctx, dl.Download, t, 150<<20)
+	content, files, videos, problem, bad := a.readDownload(ctx, dl.Download, t, 150<<20)
 	if problem != "" {
-		fail(problem, refused)
+		fail(problem, bad)
 		return
 	}
 	mapped := mapEpisodeFiles(videos, s, dl)
@@ -139,6 +141,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 	}
 	results := map[model.EpisodeKey]done{}
 	var errs []string
+	refused := map[model.EpisodeKey]string{} // why the system kept an episode out of the library
 	moved, extracted := false, false
 	for _, src := range slices.Sorted(maps.Keys(byFile)) {
 		keys := byFile[src]
@@ -168,7 +171,12 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		defer a.mine(dest)() // until the end of the import: its subtitles come with it
 		seed, err := a.place(SeriesRef(id), t.Hash, v, dest, first.File)
 		if err != nil {
-			errs = append(errs, err.Error())
+			errs = append(errs, a.reason(err))
+			if d := new(denied); errors.As(err, &d) {
+				for _, k := range keys {
+					refused[k] = i18n.Tf("Import failed: %s", d.once)
+				}
+			}
 			continue
 		}
 		moved, extracted = moved || seed == "", extracted || v.archive != ""
@@ -192,7 +200,6 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 	if moved {
 		_ = a.Downloader().Remove(ctx, t.Hash, false)
 	}
-	notFound := i18n.T("Not found in the download")
 	a.Store.UpdateSeries(id, func(x *model.Series) {
 		x.Downloads = withoutDownload(x.Downloads, hash)
 		for _, k := range dl.Episodes {
@@ -211,7 +218,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 				if e.File != nil {
 					e.Status = model.StatusAvailable
 				} else {
-					e.Status, e.StatusMessage = model.StatusFailed, notFound
+					e.Status, e.StatusMessage = model.StatusFailed, cmp.Or(refused[k], i18n.T("Not found in the download"))
 				}
 			}
 		}
