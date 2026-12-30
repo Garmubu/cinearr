@@ -24,6 +24,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 - Cinearr player: it opens the chosen film and its subtitles only, never another file or an internet address that the video would name. An MKV some of whose chapters are in other files plays its own only.
 - Integrated client: two torrents whose files have the same names each keep their own. The second one is saved in a folder of its own inside the download folder; the first one goes on seeding, and the library does not change. Removing one of the two with its files leaves the other.
 - Integrated client: everything the other clients send is checked before it is used. A peer whose messages make no sense is dropped, with a line in the log, and the downloads go on with the others.
+- Manual search: new results could go on waiting although the pointer was no longer on the list.
 - Manual search: a note explains two tags when the pointer is on them, the group that made the release and *freeleech*.
 - *Downloads* page: two more columns, *Shared* (the total amount sent for a torrent, whatever the torrent client) and *Indexer* (the site it comes from). Both can be sorted.
 - **Export a diagnostic**: the keys, the passwords and the names of accounts written in an address (before the site, in the path or in a parameter) are hidden in every file of the zip, the copy of the settings included. The site stays readable.
