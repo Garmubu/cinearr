@@ -51,6 +51,7 @@ Install $Setup
 Check (Test-Path $player) 'new installation: the player is there'
 Check ((Files) -eq $source) "new installation: $source files"
 Check ((Get-Item (Join-Path $dir 'THIRD-PARTY-LICENSES.txt')).Length -gt 0) 'new installation: the licences are there'
+Check (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Cinearr.lnk')) 'new installation: the shortcut that the notifications need is there'
 $env:CINEARR_TEST_PLAYER = $player
 $env:CINEARR_TEST_SHOTS = if ($Shots) { New-Item -ItemType Directory -Force $Shots | Out-Null; (Resolve-Path $Shots).Path } else { '' }
 go test -count=1 -v -run TestInstalledPlayer ./internal/player ./internal/app

@@ -238,7 +238,8 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) (any, error) {
 		"keyProblems": app.KeyProblems(st),
 		"serverMode":  s.ServerMode, "authRequired": s.ServerMode, "mustChangePassword": s.ServerMode && s.Auth.MustChange(),
 		"canPlay": !s.ServerMode, "canInstallPlayers": !s.ServerMode, "canSelfUpdate": !s.Docker,
-		"beta": update.IsBeta(Version), "updateChannel": s.channel(),
+		"canNotify": s.App.Notify != nil,
+		"beta":      update.IsBeta(Version), "updateChannel": s.channel(),
 		"castOn": st.Player.Cast, "cast": s.App.Cast(),
 	}, nil
 }

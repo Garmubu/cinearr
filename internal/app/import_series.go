@@ -230,6 +230,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		a.seriesHistory(id, "imported", "%s %s: %d episodes imported (%s)", s.Title, dl.Label, len(results), relQ.Name)
 	}
 	imported := slices.SortedFunc(maps.Keys(results), model.CompareEpisodes)
+	a.announce(s.Title+" · "+importedLabel(dl, imported), SeriesRef(id))
 	if !moved && !extracted {
 		a.crossSeedAfterImport(SeriesRef(id), t.Hash, dl.Indexer, imported)
 	}

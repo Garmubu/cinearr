@@ -92,6 +92,14 @@ func main() {
 	}
 	logger, _ := diag.Setup(dataDir, true) // the log stays open until the process ends
 	a := app.New(st, logger)
+	// the notifications of Windows, where the scripts read them
+	notifications := filepath.Join(*root, "notifications.txt")
+	a.Notify = func(n app.Notification) {
+		if f, err := os.OpenFile(notifications, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
+			fmt.Fprintf(f, "%s | %s | %s\n", n.Title, n.Text, n.Page)
+			f.Close()
+		}
+	}
 	ctx := context.Background()
 	go a.Run(ctx)
 	srv := &api.Server{App: a, UI: web.Files()}
@@ -101,7 +109,7 @@ func main() {
 	}
 	info, _ := json.Marshal(map[string]string{"qbit": qbitURL, "transmission": trURL, "tracker": trackerURL, "library": filepath.Join(*root, "library"),
 		"series": filepath.Join(*root, "series"), "data": dataDir, "lists": listsURL, "tmdb": tmdbURL,
-		"realTorrent": trackerURL + "/real.torrent", "btDownloads": filepath.Join(*root, "bt-downloads")})
+		"notifications": notifications, "realTorrent": trackerURL + "/real.torrent", "btDownloads": filepath.Join(*root, "bt-downloads")})
 	fmt.Println("E2E", string(info))
 	log.Fatal(http.Serve(ln, srv.Handler()))
 }
