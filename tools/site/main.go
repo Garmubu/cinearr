@@ -310,7 +310,7 @@ func content(l language, all []language, base string, stable, beta *update.Relea
 	if beta != nil {
 		p.Credits = append(p.Credits, credit{Beta: true, Link: releasePage(beta), Role: t("In beta"),
 			Name: l.tf("Version %s", beta.Version()),
-			Text: t("Search for an actor or a director to see all their films and series. Send a film to a television or a Chromecast. Put a deleted film back from the recycle bin. Releases in RAR archives are extracted, the library follows the changes in your folders, and a fake video is refused.")})
+			Text: t("Search for an actor or a director to see all their films and series. Send a film to a television or a Chromecast. Put a deleted film back from the recycle bin. Releases in RAR archives are extracted, the library follows the changes in your folders, and a fake video is refused. Tags show what is in HDR, and Windows can tell you when a download is ready.")})
 	}
 
 	get := func(label, asset string) file {
