@@ -339,15 +339,7 @@ A site that fails several times in a row (down, blocked, quota reached) is pause
 
 The quality profile lists the allowed qualities from worst to best, a target quality (no upgrade beyond it), preferred and required languages, what a “MULTi” release contains, minimum seeds, maximum size, required and forbidden terms (plain text or `/regex/`), preferred terms with points, refusal of hardcoded subtitles and an anti-fake size check. Ready-made profiles (*HD-1080p*, *Ultra-HD*…) can be applied in one click.
 
-**Preferred version** fills in the languages of the profile. The fields stay visible, and can be changed afterwards.
-
-- *Original version*: the releases in the original language of the film and the MULTi ones come first, at the same score, before those in your language only.
-- *Version in French* (or in the language of the profile): the MULTi releases first, then those in your language, then the original version.
-- *Custom* is shown when the fields are set otherwise.
-
-Your other preferred terms are kept. The quality still weighs more than the language.
-
-A release is in the original version when it has no language tag, when it is marked `VO` or `VOSTFR`, or when it is marked in the original language of the film: `ENGLISH` for an American film, `FRENCH` for a French one.
+In the languages, `Original` stands for the original language of the film. A release is in the original version when it has no language tag, when it is marked `VO` or `VOSTFR`, or when it is marked in the original language of the film: `ENGLISH` for an American film, `FRENCH` for a French one.
 
 ### Release score
 
@@ -358,7 +350,7 @@ Every release found by a search gets a score: the higher, the better ranked. It 
 | Quality | 50 per step in the allowed qualities of the profile: the worst allowed is worth 50, the next one 100, and so on. A quality not allowed: 0. |
 | Revision | 40 per PROPER, REPACK or REAL, at most 2. |
 | Preferred languages | 20 for the first language of the profile, 5 less for each next one. |
-| Preferred terms | The points set in the profile (by default MULTi +10 and VFF +5 with the version in French, and +2 for HDR, HDR10 and HDR10+). |
+| Preferred terms | The points set in the profile (by default +2 for HDR, HDR10 and HDR10+; the French profile adds MULTi +10 and VFF +5). |
 | Freeleech (private tracker) | 1 |
 | Seeds | 2 × log10 of the seeds, rounded: 1 to 3 seeds 0, about 10 seeds 2, 100 seeds 4, 1,000 seeds 6. |
 
@@ -374,16 +366,7 @@ Example, *Jackie Brown* (an American film) with the French profile, whose allowe
 | `Jackie.Brown.1997.1080p.BluRay.x264-GRP`, 900 seeds | 400 + 0 (English, original version) + 6 (seeds) = **406** |
 | `Jackie.Brown.1997.MULTi.720p.WEB-DL.x264-GRP`, 50 seeds | 150 (WEB-DL-720p) + 20 + 10 + 4 = **184** |
 
-The languages and the terms of the same film in the same quality, with the two choices of **Preferred version** (*Settings › Quality*):
-
-| Release of an American film | Version in French | Original version |
-|---|---|---|
-| no language tag, `ENGLISH`, `VO` or `VOSTFR` | 0 | 20 |
-| `MULTi` | 30 | 20 |
-| `VFF` | 25 | 0 |
-| `TRUEFRENCH`, `FRENCH` or `VFQ` | 20 | 0 |
-
-To change the balance further, edit the preferred terms of the profile: a negative value pushes a term down.
+To change the balance, edit the preferred languages and the preferred terms of the profile (*Settings › Quality*): `Original` as the first preferred language gives its points to the original version and to the MULTi releases, and a negative value pushes a term down.
 
 ### Subtitles
 

@@ -263,30 +263,34 @@ with sync_playwright() as p:
     pg.screenshot(path=shots + '16-settings-library.png')
     pg.fill('#f-rejectedExtensions', '')
     pg.click('.page-head [data-act=save-settings]'); time.sleep(.5)
-    # ---- preferred version: it fills in the fields of the profile, and shows what they say
-    profile = lambda: pg.evaluate("fetch('/api/settings').then(r => r.json()).then(s => s.profile)")
-    version = lambda: (pg.input_value('#version-pick'), pg.locator('#version-pick option').all_inner_texts())
-    was, both = profile(), ['Version originale', 'Version en français']
-    pg.goto(BASE + '#/settings/quality'); pg.wait_for_selector('#version-pick')
-    assert version() == ('French', both), version()  # as the setup leaves it
-    pg.fill('#p-terms', 'VFF = 5\nMULTi = 10\n/\\bHDR(10(P|Plus)?)?\\b/ = 2\nremux = 7'); assert version()[0] == 'French'
-    pg.fill('#p-terms', 'VFF = 5\nMULTi = 30\nremux = 7'); assert version() == ('', both + ['Personnalisée']), version()
-    pg.select_option('#version-pick', 'original')
-    assert version() == ('original', both), version()
-    assert pg.input_value('#f-profile-preferredLanguages') == 'Original' and pg.input_value('#p-terms') == 'remux = 7', pg.input_value('#p-terms')
-    pg.locator('#version-pick').scroll_into_view_if_needed(); time.sleep(.2)
-    pg.screenshot(path=shots + '16-settings-version.png')
-    pg.click('.page-head [data-act=save-settings]'); time.sleep(.5)
-    got = profile()
-    assert got['preferredLanguages'] == ['Original'] and got['multiCountsAs'] == ['French', 'Original'] and got['preferred'] == [{'term': 'remux', 'score': 7}], got
-    assert version()[0] == 'original'
-    pg.fill('#f-profile-preferredLanguages', 'Original, French'); assert version()[0] == ''
-    pg.select_option('#version-pick', 'French')
-    assert pg.input_value('#p-terms') == 'VFF = 5\nMULTi = 10\nremux = 7', pg.input_value('#p-terms')
-    pg.fill('#p-terms', '\n'.join(f"{x['term']} = {x['score']}" for x in was['preferred']))
-    pg.click('.page-head [data-act=save-settings]'); time.sleep(.5)
-    now = profile()
-    assert all(now[k] == was[k] for k in ['preferredLanguages', 'multiCountsAs', 'preferred']), (now, was)
+    # ---- quality profile: opened and saved, it stays as it is, that of the list "Preferred version" of two betas too
+    settings = lambda: pg.evaluate("api('GET', '/settings')")
+    def change(**k):
+        pg.evaluate("(k) => api('GET', '/settings').then((s) => api('PUT', '/settings', { ...s, ...k }))", k)
+    def quality():
+        pg.goto(BASE + '#/settings/quality'); pg.reload(); pg.wait_for_selector('#p-terms')
+        return pg.inner_text('#set-body')
+    quality(); pg.click('.page-head [data-act=save-settings]'); time.sleep(.5)
+    was = settings()  # its empty lists and the order of its qualities as the page writes them
+    of_list = {**was['profile'], 'preferredLanguages': ['Original'], 'multiCountsAs': ['French', 'Original'], 'preferred': [{'term': 'remux', 'score': 7}]}
+    for profile in (was['profile'], of_list):
+        change(profile=profile); before = settings()
+        assert 'Version préférée' not in quality() and pg.input_value('#f-profile-preferredLanguages') == ', '.join(profile['preferredLanguages'])
+        pg.click('.page-head [data-act=save-settings]'); time.sleep(.5)
+        assert settings() == before, (settings(), before)
+    # nothing on the page supposes that the user is French, whatever the language
+    english = {**was['profile'], 'preferredLanguages': ['English'], 'multiCountsAs': ['English', 'Original'], 'preferred': []}
+    hints = {'es': 'Rechaza las releases que no tienen ninguno de estos idiomas.', 'de': 'Lehnt Releases ab, die keine dieser Sprachen enthalten.',
+             'it': 'Rifiuta le release', 'pt': 'nenhum destes idiomas', 'pt-br': 'nenhum desses idiomas', 'en': 'none of these languages', 'fr': 'aucune de ces langues'}
+    for lang, hint in hints.items():
+        change(profile=english, uiLanguage=lang)
+        text = quality()
+        values = ' '.join(pg.evaluate("[...document.querySelectorAll('#set-body input, #set-body textarea')].map((x) => x.value + ' ' + x.placeholder)"))
+        assert hint in text, (lang, text)
+        assert not re.search('fran[cç]|franz|french|\\bV[FO]\\b', text + values, re.I), (lang, text)
+        pg.screenshot(path=shots + f'16-settings-quality-{lang}.png', full_page=True)
+    change(uiLanguage=was['uiLanguage']); change(**was); quality()  # the subtitles follow the language of the interface
+    now = settings(); assert now == was, [(k, was.get(k), now.get(k)) for k in {**was, **now} if was.get(k) != now.get(k)]
     pg.goto(BASE + '#/activity'); pg.wait_for_selector('#act table'); time.sleep(.3)
     pg.screenshot(path=shots + '18-history.png')
 
