@@ -34,6 +34,14 @@ function Window {
     Start-Sleep -Milliseconds 250
   }
 }
+# one Cinearr only, once those started meanwhile are gone
+function Alone {
+  for ($i = 0; $i -lt 120; $i++) {
+    if (@(Get-Process cinearr -ErrorAction SilentlyContinue).Count -eq 1) { return $true }
+    Start-Sleep -Milliseconds 250
+  }
+  return $false
+}
 function Engines($id) { Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe' AND ParentProcessId=$id" }
 function Check([bool]$ok, [string]$what) { if ($ok) { "ok    $what" } else { throw "FAILED  $what" } }
 function Files { (Get-ChildItem (Join-Path $dir 'player') -Recurse -File).Count }
@@ -48,21 +56,26 @@ $env:CINEARR_TEST_SHOTS = if ($Shots) { New-Item -ItemType Directory -Force $Sho
 go test -count=1 -v -run TestInstalledPlayer ./internal/player ./internal/app
 if ($LASTEXITCODE) { throw 'the installed player does not work' }
 Check ((Files) -eq $source) 'the player wrote nothing in its folder'
-Start-Process (Join-Path $dir 'cinearr.exe')
+1..3 | ForEach-Object { Start-Process (Join-Path $dir 'cinearr.exe') }
 $first = Window
 Check ($null -ne $first) 'the window opens'
+Check (Alone) 'three clicks: one Cinearr'
 Install $Setup -Update
 $second = Window
 Check ($first.HasExited -and $second -and $second.Id -ne $first.Id) 'update: the window is closed, then opened again'
+Check (Alone) 'update: one Cinearr'
 Uninstall
 Check ($second.HasExited -and -not (Window)) 'removal: the window is closed, nothing left'
 foreach ($old in $Previous) {
   $name = Split-Path $old -Leaf
   Install $old
+  Start-Process (Join-Path $dir 'cinearr.exe')
+  $before = Window
   Set-Content (New-Item -Force (Join-Path $dir 'player\config\old-file.lua')) 'x'
   Install $Setup -Update
   Check ((Files) -eq $source) "update over ${name}: $source files, none of an older player"
   Check ($null -ne (Window)) "update over ${name}: the window opens"
+  Check ((Alone) -and (-not $before -or $before.HasExited)) "update over ${name}: one Cinearr"
   Install $old -Update
   Stop-Cinearr
   Check (Test-Path (Join-Path $dir 'cinearr.exe')) "back to ${name}: installed"

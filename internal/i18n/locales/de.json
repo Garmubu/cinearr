@@ -276,6 +276,7 @@
  "Cinearr downloads torrents itself, one at a time in a queue; finished torrents keep seeding. Only runs while Cinearr is open.": "Cinearr lädt Torrents selbst herunter, einen nach dem anderen in einer Warteschlange; fertige Torrents werden weiter geteilt. Läuft nur, solange Cinearr geöffnet ist.",
  "Cinearr finds films and series on your sites, sends them to your torrent client, adds them to your library with subtitles and plays them in your video player.": "Cinearr sucht Filme und Serien auf Ihren Seiten, sendet sie an Ihren Torrent-Client, legt sie mit Untertiteln in Ihrer Bibliothek ab und öffnet sie in Ihrem Videoplayer.",
  "Cinearr includes its own TMDB key, so you can continue without entering one. If it stops working, Cinearr will notify you and you can enter your own free key:": "Cinearr enthält einen eigenen TMDB-Schlüssel, Sie können also ohne Eingabe fortfahren. Falls er nicht mehr funktioniert, weist Cinearr Sie darauf hin, und Sie können Ihren eigenen kostenlosen Schlüssel eingeben:",
+ "Cinearr is already running but does not answer. End it or restart the computer, then try again.": "Cinearr ist bereits geöffnet, antwortet aber nicht. Beenden Sie es oder starten Sie den Computer neu, und versuchen Sie es dann erneut.",
  "Cinearr is up to date ({version}).": "Cinearr ist aktuell ({version}).",
  "Cinearr player": "Cinearr-Player",
  "Cinearr ran into an error on {date}. The technical details were saved.": "Cinearr ist am {date} auf einen Fehler gestoßen. Die technischen Details wurden gespeichert.",

@@ -36,21 +36,11 @@ const (
 // Setup opens the log file (rotating it above 5 MB), routes fatal crashes
 // to crash.log and installs the logging HTTP transport.
 func Setup(dir string, debugMode bool) (*log.Logger, func()) {
-	dataDir = dir
 	path := filepath.Join(dir, LogFile)
 	if st, err := os.Stat(path); err == nil && st.Size() > 5<<20 {
 		_ = os.Rename(path, filepath.Join(dir, PrevLogFile))
 	}
-	var out io.Writer = os.Stderr
-	closeFn := func() {}
-	if f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
-		// the file first: with the Windows GUI build stderr is not writable
-		out = io.MultiWriter(f, os.Stderr)
-		closeFn = func() { f.Close() }
-	}
-	// every line is cleaned of secrets and personal data before being
-	// written, as Sonarr does: the log is meant to be shared in reports
-	logger = log.New(redactWriter{out}, "", log.LstdFlags|log.Lmicroseconds)
+	closeFn := Join(dir)
 	verbose.Store(debugMode)
 
 	// unrecovered panics and fatal runtime errors (Go 1.23+)
@@ -61,6 +51,23 @@ func Setup(dir string, debugMode bool) (*log.Logger, func()) {
 
 	http.DefaultTransport = &Transport{Base: http.DefaultTransport}
 	return logger, closeFn
+}
+
+// Join adds the lines of this process to the log of dir, which another
+// Cinearr keeps.
+func Join(dir string) (closeLog func()) {
+	dataDir = dir
+	var out io.Writer = os.Stderr
+	closeLog = func() {}
+	if f, err := os.OpenFile(filepath.Join(dir, LogFile), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
+		// the file first: with the Windows GUI build stderr is not writable
+		out = io.MultiWriter(f, os.Stderr)
+		closeLog = func() { f.Close() }
+	}
+	// every line is cleaned of secrets and personal data before being
+	// written, as Sonarr does: the log is meant to be shared in reports
+	logger = log.New(redactWriter{out}, "", log.LstdFlags|log.Lmicroseconds)
+	return closeLog
 }
 
 // SetDebug toggles verbose logging at runtime.

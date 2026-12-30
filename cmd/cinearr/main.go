@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -25,6 +26,7 @@ import (
 	"cinearr/internal/desktop"
 	"cinearr/internal/diag"
 	"cinearr/internal/i18n"
+	"cinearr/internal/instance"
 	"cinearr/internal/store"
 	"cinearr/web"
 )
@@ -68,12 +70,27 @@ func main() {
 		fmt.Println("The account is back to admin / admin; a new password is asked at the next login.")
 		return
 	}
-	logger, closeLog := diag.Setup(dir, *debugMode)
-	defer closeLog()
 	if *prepareWindow {
+		logger, closeLog := diag.Setup(dir, *debugMode)
+		defer closeLog()
 		desktop.PrepareWindow(logger.Printf)
 		return
 	}
+	// server mode: listening on the network, or in Docker (CINEARR_SERVER=1)
+	docker := os.Getenv("CINEARR_SERVER") == "1"
+	serverMode := docker || *listen != "" && !isLoopback(*listen)
+	// single instance: the data folder is reserved before anything in it is
+	// opened, and the Cinearr that already has it is shown
+	place, notReserved := instance.Take(dir)
+	if errors.Is(notReserved, instance.ErrTaken) {
+		if place = follow(dir, *browser, serverMode); place == nil {
+			return
+		}
+		notReserved = nil
+	}
+	defer place.Free()
+	logger, closeLog := diag.Setup(dir, *debugMode)
+	defer closeLog()
 	defer func() {
 		if r := recover(); r != nil {
 			diag.ReportPanic("main", r)
@@ -86,7 +103,11 @@ func main() {
 		logger.Printf("a crash was recorded on %s (see %s)", when.Format("2006-01-02 15:04"), diag.CrashFile)
 	}
 
-	st, err := store.Open(dir)
+	if notReserved != nil {
+		logger.Printf("data folder not reserved: %v", notReserved)
+	}
+
+	st, err := openStore(dir)
 	if err != nil {
 		fatal(err)
 	}
@@ -112,29 +133,16 @@ func main() {
 	if strings.HasPrefix(addr, ":") {
 		url = "http://127.0.0.1" + addr + "/"
 	}
-	// server mode: listening on the network, or in Docker (CINEARR_SERVER=1)
-	docker := os.Getenv("CINEARR_SERVER") == "1"
-	serverMode := docker || !isLoopback(addr)
 	if serverMode {
 		*noWindow = true
 		logger.Printf("server mode: the interface asks for a user name and password")
 	}
 
-	// single instance: if Cinearr already runs, just show it
+	// a Cinearr that did not reserve the folder (up to 0.9.1_4), or that has
+	// another one, at this address
 	if alreadyRunning(url) {
-		if serverMode {
-			logger.Printf("Cinearr is already running on %s", url)
-			return
-		}
-		// its window, when it shows one (Windows), or a new one
-		if !*browser && desktop.ShowWindow(dir) {
-			logger.Printf("Cinearr is already running, showing its window")
-			return
-		}
-		logger.Printf("Cinearr is already running, opening the window")
-		if w := openUI(context.Background(), url, dir, *browser, logger); w != nil {
-			w.Stay()
-		}
+		place.Free()
+		showRunning(url, dir, *browser, serverMode, false)
 		return
 	}
 	// a window left open by a Cinearr that stopped (for an update, for
@@ -148,6 +156,11 @@ func main() {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil && serverMode {
 		fatal(err) // a server keeps its address
+	}
+	if err != nil && alreadyRunning(url) { // it was starting too
+		place.Free()
+		showRunning(url, dir, *browser, serverMode, true)
+		return
 	}
 	if err != nil {
 		// port taken by something else: fall back to a random local port
@@ -184,9 +197,15 @@ func main() {
 	}()
 	logger.Printf("Cinearr %s started on %s (data: %s)", api.Version, url, dir)
 
-	if !*noWindow {
+	if *noWindow {
+		place.Tell(instance.Running{URL: url})
+	} else {
 		go func() {
-			if w := openUI(ctx, url, dir, *browser, logger); w != nil && w.Wait() {
+			w := openUI(ctx, url, dir, *browser)
+			if ctx.Err() == nil {
+				place.Tell(instance.Running{URL: url, Opened: time.Now()})
+			}
+			if w != nil && w.Wait() {
 				logger.Printf("window closed, stopping")
 				cancel()
 				return
@@ -203,6 +222,7 @@ func main() {
 	case <-sig:
 	case <-ctx.Done():
 	}
+	place.Leave()
 	// the window goes with the server (stopped by an update, for instance);
 	// the API keeps answering meanwhile, so the updater waits for both
 	if ownWindow && desktop.CloseWindows(dir, 5*time.Second) {
@@ -275,6 +295,68 @@ func watchHeartbeat(ctx context.Context, s *api.Server, cancel context.CancelFun
 	}
 }
 
+// openStore opens the data; the tests make it slow.
+var openStore = store.Open
+
+// answerLimit is how long a Cinearr waits for the one that has the data folder.
+var answerLimit = time.Minute
+
+// follow waits until the Cinearr that has the data folder dir is ready, then
+// shows it. When that one stops meanwhile, its place is returned.
+func follow(dir string, browser, serverMode bool) *instance.Place {
+	started := time.Now()
+	closeLog := diag.Join(dir)
+	defer closeLog()
+	for time.Since(started) < answerLimit {
+		if place, err := instance.Take(dir); err == nil {
+			diag.Printf("the Cinearr that was running stopped, taking its place")
+			return place
+		}
+		if r, ok := instance.Read(dir); ok && alreadyRunning(r.URL) {
+			showRunning(r.URL, dir, browser, serverMode, r.Opened.After(started.Add(-5*time.Second)))
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !browser && desktop.ShowWindow(dir) { // what draws it is being installed
+		return nil
+	}
+	i18n.SetLanguage(languageOf(dir))
+	fatal(errors.New(i18n.T("Cinearr is already running but does not answer. End it or restart the computer, then try again.")))
+	return nil
+}
+
+// languageOf reads the language of the interface without opening the data,
+// that another Cinearr has.
+func languageOf(dir string) string {
+	var s struct {
+		UILanguage string `json:"uiLanguage"`
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "settings.json")); err == nil {
+		_ = json.Unmarshal(b, &s)
+	}
+	return s.UILanguage
+}
+
+// showRunning shows the Cinearr that answers at url. Outside Windows, nothing
+// brings its window forward: it opens another one, unless it has just opened
+// its interface, after the click that started this process.
+func showRunning(url, dir string, browser, serverMode, justOpened bool) {
+	switch {
+	case serverMode:
+		diag.Printf("Cinearr is already running on %s", url)
+	case !browser && desktop.ShowWindow(dir):
+		diag.Printf("Cinearr is already running, showing its window")
+	case justOpened:
+		diag.Printf("Cinearr has just started, nothing more to open")
+	default:
+		diag.Printf("Cinearr is already running, opening the window")
+		if w := openUI(context.Background(), url, dir, browser); w != nil {
+			w.Stay()
+		}
+	}
+}
+
 func alreadyRunning(url string) bool {
 	c := &http.Client{Timeout: 2 * time.Second}
 	resp, err := c.Get(url + "api/ping")
@@ -288,19 +370,19 @@ func alreadyRunning(url string) bool {
 
 // openUI opens the dedicated window, or the default browser as a fallback.
 // It returns the window when one was created.
-func openUI(ctx context.Context, url, dir string, useBrowser bool, logger *log.Logger) *desktop.Window {
+func openUI(ctx context.Context, url, dir string, useBrowser bool) *desktop.Window {
 	if !useBrowser {
-		w, err := desktop.OpenWindow(url, dir, logger.Printf)
+		w, err := desktop.OpenWindow(url, dir, diag.Printf)
 		if err == nil {
 			return w
 		}
 		if ctx.Err() != nil {
 			return nil // stopped meanwhile
 		}
-		logger.Printf("dedicated window unavailable (%v), opening the browser", err)
+		diag.Printf("dedicated window unavailable (%v), opening the browser", err)
 	}
 	if err := desktop.OpenBrowser(url); err != nil {
-		logger.Printf("open %s in your browser", url)
+		diag.Printf("open %s in your browser", url)
 	}
 	return nil
 }

@@ -62,6 +62,7 @@ internal/
   mediainfo/            what is a video (video.go), its format and codecs (format.go) and the subtitle tracks inside it (Matroska and MP4), no external tool
   player/               detection, launch and installation of the players; cinearr.go: the Cinearr player, engine*.go: what it needs of the system; mpvipc/: JSON interface of mpv
   store/                persistence as JSON files in the data folder, settings and their migrations, backups
+  instance/             one Cinearr at a time on a data folder: lock of the system on a file of it, address told to those started meanwhile
   safefile/             writing of the data files: on the disk before it replaces the old one, previous version (.bak) read when one is damaged
   auth/                 server mode: account, sessions, API key, failed logins
   cast/                 videos on the televisions of the network: dlna.go (goupnp), chromecast.go (found with hashicorp/mdns) and castv2.go (its protocol), server.go (the server that a television reads the video from), network.go (`System`, all it uses of the network); casttest/: the fake television and the fake Chromecast of the tests
