@@ -650,8 +650,11 @@ with sync_playwright() as p:
     # peer, the import, then seeding, stop, seed again and removal
     pg.goto(BASE + '#/settings/client'); pg.wait_for_selector('[data-act=dc-kind][data-kind=builtin]')
     assert pg.inner_text('[data-act=dc-kind][data-kind=builtin]') == 'Intégré (bêta)'
+    assert not pg.query_selector('#dc-notify') and not os.path.exists(info['notifications']), 'notification with another client'
     pg.click('[data-act=dc-kind][data-kind=builtin]'); pg.wait_for_selector('#dc-port')
     assert not pg.query_selector('#dc-url')
+    assert not pg.is_checked('#dc-notify') and 'Me prévenir quand un téléchargement est terminé' in pg.inner_text('#dc-form'), 'notification'
+    pg.check('#dc-notify')
     pg.fill('#dc-save', info['btDownloads']); pg.fill('#dc-port', '7991')
     assert pg.is_checked('#dc-dht') and pg.is_checked('#dc-utp'), 'the DHT or µTP is off by default'
     assert pg.is_checked('#dc-portmap') and 'Ouvrir le port automatiquement' in pg.inner_text('#dc-form'), 'opening of the port'
@@ -676,6 +679,9 @@ with sync_playwright() as p:
         time.sleep(.2)
     assert m['status'] == 'available' and m['file']['releaseTitle'].endswith('-REAL'), (m['status'], m.get('file'), m.get('statusMessage'))
     assert m['file']['size'] == 64 << 20
+    with open(info['notifications']) as f:
+        told = f.read()
+    assert told == 'Inception | Prêt à regarder | #/movie/27205\n', told
     wait_text(pg, '#dl', 'Partage')
     # one row for the torrent, now a file of the library, with its columns:
     # nothing sent yet is a 0, and the site it comes from stays known
@@ -717,6 +723,8 @@ with sync_playwright() as p:
     assert pg.evaluate("fetch('/api/settings').then(r => r.json())")['downloadClient']['noPortMap'] is True
     pg.goto(BASE + '#/downloads'); wait_text(pg, '#dl-top', 'à l’écoute sur le port 7991')
     pg.goto(BASE + '#/settings/client'); pg.wait_for_selector('#dc-portmap'); assert not pg.is_checked('#dc-portmap')
+    pg.uncheck('#dc-notify'); pg.click('.page-head [data-act=save-settings]'); time.sleep(.8)
+    assert 'notify' not in pg.evaluate("fetch('/api/settings').then(r => r.json())")['downloadClient']
 
     # ---- many torrents: filter, sort, scroll and details stay across the
     # refreshes, the sort across the visits

@@ -68,7 +68,7 @@ internal/
   cast/                 videos on the televisions of the network: dlna.go (goupnp), chromecast.go (found with hashicorp/mdns) and castv2.go (its protocol), server.go (the server that a television reads the video from), network.go (`System`, all it uses of the network); casttest/: the fake television and the fake Chromecast of the tests
   watch/                what changes in a folder and below it: fsnotify on macOS and Linux, one request for the whole tree on Windows (a folder watched by itself there keeps the user from renaming the one above); files that a program still writes
   update/               latest release of a channel (stable or beta), version comparison, checked downloads
-  desktop/              application window (window_windows.go: ours, drawn by WebView2; window_other.go: a browser), native dialogs, folder picker
+  desktop/              application window (window_windows.go: ours, drawn by WebView2; window_other.go: a browser), native dialogs, folder picker, notifications (notify_windows.go: Windows Runtime without cgo; Windows must know AppID, by the shortcut of the installer)
   webview2/             WebView2 through COM, without cgo nor DLL; its detection and its silent installation, signature checked
   model/, i18n/, diag/  shared types; translations; log, crash capture, redaction of the secrets
   proxy/, backoff/      HTTP/SOCKS5 proxy (local addresses direct); pause of the sources that keep failing
@@ -94,6 +94,7 @@ tools/                  e2e/ (end-to-end harness), licenses/ (licences of the mo
 - `recycle_restore.go`: return of the items to the library, by their ids too. A current version only leaves for the bin after the agreement of the user (`Conflicts`), and comes back when the other cannot take its place.
 - `downloads.go`: rows of the Downloads page. `shares.go`: deletion of the sharing files, never a file of the library (`keeper`).
 - `crossseed.go`, `crossseed_activity.go`: the cross-seed. While the option is off, nothing runs: no request, no file, no entry in the history.
+- `notify.go`: the notification at the end of an import (`App.Notify`, set by `cmd/cinearr` where the system shows them: installed Windows version, never in server mode). While the option is off, nothing of the system is called.
 - `lists.go`: import lists. `metadata.go`: pages reloaded after a change of language.
 
 ### Data flow

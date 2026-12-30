@@ -59,6 +59,9 @@ type Settings struct {
 	// Encryption of the connections of the integrated client with the
 	// peers: "" (preferred), EncryptionRequired or EncryptionOff.
 	Encryption string `json:"encryption,omitempty"`
+	// Notify shows a notification of the system once a download of the
+	// integrated client is in the library (not by default).
+	Notify bool `json:"notify,omitempty"`
 }
 
 // Values of Settings.Encryption.

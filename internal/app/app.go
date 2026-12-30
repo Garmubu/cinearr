@@ -33,6 +33,9 @@ type App struct {
 	Store   *store.Store
 	Indexer *indexer.Manager
 	Log     *log.Logger
+	// Notify shows a notification of the system; nil when it shows none (see
+	// announce).
+	Notify func(Notification)
 
 	mu              sync.Mutex
 	dc              dlclient.Client

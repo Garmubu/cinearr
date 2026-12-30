@@ -54,6 +54,7 @@ function builtinForm(c, info, full) {
     ${px ? checkRow('dc-proxy', t('Downloads through the proxy (VPN) of Settings › General'), !!px.torrents, px.type ? t('Other peers can then no longer connect to Cinearr, and UDP trackers are skipped.') : t('No proxy is set yet in Settings › General.')) : ''}
     ${full ? checkRow('dc-portmap', t('Open the port automatically'), !c.noPortMap) + checkRow('dc-dht', t('Find peers without a tracker (DHT)'), !c.noDht, t('Uses the UDP port of the same number. Never used for private torrents, and stopped when going through the proxy.')) + checkRow('dc-utp', t('Also connect to the peers over µTP'), !c.noUtp, t('Reaches the peers whose TCP port is closed and gives way to the other uses of your connection. Uses the same UDP port, and is stopped when going through the proxy.')) : ''}
     ${checkRow('dc-seq', t('Sequential download (lets you start watching before the end)'), c.sequential)}
+    ${full && state.status?.canNotify ? checkRow('dc-notify', t('Notify me when a download is finished'), c.notify, t('A Windows notification, once the film, the episode or the season is in the library.')) : ''}
     <div class="row" style="margin-top:6px"><button data-act="test-client">${esc(t('Test'))}</button><span id="dc-res" class="muted"></span></div>`;
 }
 
@@ -73,6 +74,7 @@ function readClientForm(c) {
   if (el('dc-portmap')) { if (el('dc-portmap').checked) delete c.noPortMap; else c.noPortMap = true; }
   if (el('dc-dht')) { if (el('dc-dht').checked) delete c.noDht; else c.noDht = true; } // absent by default, as the server gives it
   if (el('dc-utp')) { if (el('dc-utp').checked) delete c.noUtp; else c.noUtp = true; }
+  if (el('dc-notify')) { if (el('dc-notify').checked) c.notify = true; else delete c.notify; }
   if (el('dc-enc')) { if (el('dc-enc').value) c.encryption = el('dc-enc').value; else delete c.encryption; }
   if (el('dc-proxy') && edit?.proxy) edit.proxy.torrents = el('dc-proxy').checked;
   return c;

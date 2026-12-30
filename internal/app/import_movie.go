@@ -106,6 +106,7 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 		a.history(id, "upgraded", "Previous file replaced (%s → %s)", m.File.QualityName, q.Name)
 	}
 	a.history(id, "imported", "%s imported into the library (%s)", m.Title, q.Name)
+	a.announce(m.Title, MovieRef(id))
 	if !file.Archived {
 		a.crossSeedAfterImport(MovieRef(id), hash, m.Download.Indexer, nil)
 	}

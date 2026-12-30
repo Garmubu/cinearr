@@ -184,6 +184,13 @@ func main() {
 	if account != nil {
 		a.ReportRecovery(account.Recovered)
 	}
+	if !serverMode && desktop.CanNotify() {
+		a.Notify = func(n app.Notification) {
+			if err := desktop.Notify(n.Title, n.Text, func() { go desktop.ShowPage(url + n.Page) }); err != nil {
+				logger.Printf("notification: %v", err)
+			}
+		}
+	}
 	diag.Go("download monitoring", func() { a.Run(ctx) })
 
 	apiServer := &api.Server{App: a, UI: web.Files(), Quit: cancel, ForceDebug: *debugMode,
