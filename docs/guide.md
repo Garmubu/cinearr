@@ -496,6 +496,8 @@ cinearr [-data FOLDER] [-browser] [-no-window] [-debug] [-listen ADDRESS:PORT] [
 | `-listen ADDRESS:PORT` | Listen on another address. An address of the network (`0.0.0.0:7979`, `192.168.1.10:7979`) starts the [server mode](#server-mode), with a login |
 | `-reset-password` | Server mode: put back the account `admin` / `admin` (a new password is asked at the next login), then exit |
 
+Cinearr runs once for a data folder: started again, it shows the window already open, and several clicks during a slow start open one Cinearr only. With another folder (`-data`) and another port, a second one runs beside it.
+
 Closing the window stops Cinearr (there is no *Quit* button). The downloads continue in your torrent client and are imported at the next launch; those of the integrated client stop with Cinearr and go on at the next launch. An import interrupted by the closing is done again at the next launch.
 
 ### Server mode
@@ -584,6 +586,7 @@ Cinearr never runs a downloaded file; only the video is opened, in your player.
 - **Activity › Log** shows the live log; enable **Detailed log** (*Settings › Data and diagnostics*, or `-debug`) to record every request to the sites, TMDB, the torrent client and the subtitle providers.
 - **Export a diagnostic** creates a zip with the log, the crashes, the version, the system, the settings, the library and the history. Every log line is cleaned before it is written, and every file of the zip when it is exported: passwords, keys, tokens, cookies, names of accounts, tracker passkeys, e-mail addresses and the user name in home folder paths (`C:\Users\***\…`, `/home/***/…`) are hidden, so it can be attached to an issue as is. In an address, they are hidden wherever they are written (before the site, in the path or in a parameter), and the site stays readable: `https://***@site.org/rss/***/feed?apikey=***`. Your settings do not change.
 - After a crash, the trace is in `crash.log` and the next launch reports it.
+- *Cinearr is already running but does not answer*: the Cinearr that has the data folder did not finish its start, or its closing, in a minute. End it (*Task Manager* on Windows, *Activity Monitor* on macOS) and start it again. The file `cinearr.lock` of the data folder is not the cause: it stays there, and only counts while Cinearr runs.
 
 ### Current limits
 
