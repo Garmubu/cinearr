@@ -123,6 +123,14 @@ function releaseSearch(v) {
   drawSearchHead(v);
 }
 
+// A list drawn under a pointer that moves away at once is never told that the
+// pointer left it.
+document.addEventListener('mousemove', () => {
+  const v = currentSearch;
+  const sc = v?.held && $('.dt-body .scroll', v.box);
+  if (sc && !sc.matches(':hover') && !sc.contains(document.activeElement)) releaseSearch(v);
+});
+
 function drawSearchHead(v) {
   const head = $('.dt-head', v.box);
   if (!head || !v.data) return;

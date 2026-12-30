@@ -1178,6 +1178,11 @@ with sync_playwright() as p:
         assert all(x.startswith('Inception.2010') for x in rows[:n]) and not any(x.startswith('Inception.2010') for x in rows[n:]), rows
         if ticked:  # ticked then unticked while the site searches
             box('discarded').click(); assert len(names()) == 9, names()
+    # results that wait although the pointer is not on the list come when it moves
+    if not pg.query_selector('.modal'):
+        open_film(); done()
+    away(); pg.evaluate("currentSearch.held = true; drawSearchHead(currentSearch)"); pg.wait_for_selector('.dt-held')
+    pg.mouse.move(8, 8); assert not pg.query_selector('.dt-held'), pg.inner_text('.dt-head')
     # the button of a row sends the release of that row
     sent = []
     def take(r):
