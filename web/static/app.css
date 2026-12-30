@@ -207,6 +207,7 @@ tr:hover td { background: rgba(255, 255, 255, .015); }
 .tag.q { background: rgba(90, 169, 255, .14); color: #8cc4ff; }
 .tag.l { background: rgba(240, 178, 74, .13); color: var(--accent); }
 .tag.g { background: rgba(60, 207, 145, .13); color: var(--ok); }
+.tag.h { background: rgba(178, 132, 255, .15); color: #c6a8ff; white-space: nowrap; }
 .tag.r { background: rgba(242, 97, 107, .13); color: var(--bad); }
 .scroll { max-height: 62vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
 /* manual search: the switches of the private indexers and of the discarded

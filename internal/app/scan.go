@@ -317,6 +317,7 @@ func fileFor(v video) *model.MovieFile {
 		f.Languages = m.Languages
 	}
 	readTracks(f)
+	readHDR(f)
 	return f
 }
 

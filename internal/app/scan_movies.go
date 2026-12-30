@@ -172,6 +172,7 @@ func (a *App) scanFilms(ctx context.Context, root string, only entries, r *ScanR
 				a.later().UpdateMovie(m.TmdbID, func(x *model.Movie) {
 					if x.File != nil && x.File.Path == cur.path {
 						x.File.Size, x.File.Embedded, x.File.TracksRead = f.Size, f.Embedded, f.TracksRead
+						x.File.HDR, x.File.HDRRead = f.HDR, f.HDRRead
 					}
 				})
 			}

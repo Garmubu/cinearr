@@ -136,6 +136,10 @@ with sync_playwright() as p:
     pg.wait_for_selector('.modal [data-done="1"]', state='attached', timeout=60000)
     assert not pg.query_selector('.modal .dt-pending'), 'indexers still searching after the end'
     assert not pg.query_selector('.modal [data-act=search-private]'), 'private switch without private indexer'
+    # HDR: a tag next to the quality of the only release that announces it
+    tags = "[...document.querySelectorAll('.modal .tag.h')].map((x) => [x.closest('tr').querySelector('.rel-title').textContent, x.previousElementSibling.textContent, x.textContent, x.title])"
+    assert pg.evaluate(tags) == [['Inception.2010.2160p.UHD.BluRay.REMUX.HDR.HEVC.Atmos-FGT', 'Remux-2160p', 'HDR', 'Image HDR : demande un écran HDR']], pg.evaluate(tags)
+    assert 'Les couleurs peuvent être fausses' in pg.evaluate("hdrTags(['Dolby Vision'])") and 'Les couleurs' not in pg.evaluate("hdrTags(['Dolby Vision', 'HDR10'])")
     pg.screenshot(path=shots + '14-manual-search.png')
     pg.keyboard.press('Escape')
     pg.click('[data-act=play]'); time.sleep(1)
@@ -552,12 +556,14 @@ with sync_playwright() as p:
     #      another version of one that is
     rbin = os.path.join(info['library'], '.cinearr-recycle')
     movie = lambda id: pg.evaluate("id => fetch('/api/movies').then(r => r.json()).then(l => l.find(m => m.tmdbId === id))", id)
+    with open('internal/mediainfo/testdata/hdr/hdr10.mkv', 'rb') as f:
+        hdr = f.read()
     def binned(*names):
         for n in names:
             d = os.path.join(rbin, '2026-12-03', n.split(' [')[0])
             os.makedirs(d, exist_ok=True)
             with open(os.path.join(d, n + '.mkv'), 'wb') as f:
-                f.truncate(len(n) << 16)
+                f.write(hdr); f.truncate(len(n) << 16)
         if '#/settings' in pg.url:
             pg.click('[data-act=set-tab][data-tab=general]'); pg.wait_for_selector('#recycle-box', state='detached')
         pg.goto(BASE + '#/settings/recycle'); pg.click('[data-act=set-tab][data-tab=recycle]')
@@ -571,6 +577,9 @@ with sync_playwright() as p:
     assert not pg.query_selector('.modal')
     before = movie(603)['file']
     assert movie(603)['status'] == 'available' and os.path.exists(before['path']), movie(603)
+    # its name says nothing of HDR, its content does
+    pg.goto(BASE + '#/movie/603'); pg.wait_for_selector('.tag.q + .tag.h')
+    assert before['hdr'] == ['HDR10'] and pg.inner_text('.tag.q + .tag.h') == 'HDR10', before
     binned('Pulp Fiction (1994) [DVD]', 'Pulp Fiction (1994) [Bluray-720p]', 'Matrix (1999) [WEBDL-720p]', 'Nobody Knows It (2003)')
     pg.click('[data-act=recycle-all]'); pg.click('#recycle-restore')
     # two versions of the same film: one is chosen

@@ -110,6 +110,10 @@ type MovieFile struct {
 	// that the video was read (it may have none).
 	Embedded   []EmbeddedSubtitle `json:"embedded,omitempty"`
 	TracksRead bool               `json:"tracksRead,omitempty"`
+	// HDR are the formats of HDR of its image (quality.HDR10…), Dolby Vision
+	// first; HDRRead tells that the video was read (it may have none).
+	HDR     []string `json:"hdr,omitempty"`
+	HDRRead bool     `json:"hdrRead,omitempty"`
 }
 
 // EmbeddedSubtitle is a subtitle track inside a video file.

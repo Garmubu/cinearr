@@ -219,6 +219,9 @@ function statusBadge(m) {
 const KIND = () => ({ added: t('added'), grabbed: t('grabbed'), imported: t('imported'), upgraded: t('upgraded'), failed: t('failed'), blocked: t('blocked'),
   warning: t('warning'), scan: t('scan'), moved: t('folder'), refresh: t('pages'), cancelled: t('cancelled'), removed: t('removed'), deleted: t('deleted'), subtitle: t('subtitle'), played: t('played'), cleanup: t('cleanup'), restored: t('restored'), 'cross-seed': t('cross-seed') });
 const kindTag = (k) => `<span class="tag ${['imported', 'subtitle', 'restored'].includes(k) ? 'g' : k === 'failed' || k === 'blocked' ? 'r' : ''}">${esc(cap(KIND()[k] || k))}</span>`;
+// hdrTags are the formats of HDR of a video, next to its quality.
+const hdrTags = (list) => (list || []).map((x) => `<span class="tag h" title="${esc(x === 'Dolby Vision' && list.length === 1 ?
+  t('The colours may be wrong on a screen or a player that does not support Dolby Vision') : t('HDR image: needs an HDR screen'))}">${esc(x)}</span>`).join('');
 function posterImg(path, title, sz) {
   return path ? `<img loading="lazy" src="${esc(IMG(path, sz))}" alt="">` : `<div class="noimg">${esc(title)}</div>`;
 }

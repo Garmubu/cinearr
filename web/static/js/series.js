@@ -82,7 +82,7 @@ function epStatus(e, d, can) {
     const cls = d.state === 'error' ? 'failed' : d.state && d.state !== 'downloading' ? 'wanted' : 'downloading';
     return `<span class="badge ${cls}">${esc(st)} ${p} %</span>`;
   }
-  if (e.file) return `<span class="badge available">${esc(t('Available'))}</span> <span class="tag q">${esc(e.file.qualityName)}</span>${episodeLanguages(e)}`;
+  if (e.file) return `<span class="badge available">${esc(t('Available'))}</span> <span class="tag q">${esc(e.file.qualityName)}</span>${hdrTags(e.file.hdr)}${episodeLanguages(e)}`;
   if (e.status === 'failed') return `<span class="badge failed">${esc(t('Failed'))}</span>`;
   if (e.status === 'wanted') return `<span class="badge wanted">${esc(t('Wanted'))}</span>`;
   if (!can) return `<span class="muted">${esc(e.airDate ? t('Not aired yet') : t('Date unknown'))}</span>`;

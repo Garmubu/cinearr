@@ -401,6 +401,7 @@ func (a *App) Run(ctx context.Context) {
 				a.StartScan()
 				diag.Go("original posters", a.originalPosters)
 				diag.Go("countries of origin", a.originCountries)
+				diag.Go("HDR of the library", a.libraryHDR)
 			}
 		}
 		if time.Since(a.lastRecycle) > 6*time.Hour {

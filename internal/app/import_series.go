@@ -183,6 +183,7 @@ func (a *App) importSeriesDownload(ctx context.Context, id int, hash string, t d
 		f := model.MovieFile{Path: dest, Size: v.size, QualityID: q.ID, QualityName: q.Name, ReleaseTitle: dl.ReleaseTitle,
 			ReleaseGroup: group, Languages: langs, Imported: time.Now(), TorrentHash: seed, Archived: v.archive != ""}
 		readTracks(&f) // the subtitles inside the video
+		readHDR(&f)
 		subs := a.replaceFile(first.File, dest, first.Subtitles)
 		subs = importReleaseSubtitles(releaseSubtitles(content, files, packed, src, keys[0].Season, keys[0].Episode, len(byFile) == 1), packed, src, dest, subs)
 		for _, k := range keys {
