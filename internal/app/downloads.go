@@ -9,6 +9,7 @@ import (
 	"cinearr/internal/dlclient"
 	"cinearr/internal/i18n"
 	"cinearr/internal/model"
+	"cinearr/internal/parser"
 )
 
 // The Downloads page: one row per torrent, whatever the client. The
@@ -49,6 +50,7 @@ type TorrentRow struct {
 	Completed    time.Time `json:"completed,omitzero"`
 	Indexer      string    `json:"indexer,omitempty"`
 	Quality      string    `json:"quality,omitempty"`
+	HDR          []string  `json:"hdr,omitempty"`
 	// Followed: a download of the library in progress, that can be cancelled.
 	Followed bool `json:"followed,omitempty"`
 	Checked  bool `json:"checked,omitempty"` // Followed: file list verified
@@ -107,7 +109,7 @@ func (a *App) Downloads() DownloadsView {
 	follow := func(o owner, d model.Download, importing bool) {
 		r := TorrentRow{Hash: strings.ToUpper(d.Hash), Name: d.ReleaseTitle, State: d.State, Size: d.Size, Progress: d.Progress,
 			Seeds: &d.Seeds, SwarmSeeds: d.SwarmSeeds, Peers: d.Peers, SwarmPeers: d.SwarmPeers, DownRate: d.DlSpeed, UpRate: d.UpSpeed,
-			ETA: d.ETA, Uploaded: d.Uploaded, Ratio: d.Ratio, Added: d.Added, Indexer: d.Indexer, Quality: d.QualityName, Followed: true, Checked: d.Checked}
+			ETA: d.ETA, Uploaded: d.Uploaded, Ratio: d.Ratio, Added: d.Added, Indexer: d.Indexer, Quality: d.QualityName, HDR: parser.ParseHDR(d.ReleaseTitle), Followed: true, Checked: d.Checked}
 		o.fill(&r)
 		if importing {
 			r.State = "importing"

@@ -49,7 +49,7 @@ internal/
   api/                  HTTP JSON API under /api, used only by the interface; one file per part of it, api.go has the server, the guard and the route table
   app/                  orchestration (the "service" layer), see below
   decision/             decision engine: films (Radarr), episodes (Sonarr)
-  parser/, quality/     release names (numbered.go: the episode numbers of the animes and the soaps, read through decision.ReadEpisode); quality catalogue, what a download may hold (files.go: the videos taken, the files that refuse it)
+  parser/, quality/     release names (numbered.go: the episode numbers of the animes and the soaps, read through decision.ReadEpisode; hdr.go: the formats of HDR, only shown); quality catalogue, what a download may hold (files.go: the videos taken, the files that refuse it)
   indexer/              manager (parallel searches, progress as each indexer answers), Prowlarr definitions, Torznab
   indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions (read by go-yaml), templates, filters, login, requests, parsing
   indexer/native/       built-in indexers ported from the C# of Prowlarr, for the sites with no YAML definition
@@ -59,7 +59,7 @@ internal/
   tmdb/, lists/         TMDB client (gate.go: pace of the requests; discover.go: rows of Discover kept in cache/discover.json, with the posters of posters.go; people.go: search of a person, and their titles by trade; people_rows.go: rows of the People tab, made from the credits of films and series); import lists (Radarr's and Sonarr's)
   wikipedia/            page of a person on Wikipedia, found through Wikidata
   subtitles/            Bazarr scores, provider catalog, providers, language of a file name or of a text
-  mediainfo/            what is a video (video.go), its format and codecs (format.go) and the subtitle tracks inside it (Matroska and MP4), no external tool
+  mediainfo/            what is a video (video.go), its format and codecs (format.go), its HDR (hdr.go) and the subtitle tracks inside it (Matroska and MP4), no external tool
   player/               detection, launch and installation of the players; cinearr.go: the Cinearr player, engine*.go: what it needs of the system; mpvipc/: JSON interface of mpv
   store/                persistence as JSON files in the data folder, settings and their migrations, backups
   instance/             one Cinearr at a time on a data folder: lock of the system on a file of it, address told to those started meanwhile

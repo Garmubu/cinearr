@@ -120,7 +120,7 @@ function dlDetails(x) {
 function dlGeneral(x) {
   const row = (label, value) => (value ? `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>` : '');
   const seeding = x.state === 'seeding' && x.completed ? ` (${t('seeding for {time}', { time: ago(x.completed) })})` : '';
-  return `<dl class="kv">${row(t('Release'), x.name)}${row(t('Quality'), x.quality)}
+  return `<dl class="kv">${row(t('Release'), x.name)}${x.quality ? `<dt>${esc(t('Quality'))}</dt><dd><span class="tag q">${esc(x.quality)}</span>${hdrTags(x.hdr)}</dd>` : ''}
     ${row(t('Received'), x.integrated ? t('{done} of {size}', { done: size(x.progress * x.size, true), size: size(x.size) }) : '')}
     ${row(t('Transferred'), x.integrated ? t('{down} received, {up} sent', { down: size(x.downloaded, true), up: size(x.uploaded, true) }) : '')}
     ${row(t('Added'), date(x.added))}${row(t('Downloaded'), x.completed ? date(x.completed) + seeding : '')}

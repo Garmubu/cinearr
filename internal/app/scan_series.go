@@ -170,6 +170,7 @@ func (a *App) readEpisode(e *model.Episode, k model.EpisodeKey, byName map[strin
 			if fi.Size() != e.File.Size { // another file of the same name
 				f, now := *e.File, fileFor(video{path: e.File.Path, size: fi.Size()})
 				f.Size, f.Embedded, f.TracksRead = now.Size, now.Embedded, now.TracksRead
+				f.HDR, f.HDRRead = now.HDR, now.HDRRead
 				e.File = &f
 			}
 			break

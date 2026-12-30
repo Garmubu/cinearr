@@ -92,6 +92,7 @@ type Decision struct {
 	Release    model.Release       `json:"release"`
 	Parsed     *parser.ParsedMovie `json:"parsed,omitempty"`
 	Quality    quality.Quality     `json:"quality"`
+	HDR        []string            `json:"hdr,omitempty"` // told by the name, only shown (parser.ParseHDR)
 	Languages  []string            `json:"languages"`
 	Approved   bool                `json:"approved"`
 	Rejections []string            `json:"rejections"`
@@ -143,7 +144,7 @@ func Evaluate(releases []model.Release, p Profile, ctx Context) []Decision {
 }
 
 func evaluateOne(r model.Release, p Profile, ctx Context) Decision {
-	d := Decision{Release: r}
+	d := Decision{Release: r, HDR: parser.ParseHDR(r.Title)}
 	parsed := parser.ParseMovieTitle(r.Title, false)
 	if parsed == nil {
 		d.reject("Unreadable release title")

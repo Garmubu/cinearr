@@ -25,7 +25,7 @@ function viewMovie(v, id) {
           <button class="danger" data-act="cancel">${ICON.x}${esc(t('Cancel'))}</button></div></div>` : '';
     const shareable = csOn() && m.file?.torrentHash && !m.file.archived; // the files of the library are those of the torrent
     const sideFile = m.file ? `<div class="card"><h2>${esc(t('File'))}</h2>
-        <dl class="kv"><dt>${esc(t('Quality'))}</dt><dd><span class="tag q">${esc(m.file.qualityName)}</span></dd><dt>${esc(t('Size'))}</dt><dd>${size(m.file.size)}</dd>
+        <dl class="kv"><dt>${esc(t('Quality'))}</dt><dd><span class="tag q">${esc(m.file.qualityName)}</span>${hdrTags(m.file.hdr)}</dd><dt>${esc(t('Size'))}</dt><dd>${size(m.file.size)}</dd>
         ${m.file.releaseGroup ? `<dt>${esc(t('Group'))}</dt><dd>${esc(m.file.releaseGroup)}</dd>` : ''}
         ${(m.file.languages || []).length ? `<dt>${esc(t('Languages'))}</dt><dd>${m.file.languages.map((l) => `<span class="tag l">${esc(l)}</span>`).join('')}</dd>` : ''}
         <dt>${esc(t('Imported'))}</dt><dd>${date(m.file.imported)}</dd><dt>${esc(t('Path'))}</dt><dd class="mono">${esc(m.file.path)}</dd></dl>

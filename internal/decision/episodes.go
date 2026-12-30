@@ -77,7 +77,7 @@ func numberedTitles(s model.Series) []string {
 }
 
 func evaluateEpisode(r model.Release, p Profile, ctx EpisodeContext) Decision {
-	d := Decision{Release: r}
+	d := Decision{Release: r, HDR: parser.ParseHDR(r.Title)}
 	pe := ReadEpisode(r.Title, ctx.Series, ctx.Searched)
 	if pe == nil {
 		d.reject("Not an episode or season release")

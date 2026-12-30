@@ -185,7 +185,7 @@ function drawSearchBody(v) {
         <div>${(d.languages || []).map((l) => `<span class="tag l">${esc(l)}</span>`).join('')}${(d.parsed?.releaseGroup || d.episode?.releaseGroup) ? `<span class="tag" title="${esc(t('Uploader: group that made this release'))}">${esc(d.parsed?.releaseGroup || d.episode?.releaseGroup)}</span>` : ''}${d.release.downloadVolumeFactor === 0 ? `<span class="tag g" title="${esc(t('Download not counted by the site: your ratio does not drop'))}">freeleech</span>` : ''}${d.release.private ? `<span class="tag r">${esc(cap(t('private')))}</span>` : ''}</div>
         ${(d.rejections || []).map((x) => `<div class="why">✕ ${esc(x)}</div>`).join('')}${(d.warnings || []).map((x) => `<div class="warn">⚠ ${esc(x)}</div>`).join('')}</td>
       ${series ? `<td class="nowrap">${d.label ? `<span class="tag">${esc(d.label === 'Complete' ? t('Complete series') : d.label)}</span>` : ''}</td>` : ''}
-      <td><span class="tag q">${esc(d.quality.name)}</span></td><td>${size(d.release.size)}</td>
+      <td><span class="tag q">${esc(d.quality.name)}</span>${hdrTags(d.hdr)}</td><td>${size(d.release.size)}</td>
       <td>${d.release.seeders}</td><td>${ago(d.release.publishDate)}</td><td>${esc(d.release.indexer)}</td><td title="${esc(scoreDetail(d))}">${d.score}</td>
       <td><button class="${d.approved ? 'primary' : ''} small nowrap" ${v.grabAttrs} data-i="${i}" title="${esc(d.approved ? '' : t('Download despite the reasons above'))}">${ICON.downloads}${esc(d.approved ? t('Download') : t('Download anyway'))}</button></td></tr>`).join('')}
     </tbody></table></div>`;

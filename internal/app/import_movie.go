@@ -93,6 +93,7 @@ func (a *App) importDownload(ctx context.Context, id int, t dlclient.Torrent) {
 		ReleaseTitle: m.Download.ReleaseTitle, ReleaseGroup: group, Languages: langs, Imported: time.Now(),
 		TorrentHash: hash, Archived: main.archive != ""}
 	readTracks(&file) // the subtitles inside the video
+	readHDR(&file)
 	a.Store.UpdateMovie(id, func(mv *model.Movie) {
 		f := file
 		mv.File = &f

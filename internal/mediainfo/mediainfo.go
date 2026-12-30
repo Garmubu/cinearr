@@ -1,6 +1,6 @@
 // Package mediainfo reads video files with the standard library only: whether
-// a file is one (video.go), its format (format.go), and the subtitle tracks
-// stored inside it (Matroska/WebM and MP4/MOV), with their language, name and
+// a file is one (video.go), its format (format.go), whether its image is in HDR
+// (hdr.go), and the subtitle tracks stored inside it (Matroska/WebM and MP4/MOV), with their language, name and
 // flags, as the players list them.
 package mediainfo
 
@@ -25,8 +25,10 @@ type Track struct {
 	Forced   bool
 	HI       bool // for the deaf and hard of hearing
 
-	kind    uint64 // as Matroska numbers them, 0 for another
-	private []byte // Matroska: what the codec needs besides
+	kind     uint64 // as Matroska numbers them, 0 for another
+	private  []byte // Matroska: what the codec needs besides
+	transfer uint64 // of a video: see hdr.go
+	dolby    []byte // configuration of Dolby Vision
 }
 
 // The kinds of tracks.
@@ -120,6 +122,12 @@ const (
 	mkvFlagDefault   = 0x88
 	mkvFlagForced    = 0x55AA
 	mkvFlagHI        = 0x55AB
+	mkvVideo         = 0xE0
+	mkvColour        = 0x55B0
+	mkvTransfer      = 0x55BA
+	mkvAddition      = 0x41E4 // BlockAdditionMapping
+	mkvAdditionType  = 0x41E7
+	mkvAdditionData  = 0x41ED
 	mkvCluster       = 0x1F43B675
 )
 
@@ -334,6 +342,10 @@ func (e ebmlReader) tracks(data, size int64) []Track {
 				t.Forced = e.uint(d2, s2) == 1
 			case mkvFlagHI:
 				t.HI = e.uint(d2, s2) == 1
+			case mkvVideo:
+				e.mkvColours(d2, s2, &t)
+			case mkvAddition:
+				e.mkvAddition(d2, s2, &t)
 			}
 			return true
 		})
@@ -481,6 +493,9 @@ func mp4(r io.ReaderAt, fileSize int64) (out []Track, duration float64, err erro
 						t.Codec = entries[0].kind
 						if b := read(r, entries[0], 12); t.Codec == "tx3g" && len(b) >= 12 && binary.BigEndian.Uint32(b[8:12])&0x40000000 != 0 {
 							t.Forced = true
+						}
+						if t.kind == videoTrack {
+							mp4Colours(r, entries[0], &t)
 						}
 					}
 				}
