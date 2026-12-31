@@ -267,8 +267,8 @@ func TestGenreErrors(t *testing.T) {
 	}
 }
 
-// The first rows and their posters are asked before the other rows, whose
-// own posters come last. They give way to what the user asks.
+// The first rows and the posters of those on screen are asked before the other
+// rows, and the other posters come last.
 func TestDiscoverFirstRows(t *testing.T) {
 	f := &tmdbtest.TMDB{}
 	for id := range tmdbtest.FilmGenres {
@@ -286,13 +286,9 @@ func TestDiscoverFirstRows(t *testing.T) {
 	d := openDiscover(t, t.TempDir()+"/discover.json")
 	c := New("key", "en-US")
 	tab := Tab{"movie", "popular"}
-	rows, more, err := d.Rows(context.Background(), c, tab)
-	if err != nil || !more || len(rows) != firstRows {
-		t.Fatalf("%d rows, more %v, %v", len(rows), more, err)
-	}
-	others, err := d.Rest(context.Background(), c, tab)
-	if err != nil || len(rows)+len(others) != 18 {
-		t.Fatalf("%d other rows, %v", len(others), err)
+	rows, err := tabOf(context.Background(), d, c, tab)
+	if err != nil || len(rows) != 18 {
+		t.Fatalf("%d rows, %v", len(rows), err)
 	}
 	settled(t, d)
 	kind := func(u *url.URL) string {
@@ -302,15 +298,15 @@ func TestDiscoverFirstRows(t *testing.T) {
 		first := false
 		if strings.HasSuffix(u.Path, "/images") {
 			id, _ := strconv.Atoi(strings.Split(u.Path, "/")[2])
-			for _, r := range rows {
+			for _, r := range rows[:onScreen] {
 				first = first || slices.ContainsFunc(r.Items, func(s Summary) bool { return s.ID == id })
 			}
-			return map[bool]string{true: "2 posters", false: "4 other posters"}[first]
+			return map[bool]string{true: "top", false: "other posters"}[first]
 		}
 		for _, def := range rowDefs(false, "popular")[:firstRows] {
 			first = first || def.query().Get("with_genres") == u.Query().Get("with_genres")
 		}
-		return map[bool]string{true: "1 rows", false: "3 other rows"}[first]
+		return map[bool]string{true: "top", false: "other rows"}[first]
 	}
 	var order []string
 	for _, u := range f.Asked() {
@@ -318,21 +314,25 @@ func TestDiscoverFirstRows(t *testing.T) {
 			order = append(order, k)
 		}
 	}
-	if !slices.Equal(order, []string{"1 rows", "2 posters", "3 other rows", "4 other posters"}) {
+	if !slices.Equal(order, []string{"top", "other rows", "other posters"}) {
 		t.Errorf("order of the requests: %q", order)
 	}
 	// everything is there at the next visit
-	if rows, more, err := d.Rows(context.Background(), c, tab); err != nil || !more || len(rows) != firstRows || rows[0].Key != "action" {
-		t.Errorf("next visit: %d rows, more %v, %v", len(rows), more, err)
-	}
-	if rest, err := d.Rest(context.Background(), c, tab); err != nil || len(rest) != 11 || rest[10].Key != "tvmovie" || rest[10].Title != "TV Movie" || len(rest[10].Items) != RowSize {
-		t.Errorf("next visit: %+v, %v", rest, err)
+	times := 0
+	err = d.Rows(context.Background(), c, tab, func(rows []Row) {
+		if times++; len(rows) != 18 || rows[0].Key != "action" || rows[17].Key != "tvmovie" || rows[17].Title != "TV Movie" || len(rows[17].Items) != RowSize {
+			t.Errorf("next visit: %+v", rows)
+		}
+	})
+	if times != 1 || err != nil {
+		t.Errorf("next visit: given in %d times, %v", times, err)
 	}
 	if n := len(f.Asked()); n != 0 {
 		t.Errorf("next visit: %d requests", n)
 	}
-	// the people have no other rows
-	if rest, err := d.Rest(context.Background(), New("", ""), Tab{"person", "popular"}); err != nil || len(rest) != 0 {
-		t.Errorf("without a key: %+v, %v", rest, err)
+	for _, tab := range []Tab{tab, {"person", "popular"}} {
+		if rows, err := tabOf(context.Background(), d, New("", ""), tab); err == nil || rows != nil {
+			t.Errorf("%s, without a key: %+v, %v", tab.Kind, rows, err)
+		}
 	}
 }

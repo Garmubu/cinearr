@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -15,9 +14,10 @@ import (
 
 // discoverRoutes adds the routes of the Discover page and of the TMDB
 // details of a film.
-func (s *Server) discoverRoutes(h handle) {
+func (s *Server) discoverRoutes(h handle, mux *http.ServeMux) {
 	h("GET /api/discover", s.discover)
-	h("GET /api/discover/rows", s.discoverRows)
+	mux.HandleFunc("GET /api/discover/rows", s.discoverRows)
+	h("GET /api/discover/ahead", s.discoverAhead)
 	h("GET /api/discover/genre", s.discoverGenre)
 	h("GET /api/discover/posters", s.discoverPosters)
 	h("GET /api/lookup", s.lookup)
@@ -79,58 +79,60 @@ func (s *Server) markPosters(c *tmdb.Client, list []tmdb.Summary, tv bool) []sum
 	return out
 }
 
-// discoverRows returns the rows of a tab of Discover (top 10 per genre, or the
-// people), marked like the other lists, without waiting for the posters; when TMDB
-// gave no row at all, its error. The first rows come alone: when more is true,
-// rest=1 gives the others once they are known. With ahead=1, the tab is prepared,
-// posters included, behind what the user is waiting for.
-func (s *Server) discoverRows(w http.ResponseWriter, r *http.Request) (any, error) {
-	q := r.URL.Query()
+// discoverRow is a row of Discover (top 10 of a genre, or people), marked like
+// the other lists. One that is Waiting only keeps its place: it is sent again
+// later.
+type discoverRow struct {
+	Key     string       `json:"key"`
+	Title   string       `json:"title"`
+	Items   []summaryOut `json:"items"`
+	People  []personOut  `json:"people"`
+	Error   string       `json:"error,omitempty"`
+	Waiting bool         `json:"waiting,omitempty"`
+}
+
+func (s *Server) discoverRowsOut(c *tmdb.Client, tab tmdb.Tab, rows []tmdb.Row) any {
+	out := make([]discoverRow, len(rows))
+	for i, x := range rows {
+		out[i] = discoverRow{x.Key, x.Title, s.markPosters(c, x.Items, tab.Kind == "tv"), peopleOut(x.People), x.Error, x.Waiting}
+	}
+	return map[string]any{"rows": out}
+}
+
+// discoverTab is the tab that a request is about.
+func discoverTab(r *http.Request) tmdb.Tab {
 	tab := tmdb.Tab{Kind: "movie", Mode: "trending"}
-	if kind := q.Get("kind"); kind == "tv" || kind == "person" {
+	if kind := r.URL.Query().Get("kind"); kind == "tv" || kind == "person" {
 		tab.Kind = kind
 	}
-	if q.Get("type") == "popular" {
+	if r.URL.Query().Get("type") == "popular" {
 		tab.Mode = "popular"
 	}
-	type rowOut struct {
-		Key    string       `json:"key"`
-		Title  string       `json:"title"`
-		Items  []summaryOut `json:"items"`
-		People []personOut  `json:"people"`
-		Error  string       `json:"error,omitempty"`
-	}
-	c, d := s.App.TMDB(), s.App.Discover()
-	var rows []tmdb.Row
-	var more bool
-	var err error
-	switch {
-	case q.Get("ahead") == "1":
-		rows, err = d.Ahead(r.Context(), c, tab)
-	case q.Get("rest") == "1":
-		rows, err = d.Rest(r.Context(), c, tab)
-	default:
-		rows, more, err = d.Rows(r.Context(), c, tab)
-	}
-	if err != nil {
-		return nil, err
-	}
-	out := make([]rowOut, 0, len(rows))
-	var firstErr string
-	ok := false
-	for _, row := range rows {
-		if row.Error != "" && firstErr == "" {
-			firstErr = row.Error
+	return tab
+}
+
+// discoverRows sends the rows of a tab as soon as they are known, without
+// waiting for the posters: JSON lines of some rows each, all of them at once
+// when they were kept. When TMDB gives no row at all, its error. With
+// again=horror,war, only these rows, which TMDB could not give, are asked
+// again.
+func (s *Server) discoverRows(w http.ResponseWriter, r *http.Request) {
+	tab, c, d := discoverTab(r), s.App.TMDB(), s.App.Discover()
+	stream(w, r, 5*time.Minute, func(ctx context.Context, send func(any)) error {
+		rows := func(rows []tmdb.Row) { send(s.discoverRowsOut(c, tab, rows)) }
+		if again := r.URL.Query().Get("again"); again != "" {
+			return d.Again(ctx, c, tab, strings.Split(again, ","), rows)
 		}
-		if row.Error == "" {
-			ok = true
-		}
-		out = append(out, rowOut{Key: row.Key, Title: row.Title, Items: s.markPosters(c, row.Items, tab.Kind == "tv"), People: peopleOut(row.People), Error: row.Error})
-	}
-	if !ok && firstErr != "" {
-		return nil, errors.New(firstErr)
-	}
-	return map[string]any{"rows": out, "more": more}, nil
+		return d.Rows(ctx, c, tab, rows)
+	})
+}
+
+// discoverAhead prepares a tab, posters included, behind what the user is
+// waiting for, and returns the rows it opens with.
+func (s *Server) discoverAhead(w http.ResponseWriter, r *http.Request) (any, error) {
+	c, tab := s.App.TMDB(), discoverTab(r)
+	rows, err := s.App.Discover().Ahead(r.Context(), c, tab)
+	return s.discoverRowsOut(c, tab, rows), err
 }
 
 // discoverGenre returns a part of the titles of a genre (genre=action, sort=popularity,

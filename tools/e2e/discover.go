@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -17,6 +18,8 @@ import (
 func slowTMDB(delay time.Duration) http.Handler {
 	var asked, wait atomic.Int64
 	wait.Store(int64(delay))
+	type rule struct{ ms, status int }
+	var rules sync.Map // what happens to the requests that hold a text
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/_asked":
@@ -26,9 +29,27 @@ func slowTMDB(delay time.Duration) http.Handler {
 			ms, _ := strconv.Atoi(r.URL.Query().Get("ms"))
 			wait.Store(int64(time.Duration(ms) * time.Millisecond))
 			return
+		case "/_rule": // ?match=with_genres=16&ms=3000&status=500; neither ms nor status: as before
+			q := r.URL.Query()
+			ms, _ := strconv.Atoi(q.Get("ms"))
+			status, _ := strconv.Atoi(q.Get("status"))
+			rules.Store(q.Get("match"), rule{ms, status})
+			return
 		}
 		asked.Add(1)
 		time.Sleep(time.Duration(wait.Load()))
+		status := 0
+		rules.Range(func(match, x any) bool {
+			if strings.Contains(r.URL.RequestURI(), match.(string)) {
+				time.Sleep(time.Duration(x.(rule).ms) * time.Millisecond)
+				status = max(status, x.(rule).status)
+			}
+			return true
+		})
+		if status > 0 {
+			w.WriteHeader(status)
+			return
+		}
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/genre/"):
 			genreListFake(w, r)

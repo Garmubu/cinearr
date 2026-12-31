@@ -1,6 +1,7 @@
 package tmdb
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,17 +28,18 @@ type slowTMDB struct {
 	mu    sync.Mutex
 	paths []string      // the requests, in order
 	hold  chan struct{} // when set, the posters wait for its end
+	held  string        // only those of this path, when set
 	fail  func(r *http.Request) int
 }
 
 func (f *slowTMDB) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.paths = append(f.paths, r.URL.Path)
-	hold, fail := f.hold, f.fail
+	hold, held, fail := f.hold, f.held, f.fail
 	f.mu.Unlock()
 	time.Sleep(f.delay)
 	images := strings.HasSuffix(r.URL.Path, "/images")
-	if images && hold != nil {
+	if images && hold != nil && strings.HasPrefix(r.URL.Path, held) {
 		<-hold
 	}
 	if fail != nil {
@@ -129,15 +132,35 @@ func openDiscover(t *testing.T, file string) *Discover {
 	return d
 }
 
+// put adds to rows those that have just come, as the page does: each one
+// after the others, or in the place that it has already.
+func put(rows, news []Row) []Row {
+	for _, r := range news {
+		if i := slices.IndexFunc(rows, func(x Row) bool { return x.Key == r.Key }); i >= 0 {
+			rows[i] = r
+		} else {
+			rows = append(rows, r)
+		}
+	}
+	return rows
+}
+
+// readTab returns the rows of a tab read from TMDB, without keeping them.
+func readTab(c *Client, t Tab, now time.Time) []Row {
+	r := newReading(t.defs())
+	c.fetchTab(context.Background(), t, t.defs(), now, r)
+	return r.rows
+}
+
+// tabOf returns the rows of a tab once they are all there.
+func tabOf(ctx context.Context, d *Discover, c *Client, t Tab) (rows []Row, err error) {
+	err = d.Rows(ctx, c, t, func(news []Row) { rows = put(rows, news) })
+	return rows, err
+}
+
 func rowsOf(t *testing.T, d *Discover, c *Client, tv bool) []Row {
 	t.Helper()
-	tab := Tab{kindOf(tv), "trending"}
-	rows, _, err := d.Rows(context.Background(), c, tab)
-	if err == nil {
-		var others []Row
-		others, err = d.Rest(context.Background(), c, tab)
-		rows = append(rows, others...)
-	}
+	rows, err := tabOf(context.Background(), d, c, Tab{kindOf(tv), "trending"})
 	if err != nil || len(rows) != len(rowDefs(tv, "trending")) {
 		t.Fatalf("%d rows, %v", len(rows), err)
 	}
@@ -177,10 +200,10 @@ func TestDiscoverKept(t *testing.T) {
 
 	f.hold = make(chan struct{})
 	page, leave := context.WithCancel(context.Background())
-	rows, more, err := d.Rows(page, c, Tab{"movie", "trending"})
+	rows, err := tabOf(page, d, c, Tab{"movie", "trending"})
 	leave()
-	if err != nil || !more || len(rows) != firstRows {
-		t.Fatal(rows, more, err)
+	if err != nil || len(rows) != len(movieRowDefs) {
+		t.Fatal(rows, err)
 	}
 	if p, known := filmPoster(c, rows); known || p != "/fr-29000.jpg" {
 		t.Errorf("poster %q, known %v: it should be waited for", p, known)
@@ -252,7 +275,7 @@ func TestDiscoverAge(t *testing.T) {
 		settled(t, d)
 	}
 	d = at(8 * 24 * time.Hour)
-	if rows, _, err := d.Rows(context.Background(), c, Tab{"movie", "trending"}); err != nil || rows[0].Error == "" {
+	if rows, err := tabOf(context.Background(), d, c, Tab{"movie", "trending"}); err == nil || rows != nil {
 		t.Errorf("8 days: %+v, %v", rows, err)
 	}
 	settled(t, d)
@@ -318,7 +341,7 @@ func TestDiscoverOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Add(1)
-		go func() { defer wg.Done(); _, _, _ = d.Rows(context.Background(), c, Tab{"movie", "trending"}) }()
+		go func() { defer wg.Done(); _, _ = tabOf(context.Background(), d, c, Tab{"movie", "trending"}) }()
 	}
 	wg.Wait()
 	list := make([]Summary, 0, RowSize)
@@ -348,31 +371,40 @@ func TestDiscoverOnce(t *testing.T) {
 		t.Errorf("%d tabs kept, %+v", kept, rows[3])
 	}
 
-	// asked again while the other rows are still loading: not the same error again
-	first := func() string {
-		rows, _, err := d.Rows(context.Background(), c, Tab{"tv", "popular"})
-		if err != nil || len(rows) != firstRows || rows[2].Key != "comedy" {
-			t.Fatalf("%+v, %v", rows, err)
-		}
-		return rows[2].Error
+	// asked again, alone: still in error, then given, and the tab is kept
+	again := func(keys ...string) (rows []Row, err error) {
+		f.asked()
+		err = d.Again(context.Background(), c, Tab{"tv", "trending"}, keys, func(news []Row) { rows = put(rows, news) })
+		return rows, err
 	}
-	if first() == "" {
-		t.Error("no error")
+	if rows, err := again("comedy"); err == nil || rows != nil {
+		t.Errorf("still in error: %+v, %v", rows, err)
 	}
 	f.mu.Lock()
 	f.fail = nil
 	f.mu.Unlock()
-	if err := first(); err != "" {
-		t.Errorf("the error stays: %s", err)
+	if rows, err := again("comedy"); err != nil || len(rows) != 1 || len(rows[0].Items) != RowSize || rows[0].Title != "Comedy" {
+		t.Errorf("asked again: %+v, %v", rows, err)
 	}
 	settled(t, d)
+	if lists, _ := f.asked(); lists != 1 { // the others are still in memory
+		t.Errorf("asked again: %d lists", lists)
+	}
+	if again := rowsOf(t, openDiscover(t, file), c, true); again[3].Error != "" {
+		t.Errorf("not kept: %+v", again[3])
+	}
+	for _, keys := range [][]string{nil, {""}, {"horror"}} { // not one of the series
+		if rows, err := again(keys...); err == nil || rows != nil {
+			t.Errorf("%q: %+v, %v", keys, rows, err)
+		}
+	}
 
-	// TMDB does not answer at all: the other rows are not asked
+	// TMDB does not answer at all: its error, and the other rows are not asked
 	f.down.Store(true)
 	f.asked()
 	d = openDiscover(t, filepath.Join(t.TempDir(), "discover.json"))
 	c = New("key", "fr-FR")
-	if rows, _, err := d.Rows(context.Background(), c, Tab{"tv", "popular"}); err != nil || rows[0].Error == "" {
+	if rows, err := tabOf(context.Background(), d, c, Tab{"tv", "popular"}); err == nil || rows != nil {
 		t.Errorf("%+v, %v", rows, err)
 	}
 	settled(t, d)
@@ -390,7 +422,7 @@ func TestDiscoverAhead(t *testing.T) {
 	c := New("key", "fr-FR")
 	rowsOf(t, d, c, false)
 	rows, err := d.Ahead(context.Background(), c, Tab{"tv", "trending"})
-	if err != nil || len(rows) != firstRows || !c.havePosters(true, rows) {
+	if err != nil || len(rows) != onScreen || !c.havePosters(true, rows) {
 		t.Fatalf("%d rows, %v", len(rows), err)
 	}
 	f.mu.Lock()
@@ -419,14 +451,14 @@ func TestDiscoverAhead(t *testing.T) {
 	hold := make(chan struct{})
 	defer close(hold)
 	f.mu.Lock()
-	f.hold = hold
+	f.hold, f.held = hold, "/movie/"
 	f.mu.Unlock()
-	_, _, _ = d.Rows(context.Background(), c, Tab{"movie", "trending"})
+	_, _ = tabOf(context.Background(), d, c, Tab{"movie", "trending"})
 	go func() { _, _ = d.Ahead(context.Background(), c, Tab{"tv", "trending"}) }()
 	time.Sleep(50 * time.Millisecond)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if rows, _, err := d.Rows(ctx, c, Tab{"tv", "trending"}); err != nil || len(rows) != firstRows {
+	if rows, err := tabOf(ctx, d, c, Tab{"tv", "trending"}); err != nil || len(rows) != len(tvRowDefs) {
 		t.Error(len(rows), err)
 	}
 }
@@ -502,4 +534,127 @@ func TestPosterAge(t *testing.T) {
 	if p := <-got; p != "/ja-1000.jpg" {
 		t.Error(p)
 	}
+}
+
+// Each row comes as soon as TMDB has given it, in its place: those above it that
+// are still waiting are sent with it, and one that is slow or in error does
+// not hold the others.
+func TestDiscoverRowByRow(t *testing.T) {
+	f := newSlowTMDB(t)
+	c := New("key", "fr-FR")
+	slow := map[string]chan struct{}{}
+	f.fail = func(r *http.Request) int { // the slow answers come once their channel is closed
+		key := r.URL.Query().Get("with_genres")
+		if strings.HasPrefix(r.URL.Path, "/person/") {
+			key = "person " + r.URL.Path[len(r.URL.Path)-1:]
+		}
+		f.mu.Lock()
+		wait := cmp.Or(slow[key], slow["all"])
+		f.mu.Unlock()
+		if key == "35" { // the comedies
+			return http.StatusInternalServerError
+		}
+		if wait != nil {
+			<-wait
+		}
+		return 0
+	}
+	type page struct {
+		rows []Row
+		news chan []Row
+		done chan error
+	}
+	open := func(ctx context.Context, d *Discover, tab Tab, waits ...string) *page {
+		f.mu.Lock()
+		clear(slow)
+		for _, k := range waits {
+			slow[k] = make(chan struct{})
+		}
+		f.mu.Unlock()
+		p := &page{news: make(chan []Row, 100), done: make(chan error, 1)}
+		go func() { p.done <- d.Rows(ctx, c, tab, func(rows []Row) { p.news <- rows }) }()
+		return p
+	}
+	// until takes what comes, up to the row that is wanted
+	until := func(p *page, tab Tab, want func() bool) (times int) {
+		t.Helper()
+		for ; !want(); times++ {
+			select {
+			case news := <-p.news:
+				for _, r := range news {
+					i := slices.IndexFunc(p.rows, func(x Row) bool { return x.Key == r.Key })
+					if i < 0 && r.Key != tab.defs()[len(p.rows)].key || i >= 0 && (r.Waiting || !p.rows[i].Waiting) || r.Title == "" || r.Waiting != (r.Items == nil) {
+						t.Fatalf("%+v comes after %d rows", r, len(p.rows))
+					}
+					p.rows = put(p.rows, []Row{r})
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("nothing more after %d rows", len(p.rows))
+			}
+		}
+		return times
+	}
+	known := func(p *page) (n int) {
+		for _, r := range p.rows {
+			if !r.Waiting {
+				n++
+			}
+		}
+		return n
+	}
+
+	films := Tab{"movie", "trending"}
+	d := openDiscover(t, filepath.Join(t.TempDir(), "discover.json"))
+	start := time.Now()
+	p := open(context.Background(), d, films, "16", "37") // the animation, among the first rows, and the westerns
+	until(p, films, func() bool { return known(p) == 17 })
+	if len(p.rows) != 19 || !p.rows[2].Waiting || p.rows[2].Title != "Animation (fr-FR)" || p.rows[3].Error == "" || p.rows[15].Key != "western" || !p.rows[15].Waiting || time.Since(start) > 3*time.Second {
+		t.Fatalf("after %s: %+v", time.Since(start), p.rows)
+	}
+	close(slow["16"])
+	if n := until(p, films, func() bool { return !p.rows[2].Waiting }); n != 1 || known(p) != 18 || len(p.rows[2].Items) != RowSize {
+		t.Errorf("the slow row: %d times, %+v", n, p.rows[2])
+	}
+	close(slow["37"])
+	until(p, films, func() bool { return known(p) == 19 })
+	if err := <-p.done; err != nil {
+		t.Error(err)
+	}
+	settled(t, d)
+
+	// an error waits for a row, since TMDB may not answer at all
+	d = openDiscover(t, filepath.Join(t.TempDir(), "discover.json"))
+	c = New("key", "fr-FR")
+	p = open(context.Background(), d, films, "all")
+	time.Sleep(100 * time.Millisecond)
+	if len(p.news) != 0 {
+		t.Errorf("the error comes alone: %+v", <-p.news)
+	}
+	close(slow["all"])
+	until(p, films, func() bool { return known(p) == 19 })
+	settled(t, d)
+
+	// the page left, the rows are read to the end for the next visit
+	d = openDiscover(t, filepath.Join(t.TempDir(), "discover.json"))
+	c = New("key", "en-US")
+	series := Tab{"tv", "popular"}
+	ctx, leave := context.WithCancel(context.Background())
+	p = open(ctx, d, series, "18")
+	until(p, series, func() bool { return len(p.rows) > 0 })
+	leave()
+	if err := <-p.done; err == nil {
+		t.Error("the page left is still served")
+	}
+	close(slow["18"])
+	settled(t, d)
+
+	// the directors wait for the titles of one of them
+	people := Tab{"person", "trending"}
+	p = open(context.Background(), d, people, "person 2")
+	until(p, people, func() bool { return known(p) == 2 })
+	if len(p.rows) != 3 || !p.rows[1].Waiting || p.rows[1].Title != "Directors" || len(p.rows[2].People) != RowSize {
+		t.Errorf("%+v", p.rows)
+	}
+	close(slow["person 2"])
+	until(p, people, func() bool { return known(p) == 3 })
 }

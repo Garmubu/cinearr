@@ -139,25 +139,46 @@ func TestDiscoverRowsKept(t *testing.T) {
 		InLibrary  bool
 		Status     string
 	}
-	rows := func(c *authClient, rest string, n int) []item {
+	type row struct {
+		Key, Error string
+		Waiting    bool
+		Items      []item
+	}
+	// lines reads an answer: lines of some rows each, in the order in which they are shown
+	lines := func(c *authClient, query string) (all [][]row) {
 		t.Helper()
-		resp, body := c.do("GET", "/api/discover/rows?kind=movie&type=trending"+rest, "", nil)
-		var out struct {
-			Rows []struct {
-				Key   string
-				Items []item
-			}
-			More bool
-		}
-		if err := json.Unmarshal([]byte(body), &out); err != nil || resp.StatusCode != http.StatusOK || len(out.Rows) != n || out.More != (rest == "") || len(out.Rows[0].Items) != 4 {
+		resp, body := c.do("GET", "/api/discover/rows?kind=movie&type=trending"+query, "", nil)
+		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/x-ndjson") {
 			t.Fatalf("%d %s", resp.StatusCode, body)
 		}
-		if rest != "" && (out.Rows[0].Key != "scifi" || out.Rows[n-1].Key != "tvmovie") {
-			t.Errorf("rows from %s to %s", out.Rows[0].Key, out.Rows[n-1].Key)
+		for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
+			var out struct{ Rows []row }
+			if err := json.Unmarshal([]byte(line), &out); err != nil {
+				t.Fatalf("%v: %s", err, line)
+			}
+			all = append(all, out.Rows)
 		}
-		return out.Rows[0].Items
+		return all
 	}
-	first := rows(c, "", 7)
+	rows := func(c *authClient) (first []item) {
+		t.Helper()
+		keys := map[string]bool{}
+		for _, line := range lines(c, "") {
+			for _, r := range line {
+				if keys[r.Key] = true; r.Error != "" || !r.Waiting && len(r.Items) != 4 {
+					t.Fatalf("%+v", r)
+				}
+				if r.Key == "top" && !r.Waiting {
+					first = r.Items
+				}
+			}
+		}
+		if len(keys) != 19 || !keys["scifi"] || !keys["tvmovie"] {
+			t.Fatalf("%v", keys)
+		}
+		return first
+	}
+	first := rows(c)
 	if !first[0].PosterWait || first[0].Poster != "/fr-129.jpg" || first[3].PosterWait || first[3].Poster != "/fr-132.jpg" {
 		t.Errorf("without the posters: %+v", first)
 	}
@@ -173,8 +194,7 @@ func TestDiscoverRowsKept(t *testing.T) {
 	}
 
 	// another launch, the film being in the library since then
-	rows(c, "&rest=1", 12)
-	time.Sleep(100 * time.Millisecond) // its posters
+	time.Sleep(100 * time.Millisecond) // the end of its posters
 	if err := st.PutMovie(model.Movie{TmdbID: 90129, Title: "Chihiro", Status: model.StatusAvailable}); err != nil {
 		t.Fatal(err)
 	}
@@ -187,8 +207,10 @@ func TestDiscoverRowsKept(t *testing.T) {
 	next := httptest.NewServer((&Server{App: a}).Handler())
 	t.Cleanup(next.Close)
 	asked := requests.Load() - images.Load()
-	got := rows(client(t, next), "", 7)
-	rows(client(t, next), "&rest=1", 12)
+	got := rows(client(t, next))
+	if n := len(lines(client(t, next), "")); n != 1 {
+		t.Errorf("the rows kept come in %d times", n)
+	}
 	if !got[0].InLibrary || got[0].Status != model.StatusAvailable || got[1].InLibrary {
 		t.Errorf("library: %+v", got)
 	}
@@ -270,5 +292,80 @@ func TestDiscoverGenre(t *testing.T) {
 	fake.Answer = func(w http.ResponseWriter, r *http.Request) bool { w.WriteHeader(http.StatusBadGateway); return true }
 	if a := get("kind=movie&genre=horror&sort=rating&next=9", 400); a.Error != "TMDB: HTTP 502" {
 		t.Errorf("TMDB down: %q", a.Error)
+	}
+}
+
+// A row that TMDB could not give says why, and is asked again without the others; when
+// TMDB gives none, the answer is its error. A tab is prepared with the
+// rows it opens with.
+func TestDiscoverRowError(t *testing.T) {
+	fake := &tmdbtest.TMDB{}
+	for id := range tmdbtest.SeriesGenres {
+		fake.Series = append(fake.Series, tmdbtest.Make(7000000+1000*id, []int{id}, 1, 3, time.Now())...)
+	}
+	var refused atomic.Value // the genre of the searches refused, or "all"
+	refused.Store("18")
+	fake.Answer = func(w http.ResponseWriter, r *http.Request) bool {
+		if g := refused.Load(); g != "all" && r.URL.Query().Get("with_genres") != g {
+			return false
+		}
+		w.WriteHeader(http.StatusBadGateway)
+		return true
+	}
+	tmdbServer := httptest.NewServer(fake)
+	old := tmdb.APIBase
+	tmdb.APIBase = tmdbServer.URL
+	t.Cleanup(func() { tmdb.APIBase = old; tmdbServer.Close() })
+	srv, st := newServer(t, false)
+	s := st.Settings()
+	s.TMDBKey, s.Language = "key", "en-US"
+	if err := st.SaveSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	c := client(t, srv)
+	get := func(path string) (code int, rows map[string]int, errs map[string]string, answer string) { // the titles of each row, and the errors
+		resp, body := c.do("GET", "/api/discover/"+path, "", nil)
+		rows, errs = map[string]int{}, map[string]string{}
+		for _, line := range strings.Split(strings.TrimSpace(body), "\n") {
+			var out struct {
+				Error string
+				Rows  []struct {
+					Key, Error string
+					Waiting    bool
+					Items      []any
+				}
+			}
+			if err := json.Unmarshal([]byte(line), &out); err != nil {
+				t.Fatalf("%s: %v %s", path, err, line)
+			}
+			answer = out.Error
+			for _, r := range out.Rows {
+				if !r.Waiting {
+					rows[r.Key], errs[r.Key] = len(r.Items), r.Error
+				}
+			}
+		}
+		return resp.StatusCode, rows, errs, answer
+	}
+	const popular = "rows?kind=tv&type=popular"
+	if code, rows, errs, _ := get(popular); code != 200 || len(rows) != 16 || rows["drama"] != 0 || errs["drama"] != "TMDB: HTTP 502" || rows["comedy"] != 10 || errs["comedy"] != "" {
+		t.Errorf("%d %v %v", code, rows, errs)
+	}
+	refused.Store("35")
+	if code, rows, errs, _ := get(popular + "&again=drama,nothing"); code != 200 || len(rows) != 1 || rows["drama"] != 10 || errs["drama"] != "" {
+		t.Errorf("asked again: %d %v %v", code, rows, errs)
+	}
+	if code, _, _, answer := get(popular + "&again=horror"); code != 400 || answer != "invalid request" {
+		t.Errorf("a genre of the films: %d %q", code, answer)
+	}
+	refused.Store("")
+	if code, rows, errs, _ := get("ahead?kind=tv&type=popular"); code != 200 || len(rows) != 3 || rows["action"] != 10 {
+		t.Errorf("ahead: %d %v %v", code, rows, errs)
+	}
+	refused.Store("all")
+	for _, path := range []string{"rows?kind=movie&type=popular", "rows?kind=movie&type=popular&again=horror", "rows?kind=person"} {
+		if code, rows, _, answer := get(path); code != 400 || len(rows) != 0 || answer != "TMDB: HTTP 502" {
+			t.Errorf("%s, TMDB down: %d %v %q", path, code, rows, answer)
+		}
 	}
 }

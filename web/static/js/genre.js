@@ -21,8 +21,7 @@ function viewGenre(v, kind, key) {
   const top = back ? history.state?.genre : undefined;
   if (top === undefined) newGenre(kind, key, 'popularity', back ? genre.title : '');
   discoverKind = kind;
-  disc.token++; // the lists left behind are not loaded further
-  if (disc.observer) disc.observer.disconnect();
+  leaveList();
   v.innerHTML = `<div class="page">
     <div class="page-head genre-head"><button data-act="go-back">${ICON.back}${esc(t('Back'))}</button>
       <h1 id="genre-title"></h1><span class="tag">${esc(kind === 'tv' ? t('Series') : t('Films'))}</span>
@@ -49,11 +48,11 @@ function showGenre() {
   const g = genre, box = $('#genre');
   $$('.genre-line', box).forEach((el) => el.remove());
   g.shown.clear();
-  g.ask = posterQueue(box, () => g === genre, (id, path) => {
+  g.ask = posterQueue(box, () => g === genre, { found: (id, path) => {
     const x = g.byId.get(+id);
     x.posterWait = false;
     x.poster_path = path || x.poster_path;
-  });
+  } });
   $$('#genre-sort .chip').forEach((c) => {
     c.classList.toggle('active', c.dataset.sort === g.sort);
     c.setAttribute('aria-pressed', c.dataset.sort === g.sort);
@@ -186,7 +185,7 @@ Object.assign(actions, {
   'genre-open': (el) => {
     const left = {};
     $$('#disc .drow').forEach((row) => { left[row.dataset.key] = $('.drow-items', row)?.scrollLeft; });
-    history.replaceState({ rows: { top: $('#view').scrollTop, left, all: !$('#disc-rest') } }, '');
+    history.replaceState({ rows: { top: $('#view').scrollTop, left } }, '');
     location.hash = el.getAttribute('href');
   },
   'genre-sort': (el) => {

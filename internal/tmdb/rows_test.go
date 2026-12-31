@@ -1,7 +1,6 @@
 package tmdb
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -186,7 +185,7 @@ func TestFetchRows(t *testing.T) {
 	APIBase = srv.URL
 	defer func() { APIBase = old }()
 	c := New("key", "fr-FR")
-	rows := c.fetchRows(context.Background(), false, "trending", movieRowDefs, rowsNow)
+	rows := readTab(c, Tab{"movie", "trending"}, rowsNow)
 	if len(rows) != 19 || rows[0].Key != "top" || rows[1].Key != "action" || rows[2].Title != "Animation" || rows[3].Title != "Comédie" {
 		t.Fatalf("rows: %+v", rows)
 	}
@@ -223,7 +222,7 @@ func TestFetchRows(t *testing.T) {
 	}
 	// a failing TMDB: every row says so
 	srv.Close()
-	rows = New("key", "de-DE").fetchRows(context.Background(), false, "popular", rowDefs(false, "popular"), rowsNow)
+	rows = readTab(New("key", "de-DE"), Tab{"movie", "popular"}, rowsNow)
 	if len(rows) != 18 || rows[0].Error == "" {
 		t.Fatalf("offline rows: %+v", rows)
 	}

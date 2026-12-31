@@ -39,21 +39,38 @@ func (s *Server) searchRoutes(mux *http.ServeMux) {
 	})
 }
 
-// streamSearch runs a search and writes its progress, one JSON line at a
-// time. An error before the first line is an ordinary error answer (400);
-// after it, a last line {"error": …}.
+// streamSearch runs a search and sends its progress.
 func streamSearch(w http.ResponseWriter, r *http.Request, run func(context.Context, func(app.SearchProgress)) (*app.SearchResult, error)) {
+	stream(w, r, 2*time.Minute, func(ctx context.Context, send func(any)) error {
+		res, err := run(ctx, func(p app.SearchProgress) { send(p) })
+		if err == nil {
+			send(app.SearchProgress{SearchResult: *res, Done: true})
+		}
+		return err
+	})
+}
+
+// stream answers with JSON lines, each one as soon as run sends it. An error
+// before the first line is an ordinary error answer (400); after it, a last
+// line {"error": …}. ctx ends when the page is closed.
+func stream(w http.ResponseWriter, r *http.Request, limit time.Duration, run func(ctx context.Context, send func(any)) error) {
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(r.Context(), limit)
 	defer cancel()
 	var mu sync.Mutex
 	started := false
 	enc := json.NewEncoder(w)
 	flusher, _ := w.(http.Flusher)
-	write := func(v any) { // under mu
+	send := func(v any) {
+		mu.Lock()
+		defer mu.Unlock()
+		if ctx.Err() != nil {
+			return
+		}
 		if !started {
 			w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("X-Accel-Buffering", "no") // nginx in front of the server mode passes the lines on
 			w.WriteHeader(http.StatusOK)
 			started = true
 		}
@@ -67,27 +84,20 @@ func streamSearch(w http.ResponseWriter, r *http.Request, run func(context.Conte
 			diag.ReportPanic(r.Method+" "+r.URL.Path, rec)
 		}
 	}()
-	res, err := run(ctx, func(p app.SearchProgress) {
-		mu.Lock()
-		defer mu.Unlock()
-		if ctx.Err() == nil {
-			write(p)
-		}
-	})
-	mu.Lock()
-	defer mu.Unlock()
+	err := run(ctx, send)
+	if r.Context().Err() != nil {
+		return // the page was closed
+	}
 	if err != nil {
 		diag.Printf("[api] %s %s: %s (%s)", r.Method, r.URL.Path, diag.RedactText(diag.Detail(err)), time.Since(start).Round(time.Millisecond))
+		mu.Lock()
+		defer mu.Unlock()
 		if !started {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
+		} else {
+			_ = enc.Encode(map[string]string{"error": err.Error()})
 		}
-		write(map[string]string{"error": err.Error()})
 		return
 	}
-	if ctx.Err() != nil {
-		return // the window was closed
-	}
-	write(app.SearchProgress{SearchResult: *res, Done: true})
 	diag.Debugf("[api] %s %s (%s)", r.Method, r.URL.Path, time.Since(start).Round(time.Millisecond))
 }
