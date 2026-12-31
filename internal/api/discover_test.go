@@ -16,6 +16,7 @@ import (
 	"cinearr/internal/model"
 	"cinearr/internal/store"
 	"cinearr/internal/tmdb"
+	"cinearr/internal/tmdb/tmdbtest"
 )
 
 // Settings › General › Show adult content, off by default, acts as soon as
@@ -138,16 +139,25 @@ func TestDiscoverRowsKept(t *testing.T) {
 		InLibrary  bool
 		Status     string
 	}
-	rows := func(c *authClient) []item {
+	rows := func(c *authClient, rest string, n int) []item {
 		t.Helper()
-		resp, body := c.do("GET", "/api/discover/rows?kind=movie&type=trending", "", nil)
-		var out struct{ Rows []struct{ Items []item } }
-		if err := json.Unmarshal([]byte(body), &out); err != nil || resp.StatusCode != http.StatusOK || len(out.Rows) != 7 || len(out.Rows[0].Items) != 4 {
+		resp, body := c.do("GET", "/api/discover/rows?kind=movie&type=trending"+rest, "", nil)
+		var out struct {
+			Rows []struct {
+				Key   string
+				Items []item
+			}
+			More bool
+		}
+		if err := json.Unmarshal([]byte(body), &out); err != nil || resp.StatusCode != http.StatusOK || len(out.Rows) != n || out.More != (rest == "") || len(out.Rows[0].Items) != 4 {
 			t.Fatalf("%d %s", resp.StatusCode, body)
+		}
+		if rest != "" && (out.Rows[0].Key != "scifi" || out.Rows[n-1].Key != "tvmovie") {
+			t.Errorf("rows from %s to %s", out.Rows[0].Key, out.Rows[n-1].Key)
 		}
 		return out.Rows[0].Items
 	}
-	first := rows(c)
+	first := rows(c, "", 7)
 	if !first[0].PosterWait || first[0].Poster != "/fr-129.jpg" || first[3].PosterWait || first[3].Poster != "/fr-132.jpg" {
 		t.Errorf("without the posters: %+v", first)
 	}
@@ -163,10 +173,8 @@ func TestDiscoverRowsKept(t *testing.T) {
 	}
 
 	// another launch, the film being in the library since then
-	for i := 0; i < 200 && images.Load() < 3; i++ {
-		time.Sleep(10 * time.Millisecond)
-	}
-	time.Sleep(100 * time.Millisecond)
+	rows(c, "&rest=1", 12)
+	time.Sleep(100 * time.Millisecond) // its posters
 	if err := st.PutMovie(model.Movie{TmdbID: 90129, Title: "Chihiro", Status: model.StatusAvailable}); err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +187,8 @@ func TestDiscoverRowsKept(t *testing.T) {
 	next := httptest.NewServer((&Server{App: a}).Handler())
 	t.Cleanup(next.Close)
 	asked := requests.Load() - images.Load()
-	got := rows(client(t, next))
+	got := rows(client(t, next), "", 7)
+	rows(client(t, next), "&rest=1", 12)
 	if !got[0].InLibrary || got[0].Status != model.StatusAvailable || got[1].InLibrary {
 		t.Errorf("library: %+v", got)
 	}
@@ -188,5 +197,78 @@ func TestDiscoverRowsKept(t *testing.T) {
 	}
 	if n := requests.Load() - images.Load() - asked; n != 0 {
 		t.Errorf("%d lists asked again", n)
+	}
+}
+
+// The page of a genre: its titles marked like those of the rows, part by
+// part, and what TMDB or the address may have wrong told clearly.
+func TestDiscoverGenre(t *testing.T) {
+	fake := &tmdbtest.TMDB{}
+	now := time.Now()
+	fake.Films = tmdbtest.Make(5000000, []int{27}, 60, 3, now)
+	fake.Films = append(fake.Films, tmdbtest.Title{ID: 7, Name: "Best", Date: "2001-07-20", Genres: []int{27}, Votes: 9000, Rating: 10})
+	fake.Series = tmdbtest.Make(6000000, []int{27, 18}, 10, 3, now)
+	tmdbServer := httptest.NewServer(fake)
+	old := tmdb.APIBase
+	tmdb.APIBase = tmdbServer.URL
+	t.Cleanup(func() { tmdb.APIBase = old; tmdbServer.Close() })
+	srv, st := newServer(t, false)
+	s := st.Settings()
+	s.TMDBKey, s.Language, s.UILanguage = "key", "en-US", "fr"
+	if err := st.SaveSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutMovie(model.Movie{TmdbID: 7, Title: "Best", Status: model.StatusAvailable}); err != nil {
+		t.Fatal(err)
+	}
+	c := client(t, srv)
+	type answer struct {
+		Title   string
+		Results []struct {
+			ID          int
+			Kind        string
+			Title       string
+			ReleaseDate string `json:"release_date"`
+			InLibrary   bool
+			PosterWait  bool
+		}
+		Next, Error string
+	}
+	get := func(query string, status int) (a answer) {
+		t.Helper()
+		resp, body := c.do("GET", "/api/discover/genre?"+query, "", nil)
+		if err := json.Unmarshal([]byte(body), &a); err != nil || resp.StatusCode != status {
+			t.Fatalf("%s: %d %s", query, resp.StatusCode, body)
+		}
+		return a
+	}
+	a := get("kind=movie&genre=horror&sort=rating", 200)
+	if a.Title != "Horror" || len(a.Results) != 20 || a.Results[0].ID != 7 || !a.Results[0].InLibrary || a.Results[1].InLibrary || a.Results[0].Kind != "movie" || a.Next != "2" {
+		t.Errorf("by rating: %+v", a)
+	}
+	waits := 0
+	for _, x := range a.Results { // those in Japanese, the language of the pages being English
+		if x.PosterWait != (x.ID%2 == 1) {
+			t.Errorf("poster of %d waited for: %v", x.ID, x.PosterWait)
+		}
+		waits += x.ID % 2
+	}
+	if waits == 0 {
+		t.Error("no poster to ask")
+	}
+	if b := get("kind=movie&genre=horror&sort=rating&next="+a.Next, 200); len(b.Results) != 20 || b.Results[0].ID == a.Results[0].ID || b.Next != "3" {
+		t.Errorf("second page: %+v", b)
+	}
+	if a := get("kind=tv&genre=drama&sort=date", 200); a.Title != "Drama" || len(a.Results) == 0 || a.Results[0].Kind != "tv" || a.Next == "" || a.Results[0].ReleaseDate < now.AddDate(0, -3, 0).Format("2006-01-02") {
+		t.Errorf("series by date: %+v", a)
+	}
+	for _, q := range []string{"", "kind=movie", "kind=movie&genre=top", "kind=tv&genre=horror"} {
+		if a := get(q, 400); a.Error != "unknown genre" {
+			t.Errorf("%q: %q", q, a.Error)
+		}
+	}
+	fake.Answer = func(w http.ResponseWriter, r *http.Request) bool { w.WriteHeader(http.StatusBadGateway); return true }
+	if a := get("kind=movie&genre=horror&sort=rating&next=9", 400); a.Error != "TMDB: HTTP 502" {
+		t.Errorf("TMDB down: %q", a.Error)
 	}
 }

@@ -437,6 +437,18 @@ select.sub-pick, .row > select.sub-pick { width: auto; flex: 0 1 auto; max-width
 .drow-items { display: flex; gap: 16px; overflow-x: auto; padding: 4px 2px 12px; scroll-snap-type: x proximity; }
 .drow-items .poster { flex: 0 0 clamp(140px, 9vw, 190px); min-width: 0; scroll-snap-align: start; }
 .drow-error { padding: 8px 0; }
+/* the name of a genre leads to all its titles */
+.drow h2 a { display: inline-flex; align-items: center; gap: 4px; color: inherit; }
+.drow h2 a svg { width: 18px; height: 18px; color: var(--muted); transform: rotate(-90deg); transition: transform .15s ease; }
+.drow h2 a:hover { color: var(--accent); text-decoration: none; }
+.drow h2 a:hover svg { color: inherit; transform: translateX(4px) rotate(-90deg); }
+/* page of a genre: lines of cards placed by genre.js, that has one of each
+   out of sight to measure them */
+.genre-head { position: sticky; top: 0; z-index: 5; margin: -14px 0 8px; padding: 14px 0; background: var(--bg); }
+#genre { position: relative; }
+.genre-line, .genre-probe { position: absolute; left: 0; right: 0; }
+.genre-probe { height: 0; overflow: hidden; visibility: hidden; }
+.genre-month { padding: 10px 0 14px; }
 .poster .rank { position: absolute; left: 8px; bottom: 8px; min-width: 30px; padding: 4px 8px; border-radius: 8px; text-align: center;
   background: rgba(10, 12, 18, .82); border: 1px solid rgba(255, 255, 255, .14); font-size: 20px; font-weight: 800; line-height: 1;
   color: #fff; pointer-events: none; }

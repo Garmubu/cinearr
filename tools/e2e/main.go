@@ -45,6 +45,7 @@ func main() {
 	root := flag.String("root", filepath.Join(os.TempDir(), "cinearr-e2e"), "work folder")
 	keep := flag.Bool("keep", false, "keep the data of the last run (a restart)")
 	slow := flag.Duration("slow-tmdb", 0, "use the TMDB of discover_ui.py, which answers after this time")
+	genres := flag.Bool("genres", false, "use the TMDB of genre_ui.py, which has thousands of titles")
 	flag.Parse()
 	if !*keep {
 		_ = os.RemoveAll(*root)
@@ -61,6 +62,9 @@ func main() {
 	}
 	if *slow > 0 {
 		tmdbHandler = slowTMDB(*slow)
+	}
+	if *genres {
+		tmdbHandler = genresTMDB()
 	}
 	tvReleases = append(tvReleases, archivedRelease(filepath.Join(*root, "archives")))
 	tmdbURL := serve(tmdbHandler)

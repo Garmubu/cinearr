@@ -83,19 +83,20 @@ with sync_playwright() as p:
     pg.screenshot(path=shots + '09-discover.png')
     # top 10 rows: the week, then one search per genre (a title can be in several rows)
     def rows_of(tab):
+        pg.wait_for_selector('#disc-rest', state='detached')
         return pg.evaluate("""() => [...document.querySelectorAll('#disc .drow')].map((r) => ({
             title: r.querySelector('h2').textContent,
             ids: [...r.querySelectorAll('.poster')].map((p) => p.dataset.id),
             ranks: [...r.querySelectorAll('.rank')].map((x) => x.textContent) }))""")
     rows = rows_of('trending')
     # empty genres (fantasy, horror) are left out; the fake TMDB names genres in English
-    assert [r['title'] for r in rows] == ['Top 10 des tendances', 'Action & Aventure', 'Animation', 'Comedy', 'Thriller'], [r['title'] for r in rows]
+    assert [r['title'] for r in rows] == ['Top 10 des tendances', 'Action & Aventure', 'Animation', 'Comedy', 'Thriller', 'Science Fiction', 'Drama', 'Policier'], [r['title'] for r in rows]
     assert rows[0]['ranks'][:3] == ['1', '2', '3'], rows[0]
     by_title = {r['title']: r['ids'] for r in rows}
     assert '496243' in by_title['Comedy'] and '496243' in by_title['Thriller'], rows  # Parasite: comedy and thriller
     assert '129' in by_title['Animation'] and all('129' not in r['ids'] for r in rows[1:] if r['title'] != 'Animation'), rows
     pg.click('[data-act=disc-mode][data-mode=popular]'); pg.wait_for_selector('#disc .drow'); time.sleep(.3)
-    assert len(rows_of('popular')) == 4
+    assert len(rows_of('popular')) == 7
     pg.click('[data-act=disc-mode][data-mode=trending]'); pg.wait_for_selector('#disc .drow'); time.sleep(.3)
     pg.click('#disc .poster[data-id="27205"]')
     pg.wait_for_selector('.preview-poster')
@@ -315,7 +316,7 @@ with sync_playwright() as p:
     assert groups() == [('Réalisation', 2), ('Interprétation', 1), ('Scénario', 1), ('Montage', 1)], groups()
     assert pg.locator('#person .poster .t').first.inner_text() == 'Les Sept Samouraïs' and not pg.query_selector('#person .chips')
     # back to the search, as it was
-    pg.click('[data-act=person-back]'); pg.wait_for_selector('.person-card:has-text("Kurosawa")')
+    pg.click('[data-act=go-back]'); pg.wait_for_selector('.person-card:has-text("Kurosawa")')
     assert pg.input_value('#lookup') == 'kurosawa' and pg.locator('.person-card').count() == 2
     pg.click('.person-card >> nth=1'); wait_text(pg, '#person', 'Aucun film ni aucune série')
     # a new search from the page of a person; films and series, one at a time or together
@@ -346,9 +347,9 @@ with sync_playwright() as p:
     pg.goto(BASE + '#/discover'); pg.wait_for_selector('#disc .poster')
     pg.click('[data-act=disc-kind][data-kind=tv]')
     pg.wait_for_selector('#disc .poster[data-kind=tv]')
-    assert pg.locator('#disc .drow').count() == 3  # top 10, action and adventure, sci-fi and fantasy
+    assert [r['title'] for r in rows_of('trending')][1:] == ['Action & Aventure', 'Sci-Fi & Fantasy', 'Drama', 'Mystery'], rows_of('trending')
     pg.click('[data-act=disc-mode][data-mode=popular]'); pg.wait_for_selector('#disc .drow'); time.sleep(.3)
-    assert pg.locator('#disc .drow').count() == 2
+    assert len(rows_of('popular')) == 4
     pg.click('[data-act=disc-mode][data-mode=trending]'); pg.wait_for_selector('#disc .poster[data-kind=tv]'); time.sleep(.3)
     time.sleep(.5)
     assert 'Future Show' not in pg.inner_text('#disc'), 'unaired series listed'
@@ -407,7 +408,7 @@ with sync_playwright() as p:
     assert pg.get_attribute('.person-menu a[target=_blank]', 'href') == 'https://en.wikipedia.org/wiki/David_Lynch'  # none in French
     pg.screenshot(path=shots + '23b-person-menu.png')
     pg.click('.person-menu a'); pg.wait_for_selector('.person-head:has-text("David Lynch")'); assert not menu.count()
-    pg.click('[data-act=person-back]'); pg.wait_for_selector('table.eps')
+    pg.click('[data-act=go-back]'); pg.wait_for_selector('table.eps')
     pg.goto(BASE + '#/movie/27205'); pg.wait_for_selector('.credits .person')
     # TMDB slow to answer: the menu is there at once
     slow = []

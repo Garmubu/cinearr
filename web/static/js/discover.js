@@ -1,6 +1,6 @@
 'use strict';
-/* Discover: TMDB rows, search and preview of films and series. The People tab
-   is in people.js. */
+/* Discover: TMDB rows, search and preview of films and series. The page of a
+   genre is in genre.js, and the People tab in people.js. */
 
 let discoverMode = 'trending';
 let discoverKind = 'movie'; // movie, tv or person
@@ -8,7 +8,7 @@ let lookupTimer = null;
 
 function summaryCard(s, rank) {
   const kind = s.kind || 'movie';
-  // a poster still to be asked (askPosters): its place stays empty until then
+  // a poster still to be asked (posterQueue): its place stays empty until then
   const wait = s.posterWait ? ` data-wait="${esc(s.poster_path || '')}" data-lang="${esc(s.original_language)}"` : '';
   return `<div class="poster" data-act="preview" data-id="${s.id}" data-kind="${kind}"${wait}>
     <div class="img">${wait ? '' : posterImg(s.poster_path, s.title)}${rank ? `<span class="rank" aria-hidden="true">${rank}</span>` : ''}
@@ -128,11 +128,23 @@ async function loadMoreDiscover() {
   });
 }
 
+// rowsHtml shows rows of a tab. The name of a genre leads to all its titles.
+function rowsHtml(rows) {
+  const name = (row) => (row.key === 'top' || discoverKind === 'person' ? esc(row.title) :
+    `<a href="#/genre/${discoverKind}/${esc(row.key)}" data-act="genre-open">${esc(row.title)}${ICON.chevron}</a>`);
+  // a genre with nothing to show is left out
+  return rows.filter((row) => row.error || row.items.length || row.people.length).map((row) => `<section class="drow" data-key="${esc(row.key)}"><h2>${name(row)}</h2>
+    ${row.error ? `<div class="drow-error muted">${esc(cap(row.error))} <button class="small" data-act="disc-retry">${esc(t('Retry'))}</button></div>` :
+      `<div class="drow-items">${row.items.map((x, i) => summaryCard(x, i + 1)).join('')}${row.people.map((p) => personCard(p, false)).join('')}</div>`}
+  </section>`).join('');
+}
+
 // loadRows shows, when nothing is searched, the rows of the tab: the top 10
 // of the week (Trending) and the top 10 of each genre, numbered, or ten people
-// of each trade. The rows come ready from the server, which keeps them; the
-// posters it does not know yet are asked afterwards. The series are prepared
-// behind the films, and the people behind the series.
+// of each trade. The rows come ready from the server, which keeps them, those
+// below the screen after the first ones; the posters it does not know yet are
+// asked afterwards. The series are prepared behind the films, and the people
+// behind the series.
 async function loadRows() {
   const box = $('#disc');
   if (!box) return;
@@ -146,16 +158,17 @@ async function loadRows() {
   const spinner = setTimeout(() => { if (token === disc.token) setLoading(box); }, 150);
   const kind = discoverKind;
   const mode = discoverMode;
+  const path = `/discover/rows?kind=${kind}&type=${mode}`;
+  const still = () => token === disc.token && box.isConnected;
+  const place = history.state?.rows; // on the way back from the page of a genre
   try {
-    const r = await api('GET', `/discover/rows?kind=${kind}&type=${mode}`).finally(() => clearTimeout(spinner));
-    if (token !== disc.token || !$('#disc')) return;
-    // a genre with nothing to show is left out
-    const rows = (r.rows || []).filter((row) => row.error || row.items.length || row.people.length);
-    box.innerHTML = rows.length ? rows.map((row) => `<section class="drow"><h2>${esc(row.title)}</h2>
-      ${row.error ? `<div class="drow-error muted">${esc(cap(row.error))} <button class="small" data-act="disc-retry">${esc(t('Retry'))}</button></div>` :
-        `<div class="drow-items">${row.items.map((x, i) => summaryCard(x, i + 1)).join('')}${row.people.map((p) => personCard(p, false)).join('')}</div>`}
-    </section>`).join('') : `<p class="muted">${esc(t('Nothing for now.'))}</p>`;
-    askPosters(box, token);
+    const [r, others] = await Promise.all([api('GET', path), place?.all ? api('GET', path + '&rest=1').catch(() => null) : null]).finally(() => clearTimeout(spinner));
+    if (!still()) return;
+    box.innerHTML = rowsHtml([...r.rows, ...(others?.rows || [])]) || (r.more ? '' : `<p class="muted">${esc(t('Nothing for now.'))}</p>`);
+    if (place) backToRows(box, place);
+    const ask = posterQueue(box, still);
+    ask();
+    if (r.more && !others) loadOtherRows(box, path + '&rest=1', still, ask);
     if (kind === 'movie') prepareSeries(mode);
   } catch (e) {
     if (token !== disc.token) return;
@@ -164,35 +177,66 @@ async function loadRows() {
   }
 }
 
-// askPosters asks for the posters of the cards that wait for one, ten of a row
-// at a time and those on screen first, until another list takes their place.
-function askPosters(box, token) {
-  const groups = [];
-  $$('.drow', box).forEach((row) => ['movie', 'tv'].forEach((kind) => {
-    const cards = $$(`.poster[data-wait][data-kind=${kind}]`, row);
-    while (cards.length) groups.push(cards.splice(0, 10));
-  }));
-  const asked = new Set();
+// loadOtherRows adds the rows that come after the first ones, while the list
+// stays (still).
+async function loadOtherRows(box, path, still, ask) {
+  const end = document.createElement('div');
+  end.id = 'disc-rest'; // there until they are
+  box.append(end);
+  setLoading(end, t('Loading more…'));
+  try {
+    const { rows } = await api('GET', path);
+    if (!still()) return;
+    end.insertAdjacentHTML('beforebegin', rowsHtml(rows) || (box.firstElementChild === end ? `<p class="muted">${esc(t('Nothing for now.'))}</p>` : ''));
+    end.remove();
+    ask();
+  } catch (e) {
+    if (still()) end.innerHTML = `<div class="muted">${esc(e.message)} <button class="small" data-act="disc-retry">${esc(t('Retry'))}</button></div>`;
+  }
+}
+
+// backToRows puts the rows where they were when the page of a genre was
+// opened.
+function backToRows(box, place) {
+  history.replaceState(null, '');
+  $$('.drow', box).forEach((row) => { if (place.left[row.dataset.key]) $('.drow-items', row).scrollLeft = place.left[row.dataset.key]; });
+  $('#view').scrollTop = place.top;
+}
+
+// posterQueue asks for the posters of the cards of box that wait for one, ten
+// at a time and those on screen first, while the list stays (still). The
+// function it returns is to be called when there are cards to look at; found
+// is told each poster.
+function posterQueue(box, still, found) {
+  const asked = new Map(); // the poster of each title, undefined until the answer
   const key = (c) => c.dataset.kind + c.dataset.id;
-  const onScreen = (cards) => {
-    const v = $('#view').getBoundingClientRect();
-    return cards.some((c) => { const r = c.getBoundingClientRect(); return r.bottom > v.top && r.top < v.bottom && r.height; });
-  };
-  const next = async () => {
-    while (groups.length && token === disc.token && box.isConnected) {
-      const cards = groups.splice(Math.max(groups.findIndex(onScreen), 0), 1)[0].filter((c) => !asked.has(key(c)));
-      if (!cards.length) continue;
-      cards.forEach((c) => asked.add(key(c)));
-      const kind = cards[0].dataset.kind;
-      let found = {};
+  let busy = 0;
+  const work = async () => {
+    busy++;
+    while (still() && box.isConnected) {
+      const waiting = $$('.poster[data-wait]', box).filter((c) => !asked.has(key(c)));
+      if (!waiting.length) break;
+      const v = $('#view').getBoundingClientRect();
+      const first = Math.max(waiting.findIndex((c) => { const r = c.getBoundingClientRect(); return r.bottom > v.top && r.top < v.bottom && r.height; }), 0);
+      const { kind } = waiting[first].dataset;
+      const cards = waiting.slice(first).filter((c) => c.dataset.kind === kind).slice(0, 10);
+      cards.forEach((c) => asked.set(key(c)));
+      let posters = {};
       try {
-        found = (await api('GET', `/discover/posters?kind=${kind}&titles=${cards.map((c) => `${c.dataset.id}:${c.dataset.lang}`).join(',')}`)).posters;
+        posters = (await api('GET', `/discover/posters?kind=${kind}&titles=${cards.map((c) => `${c.dataset.id}:${c.dataset.lang}`).join(',')}`)).posters;
       } catch (e) { /* the translated posters are shown */ }
-      cards.forEach((c) => showPoster(box, kind, c.dataset.id, found[c.dataset.id]));
+      cards.forEach(({ dataset: { id } }) => {
+        asked.set(kind + id, posters[id] || '');
+        showPoster(box, kind, id, posters[id]);
+        found?.(id, posters[id]);
+      });
     }
+    busy--;
   };
-  next();
-  next();
+  return () => {
+    $$('.poster[data-wait]', box).forEach((c) => { if (asked.get(key(c)) !== undefined) showPoster(box, c.dataset.kind, c.dataset.id, asked.get(key(c))); });
+    for (let i = busy; i < 2; i++) work();
+  };
 }
 
 // showPoster fills the cards of a title that wait for its poster: path, else
@@ -285,5 +329,5 @@ Object.assign(actions, {
     if (here) viewDiscover($('#view')); else location.hash = '#/discover';
   },
   add: (el, e) => { e.stopPropagation(); if (el.dataset.kind === 'tv') addSeries(el.dataset.id, el); else addMovie(el.dataset.id, el); },
-  preview: (el) => (el.dataset.kind === 'tv' ? previewSeries(el.dataset.id) : previewMovie(el.dataset.id)),
+  preview: (el) => { keepGenrePlace(); return el.dataset.kind === 'tv' ? previewSeries(el.dataset.id) : previewMovie(el.dataset.id); },
 });

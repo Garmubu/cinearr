@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,14 +54,63 @@ func TestDiscoverSteps(t *testing.T) {
 	if steps[0].Get("vote_count.gte") != "200" || steps[0].Get("without_genres") != "16,99" || steps[1].Get("vote_count.gte") != "50" {
 		t.Errorf("series popular family: %v", steps)
 	}
-	if n := len(rowDefs(false, "trending")); n != 7 {
-		t.Errorf("films trending: %d rows", n)
+	// a documentary may be animated: it is in both rows
+	if q := discoverSteps(rowDef{genres: []int{99}}, false, "popular", rowsNow)[0]; q.Get("with_genres") != "99" || q.Has("without_genres") {
+		t.Errorf("documentaries: %v", q)
 	}
-	if n := len(rowDefs(false, "popular")); n != 6 {
-		t.Errorf("films popular: %d rows", n)
+}
+
+// Every genre of TMDB has its row, in both tabs, below those there were
+// before: the numbers are those of /genre/movie/list and /genre/tv/list.
+func TestEveryGenre(t *testing.T) {
+	for _, x := range []struct {
+		tv     bool
+		genres []int
+		first  []string
+	}{
+		{false, []int{12, 14, 16, 18, 27, 28, 35, 36, 37, 53, 80, 99, 878, 9648, 10402, 10749, 10751, 10752, 10770}, []string{"action", "animation", "comedy", "fantasy", "horror", "thriller"}},
+		{true, []int{16, 18, 35, 37, 80, 99, 9648, 10751, 10759, 10762, 10763, 10764, 10765, 10766, 10767, 10768}, []string{"action", "animation", "comedy", "scifi", "family"}},
+	} {
+		var genres []int
+		keys := map[string]bool{}
+		defs := rowDefs(x.tv, "popular")
+		for i, d := range defs {
+			genres = append(genres, d.genres...)
+			if keys[d.key] || d.key == "" || d.label == "" || i < len(x.first) && d.key != x.first[i] {
+				t.Errorf("series %v, row %d: %+v", x.tv, i, d)
+			}
+			keys[d.key] = true
+		}
+		slices.Sort(genres)
+		if !slices.Equal(genres, x.genres) {
+			t.Errorf("series %v: %v, want %v", x.tv, genres, x.genres)
+		}
+		if all := rowDefs(x.tv, "trending"); len(all) != len(defs)+1 || !all[0].top {
+			t.Errorf("series %v: %d trending rows", x.tv, len(all))
+		}
 	}
-	if n, m := len(rowDefs(true, "trending")), len(rowDefs(true, "popular")); n != 6 || m != 5 {
-		t.Errorf("series: %d and %d rows", n, m)
+}
+
+// The name of a genre is that of TMDB, unless it leaves it in English.
+func TestGenreTitle(t *testing.T) {
+	names := map[int]string{28: "Action", 16: "Animation", 80: "Crime", 10762: "Kids", 10764: "Telerrealidad", 53: "Thriller"}
+	for _, x := range []struct {
+		def      rowDef
+		language string
+		want     string // "" for the label of Cinearr
+	}{
+		{movieRowDefs[0], "es", ""},
+		{movieRowDefs[1], "es", ""},
+		{movieRowDefs[2], "fr", "Animation"},
+		{movieRowDefs[6], "pt", "Thriller"},
+		{rowDef{key: "kids", genres: []int{10762}, label: "Kids", own: true}, "fr", ""},
+		{rowDef{key: "kids", genres: []int{10762}, label: "Kids", own: true}, "en", "Kids"},
+		{rowDef{key: "reality", genres: []int{10764}, label: "Reality", own: true}, "es", "Telerrealidad"},
+		{rowDef{key: "news", genres: []int{10763}, label: "News", own: true}, "es", ""}, // TMDB gave no name
+	} {
+		if got := x.def.title(names, x.language); got != x.want {
+			t.Errorf("%s in %s: %q, want %q", x.def.key, x.language, got, x.want)
+		}
 	}
 }
 
@@ -136,8 +186,8 @@ func TestFetchRows(t *testing.T) {
 	APIBase = srv.URL
 	defer func() { APIBase = old }()
 	c := New("key", "fr-FR")
-	rows := c.fetchRows(context.Background(), false, "trending", rowsNow)
-	if len(rows) != 7 || rows[0].Key != "top" || rows[1].Key != "action" || rows[2].Title != "Animation" || rows[3].Title != "Comédie" {
+	rows := c.fetchRows(context.Background(), false, "trending", movieRowDefs, rowsNow)
+	if len(rows) != 19 || rows[0].Key != "top" || rows[1].Key != "action" || rows[2].Title != "Animation" || rows[3].Title != "Comédie" {
 		t.Fatalf("rows: %+v", rows)
 	}
 	byKey := map[string][]Summary{}
@@ -173,8 +223,8 @@ func TestFetchRows(t *testing.T) {
 	}
 	// a failing TMDB: every row says so
 	srv.Close()
-	rows = New("key", "de-DE").fetchRows(context.Background(), false, "popular", rowsNow)
-	if len(rows) != 6 || rows[0].Error == "" {
+	rows = New("key", "de-DE").fetchRows(context.Background(), false, "popular", rowDefs(false, "popular"), rowsNow)
+	if len(rows) != 18 || rows[0].Error == "" {
 		t.Fatalf("offline rows: %+v", rows)
 	}
 }

@@ -115,11 +115,16 @@ When the wizard ends, the films and series folders are read and their videos are
 ### Discover
 
 - Without a search, **Discover** shows rows of ten posters, numbered 1 to 10, for films or for series.
-  - **Trending**: the top 10 of the week, then one row per genre (films: action and adventure, animation, comedy, fantasy, horror, thriller; series: action and adventure, animation, comedy, science fiction and fantasy, family) made of the most popular titles released in the last two months.
+  - **Trending**: the top 10 of the week, then one row for each genre of TMDB, made of the most popular titles released in the last two months. Action and adventure films share one row.
   - **Popular**: the same genre rows, made of the most popular titles of all time that have enough votes.
-  - Each genre row is its own search on TMDB, so a title of several genres appears in each of their rows. Every row has ten titles: when a genre has fewer recent (or well-voted) titles, its row is completed with titles of the last six months, then of the last year, then the most popular of the genre. Titles not yet released are left out. Scroll a row sideways to see all of it.
+  - Each genre row is its own search on TMDB, so a title of several genres appears in each of their rows; the animated titles and the documentaries are only in the row of their own genre. Every row has ten titles: when a genre has fewer recent (or well-voted) titles, its row is completed with titles of the last six months, then of the last year, then the most popular of the genre. Titles not yet released are left out. Scroll a row sideways to see all of it.
   - The last rows read are kept on the disk and shown as soon as the page opens. After six hours, they are read again in the background and the new ones appear at the next visit; after seven days, they are not used any more. The series are loaded in the background once the films are shown.
   - A row that could not be loaded shows its error and a *Retry* button.
+- **All the titles of a genre**: a click on the name of a row opens the page of the genre, whose list goes on as you scroll. **Back** returns to the row. The titles not yet released are left out, and the posters work as everywhere in Discover. Three orders:
+  - *Popularity*, the one shown first: the order of TMDB, as in the rows.
+  - *Rating*: the best rated first, among the titles that have enough votes: 1,000 for a film (500 for a documentary or a TV movie), 200 for a series.
+  - *Release date*: month by month, from the current one to the first titles of the genre; for a series, the date is that of its first episode. Each month shows its 20 titles with the most votes, among those that have at least 20. A month without any is left out.
+  - By popularity and by rating, TMDB gives 10,000 titles of a genre at most. When it does not answer while you scroll, *Retry* goes on from where the list stopped.
 - Type a title to search instead; clearing the search brings the rows back.
 - **People**, the third tab, searches for a person by name: actor, director, writer, composer… Each result shows the portrait, the main job and a few known titles, which tells two people of the same name apart.
   - The page of a person lists their films and series by job, the main one first and the best known titles at the top, with the role or the job under each. *Films* and *Series* keep one kind only. The posters work as everywhere in Discover: preview, *Add*, tag of the titles already in the library.

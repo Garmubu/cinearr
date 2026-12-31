@@ -29,15 +29,18 @@ type imageList struct {
 // rarely change.
 const posterTTL = 7 * 24 * time.Hour
 
+// maxPostersKept is the most posters remembered: a genre has thousands of
+// titles.
+const maxPostersKept = 20000
+
 // poster is the poster chosen for a title.
 type poster struct {
 	Path string    `json:"path"` // "": TMDB has none in the original language, nor without text
 	At   time.Time `json:"at"`
 }
 
-// posterMemo remembers the poster chosen for each title, on top of the
-// 30-minute cache. Those of the Discover page are also kept in its file
-// (discover.go).
+// posterMemo remembers the poster chosen for each title. Those of the
+// Discover page are also kept in its file (discover.go).
 type posterMemo struct {
 	mu    sync.Mutex
 	m     map[string]poster
@@ -63,7 +66,7 @@ func (p *posterMemo) get(k string) (poster, bool) {
 func (p *posterMemo) put(k string, v poster) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.m == nil || len(p.m) > 5000 {
+	if p.m == nil || len(p.m) > maxPostersKept {
 		p.m = map[string]poster{}
 	}
 	if !p.m[k].At.After(v.At) {
@@ -181,7 +184,7 @@ func (c *Client) LookupOriginalPoster(ctx context.Context, tv bool, id int, orig
 func (c *Client) askPoster(ctx context.Context, tv bool, id int, original string) (string, error) {
 	var imgs imageList
 	q := url.Values{"language": {original}, "include_image_language": {original + ",null"}}
-	if err := c.get(ctx, "/"+kindOf(tv)+"/"+strconv.Itoa(id)+"/images", q, &imgs); err != nil {
+	if err := c.read(ctx, "/"+kindOf(tv)+"/"+strconv.Itoa(id)+"/images", q, &imgs, false); err != nil {
 		return "", err // not remembered: tried again next time
 	}
 	best, bestScore := "", -1.0

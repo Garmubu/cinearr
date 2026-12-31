@@ -204,8 +204,8 @@ func TestPeopleKept(t *testing.T) {
 	tab := Tab{"person", "trending"}
 	look := func(d *Discover) []Row {
 		t.Helper()
-		rows, err := d.Rows(context.Background(), New("key", "fr-FR"), tab)
-		if err != nil || len(rows) != 3 || rows[0].Title != "Actors" || rows[1].Title != "Directors" || rows[2].Title != "Composers" {
+		rows, more, err := d.Rows(context.Background(), New("key", "fr-FR"), tab)
+		if err != nil || more || len(rows) != 3 || rows[0].Title != "Actors" || rows[1].Title != "Directors" || rows[2].Title != "Composers" {
 			t.Fatalf("%+v, %v", rows, err)
 		}
 		return rows
@@ -265,7 +265,9 @@ func TestPeopleAhead(t *testing.T) {
 	c := New("key", "fr-FR")
 	hold := make(chan struct{})
 	f.hold = hold
-	rowsOf(t, d, c, true)
+	if _, _, err := d.Rows(context.Background(), c, Tab{"tv", "trending"}); err != nil {
+		t.Fatal(err)
+	}
 	f.asked()
 	done := make(chan []Row)
 	go func() {

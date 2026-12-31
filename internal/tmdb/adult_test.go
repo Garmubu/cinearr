@@ -39,9 +39,7 @@ func fakeAdult(t *testing.T) *[]*http.Request {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"results": res, "total_pages": 2})
 	}))
-	old := APIBase
-	APIBase = srv.URL
-	t.Cleanup(func() { APIBase = old; srv.Close() })
+	useServer(t, srv)
 	return calls
 }
 
@@ -99,7 +97,7 @@ func TestAdult(t *testing.T) {
 		}
 		for _, tv := range []bool{false, true} {
 			for _, mode := range []string{"trending", "popular"} {
-				for _, r := range c.fetchRows(ctx, tv, mode, rowsNow) {
+				for _, r := range c.fetchRows(ctx, tv, mode, rowDefs(tv, mode), rowsNow) {
 					n := 0
 					if show {
 						n = RowSize

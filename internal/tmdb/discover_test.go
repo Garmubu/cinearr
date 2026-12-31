@@ -99,15 +99,18 @@ func (f *slowTMDB) asked() (lists, images int) {
 
 func newSlowTMDB(t *testing.T) *slowTMDB {
 	f := &slowTMDB{}
-	srv := httptest.NewServer(f)
-	old := APIBase
-	APIBase = srv.URL
-	posters.m = nil
-	rate, less := maxRate, aheadRate
-	maxRate, aheadRate = 10000, 10000 // the tests make many requests
-	requests.reset()
-	t.Cleanup(func() { srv.Close(); APIBase = old; posters.m = nil; maxRate, aheadRate = rate, less; requests.reset() })
+	useServer(t, httptest.NewServer(f))
 	return f
+}
+
+// useServer sends the requests to srv until the end of the test, which closes
+// it, with nothing in memory and as fast as it answers: the tests make many.
+func useServer(t *testing.T, srv *httptest.Server) {
+	old, rate, less := APIBase, maxRate, aheadRate
+	APIBase, maxRate, aheadRate = srv.URL, 100000, 100000
+	posters.m = nil
+	requests.reset()
+	t.Cleanup(func() { srv.Close(); APIBase, maxRate, aheadRate = old, rate, less; posters.m = nil; requests.reset() })
 }
 
 // reset forgets the requests of the last second.
@@ -128,7 +131,13 @@ func openDiscover(t *testing.T, file string) *Discover {
 
 func rowsOf(t *testing.T, d *Discover, c *Client, tv bool) []Row {
 	t.Helper()
-	rows, err := d.Rows(context.Background(), c, Tab{kindOf(tv), "trending"})
+	tab := Tab{kindOf(tv), "trending"}
+	rows, _, err := d.Rows(context.Background(), c, tab)
+	if err == nil {
+		var others []Row
+		others, err = d.Rest(context.Background(), c, tab)
+		rows = append(rows, others...)
+	}
 	if err != nil || len(rows) != len(rowDefs(tv, "trending")) {
 		t.Fatalf("%d rows, %v", len(rows), err)
 	}
@@ -168,10 +177,10 @@ func TestDiscoverKept(t *testing.T) {
 
 	f.hold = make(chan struct{})
 	page, leave := context.WithCancel(context.Background())
-	rows, err := d.Rows(page, c, Tab{"movie", "trending"})
+	rows, more, err := d.Rows(page, c, Tab{"movie", "trending"})
 	leave()
-	if err != nil || len(rows) != 7 {
-		t.Fatal(rows, err)
+	if err != nil || !more || len(rows) != firstRows {
+		t.Fatal(rows, more, err)
 	}
 	if p, known := filmPoster(c, rows); known || p != "/fr-29000.jpg" {
 		t.Errorf("poster %q, known %v: it should be waited for", p, known)
@@ -184,7 +193,7 @@ func TestDiscoverKept(t *testing.T) {
 	if p, known := c.Poster(false, rows[1].Items[9]); !known || p != "/fr-29009.jpg" { // none in Japanese
 		t.Errorf("poster %q, known %v", p, known)
 	}
-	if lists, images := f.asked(); lists != 8 || images != 70 {
+	if lists, images := f.asked(); lists != 20 || images != 190 {
 		t.Errorf("%d lists and %d posters asked", lists, images)
 	}
 
@@ -243,8 +252,8 @@ func TestDiscoverAge(t *testing.T) {
 		settled(t, d)
 	}
 	d = at(8 * 24 * time.Hour)
-	if rows := rowsOf(t, d, c, false); rows[0].Error == "" {
-		t.Errorf("8 days: %+v", rows[0])
+	if rows, _, err := d.Rows(context.Background(), c, Tab{"movie", "trending"}); err != nil || rows[0].Error == "" {
+		t.Errorf("8 days: %+v, %v", rows, err)
 	}
 	settled(t, d)
 	f.down.Store(false)
@@ -263,7 +272,7 @@ func TestDiscoverAge(t *testing.T) {
 	}
 	close(f.hold)
 	settled(t, d)
-	if lists, _ := f.asked(); lists != 8 { // two visits, one loading
+	if lists, _ := f.asked(); lists != 20 { // two visits, one loading
 		t.Errorf("7 hours: %d lists asked", lists)
 	}
 	rows := rowsOf(t, d, c, false)
@@ -309,7 +318,7 @@ func TestDiscoverOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Add(1)
-		go func() { defer wg.Done(); _, _ = d.Rows(context.Background(), c, Tab{"movie", "trending"}) }()
+		go func() { defer wg.Done(); _, _, _ = d.Rows(context.Background(), c, Tab{"movie", "trending"}) }()
 	}
 	wg.Wait()
 	list := make([]Summary, 0, RowSize)
@@ -318,7 +327,7 @@ func TestDiscoverOnce(t *testing.T) {
 	}
 	c.OriginalPosters(context.Background(), false, list)
 	settled(t, d)
-	if lists, images := f.asked(); lists != 8 || images != 70 || list[0].PosterPath != "/ja-1000.jpg" {
+	if lists, images := f.asked(); lists != 20 || images != 190 || list[0].PosterPath != "/ja-1000.jpg" {
 		t.Errorf("%d lists and %d posters asked, %q", lists, images, list[0].PosterPath)
 	}
 
@@ -338,6 +347,38 @@ func TestDiscoverOnce(t *testing.T) {
 	if rows[3].Key != "comedy" || rows[3].Error == "" || rows[0].Error != "" || kept != 1 {
 		t.Errorf("%d tabs kept, %+v", kept, rows[3])
 	}
+
+	// asked again while the other rows are still loading: not the same error again
+	first := func() string {
+		rows, _, err := d.Rows(context.Background(), c, Tab{"tv", "popular"})
+		if err != nil || len(rows) != firstRows || rows[2].Key != "comedy" {
+			t.Fatalf("%+v, %v", rows, err)
+		}
+		return rows[2].Error
+	}
+	if first() == "" {
+		t.Error("no error")
+	}
+	f.mu.Lock()
+	f.fail = nil
+	f.mu.Unlock()
+	if err := first(); err != "" {
+		t.Errorf("the error stays: %s", err)
+	}
+	settled(t, d)
+
+	// TMDB does not answer at all: the other rows are not asked
+	f.down.Store(true)
+	f.asked()
+	d = openDiscover(t, filepath.Join(t.TempDir(), "discover.json"))
+	c = New("key", "fr-FR")
+	if rows, _, err := d.Rows(context.Background(), c, Tab{"tv", "popular"}); err != nil || rows[0].Error == "" {
+		t.Errorf("%+v, %v", rows, err)
+	}
+	settled(t, d)
+	if lists, images := f.asked(); lists != firstRows+1 || images != 0 {
+		t.Errorf("TMDB down: %d lists and %d posters asked", lists, images)
+	}
 }
 
 // The series are read after the films, posters included; opening them before
@@ -349,7 +390,7 @@ func TestDiscoverAhead(t *testing.T) {
 	c := New("key", "fr-FR")
 	rowsOf(t, d, c, false)
 	rows, err := d.Ahead(context.Background(), c, Tab{"tv", "trending"})
-	if err != nil || len(rows) != 6 || !c.havePosters(true, rows) {
+	if err != nil || len(rows) != firstRows || !c.havePosters(true, rows) {
 		t.Fatalf("%d rows, %v", len(rows), err)
 	}
 	f.mu.Lock()
@@ -380,12 +421,12 @@ func TestDiscoverAhead(t *testing.T) {
 	f.mu.Lock()
 	f.hold = hold
 	f.mu.Unlock()
-	rowsOf(t, d, c, false)
+	_, _, _ = d.Rows(context.Background(), c, Tab{"movie", "trending"})
 	go func() { _, _ = d.Ahead(context.Background(), c, Tab{"tv", "trending"}) }()
 	time.Sleep(50 * time.Millisecond)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if rows, err := d.Rows(ctx, c, Tab{"tv", "trending"}); err != nil || len(rows) != 6 {
+	if rows, _, err := d.Rows(ctx, c, Tab{"tv", "trending"}); err != nil || len(rows) != firstRows {
 		t.Error(len(rows), err)
 	}
 }
@@ -414,7 +455,7 @@ func TestDiscoverFile(t *testing.T) {
 		settled(t, d)
 		var f discoverFile
 		data, _ := os.ReadFile(file)
-		if err := json.Unmarshal(data, &f); err != nil || f.Version != fileVersion || len(f.Tabs[key].Rows) != 7 || len(f.Posters) != 70 {
+		if err := json.Unmarshal(data, &f); err != nil || f.Version != fileVersion || len(f.Tabs[key].Rows) != 19 || len(f.Posters) != 190 {
 			t.Errorf("%s: %d rows and %d posters written, %v", name, len(f.Tabs[key].Rows), len(f.Posters), err)
 		}
 	}

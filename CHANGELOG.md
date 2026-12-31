@@ -4,6 +4,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+- **Every genre in Discover**: each genre of TMDB has its row, for the films and for the series (science fiction, drama, romance, crime, war, western, documentary…). A click on the name of a genre opens all its titles, in a list that goes on as you scroll: by popularity, by rating or by release date, month by month.
 - **People** in Discover: a third tab searches for an actor, a director, a composer or a writer by name, and shows all their films and series, by job and with the role under each title. They are added to the library from there. Without a search, three rows show the actors, the directors and the composers of the moment (*Trending*) or the great names (*Popular*).
 - **A click on a portrait**, on the page of a film or of an episode, opens a menu: all the films and series of the person in Discover, or their Wikipedia page, in your browser.
 - **Restore from the recycle bin** (*Settings › Recycle bin*): films and episodes go back to their place in the library, with their subtitles. When a title has another version in the library, a window shows both first; they then change places, so that nothing is lost. A title removed from the library comes back to it.
