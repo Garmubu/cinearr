@@ -60,7 +60,6 @@ async function previewSeries(id) {
         <p>${esc(d.overview || t('No overview.'))}</p>
         ${creators ? `<p class="muted">${esc(t('Created by:'))} <b style="color:var(--text)">${esc(creators)}</b></p>` : ''}
         ${cast ? `<p class="muted">${esc(t('Starring:'))} ${esc(cast)}</p>` : ''}
-        <p class="muted">${esc(t('Adding the series does not download anything. You then choose the seasons or episodes to search for.'))}</p>
       </div></div>`;
     previewFooter(m, (btn) => addSeries(id, btn));
   } catch (e) { m.body.innerHTML = `<p class="bad-text">${esc(e.message)}</p>`; }
