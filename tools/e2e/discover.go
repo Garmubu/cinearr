@@ -67,12 +67,12 @@ func slowTMDB(delay time.Duration) http.Handler {
 			id := strings.Split(r.URL.Path, "/")[2]
 			known := []map[string]any{{"media_type": "movie", "id": 1, "title": "Known film of " + id, "release_date": "2001-07-20", "department": "Directing", "job": "Director"}}
 			json.NewEncoder(w).Encode(map[string]any{"id": 1, "name": "Person " + id, "combined_credits": map[string]any{"cast": known, "crew": known}})
-		case strings.HasPrefix(r.URL.Path, "/movie/"), strings.HasSuffix(r.URL.Path, "/aggregate_credits"): // three people for each title
+		case strings.HasPrefix(r.URL.Path, "/movie/"), strings.HasSuffix(r.URL.Path, "/aggregate_credits"): // four people for each title
 			id, _ := strconv.Atoi(strings.Split(r.URL.Path, "/")[2])
 			person := func(n int, trade, job string) []map[string]any {
 				return []map[string]any{{"id": 10*id + n, "name": fmt.Sprintf("Person %d", 10*id+n), "known_for_department": trade, "job": job, "profile_path": "/p.jpg"}}
 			}
-			cast, crew := person(1, "Acting", ""), append(person(2, "Directing", "Director"), person(3, "Sound", "Original Music Composer")...)
+			cast, crew := person(1, "Acting", ""), append(person(2, "Directing", "Director"), append(person(3, "Sound", "Original Music Composer"), person(4, "Writing", "Screenplay")...)...)
 			json.NewEncoder(w).Encode(map[string]any{"cast": cast, "crew": crew, "credits": map[string]any{"cast": cast, "crew": crew}})
 		default:
 			genre, _ := strconv.Atoi(strings.Split(r.URL.Query().Get("with_genres"), "|")[0])

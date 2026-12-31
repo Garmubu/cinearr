@@ -137,9 +137,17 @@ func (s *Server) discoverAhead(w http.ResponseWriter, r *http.Request) (any, err
 
 // discoverGenre returns a part of the titles of a genre (genre=action, sort=popularity,
 // rating or date): the first one, or the one that the answer before named
-// (next). Their posters are asked apart, like those of the rows.
+// (next). Their posters are asked apart, like those of the rows. With
+// kind=person, the people of a trade (genre=directing), who have one order.
 func (s *Server) discoverGenre(w http.ResponseWriter, r *http.Request) (any, error) {
 	q, c := r.URL.Query(), s.App.TMDB()
+	if q.Get("kind") == "person" {
+		p, err := s.App.Discover().People(r.Context(), c, q.Get("genre"), q.Get("next"))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"title": p.Title, "results": peopleOut(p.People), "next": p.Next}, nil
+	}
 	tv := q.Get("kind") == "tv"
 	p, err := c.Genre(r.Context(), tv, q.Get("genre"), q.Get("sort"), q.Get("next"), time.Now())
 	if err != nil {

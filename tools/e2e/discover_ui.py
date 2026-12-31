@@ -15,7 +15,7 @@ window.seen = {}; window.mark = 0; window.shift = 0;
 window.look = () => {
   const s = window.seen, wait = document.querySelectorAll('#disc [data-wait]').length;
   const rows = [...document.querySelectorAll('#disc .drow')].filter((r) => r.querySelector('.poster[data-id], .person-card'));
-  const last = rows.length && rows.length >= ({ movie: 19, tv: 17, person: 3 })[discoverKind], screen = rows.slice(0, 3);
+  const last = rows.length && rows.length >= ({ movie: 19, tv: 17, person: 4 })[discoverKind], screen = rows.slice(0, 3);
   const note = (name, now) => { if (now && s[name] === undefined) s[name] = Math.round(performance.now() - window.mark); };
   if (rows.length && s.first === undefined) s.waiting = wait;
   note('first', rows.length);
@@ -79,7 +79,7 @@ def series(pg):
 def people(pg):
     pg.evaluate("() => { window.seen = {}; window.mark = performance.now(); document.querySelector('[data-act=disc-kind][data-kind=person]').click(); }")
     pg.wait_for_selector('#disc .person-card')
-    assert pg.locator('#disc .drow').count() == 3 and pg.locator('#disc .person-card').count() == 30
+    assert pg.locator('#disc .drow').count() == 4 and pg.locator('#disc .person-card').count() == 40
     assert 'Known film of' in pg.inner_text('#disc .person-card')
     return times(pg)
 
@@ -160,10 +160,10 @@ def slow_rows(browser):
     # the people, not read yet in this language: the directors wait for the films of one of them
     app.settings(language='de-DE'); app.rule('/person/10002', ms=2000)
     pg.click('[data-act=disc-kind][data-kind=person]'); pg.click('[data-act=disc-mode][data-mode=trending]')
-    s = until('the slow row holds the others', lambda s: len(s['shown']) == 2)
-    assert s == {'rows': ['acting', 'directing', 'music'], 'shown': ['acting', 'music'], 'waiting': ['directing'], 'error': [], 'wheel': True}, s
+    s = until('the slow row holds the others', lambda s: len(s['shown']) == 3)
+    assert s == {'rows': ['acting', 'directing', 'music', 'writing'], 'shown': ['acting', 'music', 'writing'], 'waiting': ['directing'], 'error': [], 'wheel': True}, s
     pg.screenshot(path='e2e-shots/51-discover-slow-people.png')
-    before = boxes(pg); s = until('the slow row does not come', lambda s: len(s['shown']) == 3 and not s['wheel']); assert steady(before) is True
+    before = boxes(pg); s = until('the slow row does not come', lambda s: len(s['shown']) == 4 and not s['wheel']); assert steady(before) is True
 
     # no row at all: one message for the page, and all of them asked again
     app.rule('/discover/', status=503); app.rule('/trending/', status=503)
@@ -200,8 +200,8 @@ with sync_playwright() as p:
         n = app.settle()
         if not TIMES:
             # 38 lists and 360 posters, once each; the film in error may be asked by the page too. Then the
-            # people: the credits of 20 titles, and 30 people
-            assert 448 <= n <= 449, n
+            # people: the credits of 20 titles, and 40 people
+            assert 458 <= n <= 459, n
         out['switch to the series'] = series(pg)
         if not TIMES:
             assert out['switch to the series']['last'] < 300 and out['switch to the series']['waiting'] <= 1, out
@@ -212,7 +212,8 @@ with sync_playwright() as p:
             assert pg.query_selector('#disc .drow') and not pg.query_selector('#disc-grid'), 'search of the page left'
             app.asked()
             out['switch to the people'] = people(pg)
-            assert out['switch to the people']['last'] < 300 and app.settle() == 0, out
+            # then the Popular rows, which the pages of the trades start with: ten pages of films, whose ten titles are the same
+            assert out['switch to the people']['last'] < 300 and (n := app.settle()) == 20, (n, out)
         pg.close()
         app.settle()
         app.stop()

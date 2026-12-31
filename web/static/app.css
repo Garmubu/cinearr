@@ -439,6 +439,7 @@ select.sub-pick, .row > select.sub-pick { width: auto; flex: 0 1 auto; max-width
 .drow h2 { font-size: 17px; margin: 0 0 12px; }
 .drow-items { display: flex; gap: 16px; overflow-x: auto; padding: 4px 2px 12px; scroll-snap-type: x proximity; }
 .drow-items .poster { flex: 0 0 clamp(140px, 9vw, 190px); min-width: 0; scroll-snap-align: start; }
+.drow-items .known { min-height: 2lh; } /* the same height for all the rows of people */
 /* a row that is not there yet, or that has nothing to show, is as high as the others */
 .drow-held { display: grid; grid-template-columns: minmax(0, 1fr); }
 .drow-held > * { grid-area: 1 / 1; }
