@@ -263,6 +263,9 @@ tr:hover td { background: rgba(255, 255, 255, .015); }
 .callout.warn { background: rgba(245, 192, 74, .07); border-color: rgba(245, 192, 74, .3); color: #f1dfb4; }
 .callout ol, .callout ul { margin: 6px 0 0; padding-left: 20px; }
 
+.from-file > :first-child { margin-top: 0; }
+.from-file h3 { margin: 22px 0 8px; }
+.from-file p { margin: 10px 0 4px; }
 .def-list { max-height: 52vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
 .def { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-bottom: 1px solid #1f2430; cursor: pointer; }
 .def:hover { background: var(--panel2); }

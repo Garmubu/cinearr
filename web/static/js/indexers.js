@@ -1,9 +1,17 @@
 'use strict';
-/* Indexers: list, definitions and settings of each site. */
+/* Indexers: list, definitions and settings of each site; the file that takes
+   them elsewhere. */
 
 function viewIndexers(v) {
   v.innerHTML = `<div class="page"><div class="page-head"><h1>${esc(t('Indexers'))}</h1><div class="spacer"></div>
-    <button class="primary" data-act="add-indexer">${ICON.plus}${esc(t('Add an indexer'))}</button></div><div id="idx"></div></div>`;
+    <div class="row wrap"><button data-act="idx-export" disabled>${esc(t('Export the list'))}</button>
+      <button data-act="idx-import">${esc(t('Import a list'))}</button><input type="file" id="idx-file" accept=".json,application/json" hidden>
+      <button class="primary" data-act="add-indexer">${ICON.plus}${esc(t('Add an indexer'))}</button></div></div><div id="idx"></div></div>`;
+  $('#idx-file').addEventListener('change', (e) => {
+    const [file] = e.target.files;
+    e.target.value = ''; // the same file may be chosen again
+    if (file) importIndexers(file);
+  });
   drawIndexers();
 }
 
@@ -27,6 +35,7 @@ async function drawIndexers() {
   const [settings, list] = await Promise.all([api('GET', '/settings'), api('GET', '/indexers')]);
   state.settings = settings;
   const paused = (await sourceStatus()).indexers || {};
+  if ($('[data-act=idx-export]')) $('[data-act=idx-export]').disabled = !list.length;
   box.innerHTML = list.length ? `<div class="list">${list.map((c) => `<div class="item">
       <input type="checkbox" data-act="idx-toggle" data-id="${esc(c.id)}" ${c.enabled ? 'checked' : ''} title="${esc(t('Enabled'))}">
       <div class="grow"><div class="name">${esc(c.name)}${c.private ? ` <span class="tag r" title="${esc(t('Its results appear in the manual search only when “Private indexers” is ticked.'))}">${esc(cap(t('private')))}</span>` : ''}</div><div class="det">${esc(c.kind === 'torznab' ? 'Torznab · ' + c.baseUrl : (c.definitionId + (c.kind === 'native' ? ' · ' + t('built-in') : '') + (c.baseUrl ? ' · ' + c.baseUrl : '')))} · ${esc(t('priority {n}', { n: c.priority }))}${c.noProxy && state.settings.proxy?.type ? ' · ' + esc(t('without proxy')) : ''}</div></div>
@@ -220,7 +229,76 @@ async function indexerConfigModal(cfg) {
   };
 }
 
+// exportIndexers makes the file in the page: its passwords go through no address
+// that a history or a log could keep.
+function exportIndexers() {
+  ask({ title: t('Export the list'), yes: t('Export the list'),
+    body: `<p>${esc(t('The file holds the passwords, keys and cookies of the indexers in clear text. Do not share it.'))}</p>`,
+    run: async (m, yes) => {
+      yes.disabled = true;
+      try {
+        const list = await api('POST', '/indexers/export');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(list, null, 2) + '\n'], { type: 'application/json' }));
+        a.download = `indexers-${list.exportedAt.slice(0, 10)}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000); // the browser has read it by then
+        m.close();
+      } catch (e) { fail(e); yes.disabled = false; }
+    } });
+}
+
+// siteTags shows indexers of a file, sitesLeft those left aside, under the reason.
+const siteTags = (list) => `<div>${list.map((x) => `<span class="tag" title="${esc(x.site)}">${esc(x.name)}</span>`).join('')}</div>`;
+function sitesLeft(list) {
+  const reasons = {};
+  list.forEach((x) => { (reasons[x.reason] ||= []).push(x); });
+  return Object.entries(reasons).map(([reason, sites]) => `<p class="muted">${esc(cap(reason))}</p>${siteTags(sites)}`).join('');
+}
+
+// importIndexers shows what a file holds, then imports it if the user agrees.
+async function importIndexers(file) {
+  let text;
+  const run = async () => {
+    yes.disabled = true;
+    try {
+      const replace = $('[name=idx-present]:checked', m.body)?.value === 'replace';
+      const { indexers } = await api('POST', '/indexers/import', { file: text, replace });
+      const of = (state) => indexers.filter((x) => x.state === state);
+      end(`<div>${esc(t('Indexers added: {n}', { n: of('added').length }))}</div><div>${esc(t('Indexers replaced: {n}', { n: of('replaced').length }))}</div>
+        <div>${esc(t('Indexers ignored: {n}', { n: of('ignored').length }))}</div>${sitesLeft(of('ignored'))}`);
+      drawIndexers();
+      refreshStatus();
+    } catch (e) { fail(e); yes.disabled = false; }
+  };
+  const m = ask({ title: t('Import a list'), yes: t('Import the list'), run });
+  const yes = m.el.querySelector('[data-yes]');
+  const show = (html) => { m.body.innerHTML = `<div class="from-file">${html}</div>`; };
+  const end = (html) => { show(html); yes.remove(); m.el.querySelector('[data-no]').textContent = t('Close'); };
+  yes.disabled = true;
+  setLoading(m.body);
+  try {
+    if (file.size > 1 << 20) throw new Error(cap(t('this file is too large to be a list of indexers')));
+    text = await file.text();
+    const { exportedBy, exportedAt, indexers } = await api('POST', '/indexers/import/check', { file: text });
+    const date = new Date(exportedAt);
+    const part = (title, state, html) => {
+      const list = indexers.filter((x) => x.state === state);
+      return list.length ? `<h3>${esc(title)} <span class="muted">${list.length}</span></h3>${html(list)}` : '';
+    };
+    show(`${exportedBy && +date ? `<p class="muted">${esc(t('File made by {app} on {date}', { app: exportedBy, date: date.toLocaleDateString(LOCALES[LANG], { dateStyle: 'long' }) }))}</p>` : ''}
+      ${part(t('New'), 'new', siteTags)}
+      ${part(cap(t('already configured')), 'present', (list) => `${siteTags(list)}
+        <label class="check"><input type="radio" name="idx-present" value="replace" checked>${esc(t('Replace with those of the file'))}</label>
+        <label class="check"><input type="radio" name="idx-present" value="keep">${esc(t('Keep mine'))}</label>`)}
+      ${part(t('Not supported'), 'ignored', sitesLeft)}`);
+    yes.disabled = indexers.every((x) => x.state === 'ignored');
+  } catch (e) { end(`<p class="bad-text">${esc(e.message)}</p>`); }
+}
+
 Object.assign(actions, {
+  'idx-export': exportIndexers,
+  'idx-import': () => $('#idx-file').click(),
   'resume-source': async (el) => {
     try {
       await api('POST', `/sources/resume?kind=${encodeURIComponent(el.dataset.kind)}&id=${encodeURIComponent(el.dataset.id)}`);

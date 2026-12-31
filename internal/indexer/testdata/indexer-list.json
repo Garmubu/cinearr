@@ -1,0 +1,61 @@
+{
+  "format": "indexer-list",
+  "version": 1,
+  "exportedBy": "Cinearr 0.9.1",
+  "exportedAt": "2026-12-31T14:10:00Z",
+  "indexers": [
+    {
+      "kind": "cardigann",
+      "definitionId": "example",
+      "name": "Example",
+      "enabled": true,
+      "priority": 25,
+      "baseUrl": "",
+      "apiKey": "",
+      "private": false,
+      "noProxy": false,
+      "settings": {}
+    },
+    {
+      "kind": "cardigann",
+      "definitionId": "example-tracker",
+      "name": "Example Tracker",
+      "enabled": false,
+      "priority": 10,
+      "baseUrl": "https://tracker.example.org/",
+      "apiKey": "",
+      "private": true,
+      "noProxy": true,
+      "settings": {
+        "freeleech": "true",
+        "password": "example password",
+        "sort": "created",
+        "username": "example user"
+      }
+    },
+    {
+      "kind": "torznab",
+      "definitionId": "",
+      "name": "Example feed",
+      "enabled": true,
+      "priority": 30,
+      "baseUrl": "http://127.0.0.1:9117/api/v2.0/indexers/example/results/torznab/",
+      "apiKey": "example key",
+      "private": true,
+      "noProxy": false,
+      "settings": {}
+    },
+    {
+      "kind": "native",
+      "definitionId": "knaben",
+      "name": "Knaben",
+      "enabled": true,
+      "priority": 40,
+      "baseUrl": "",
+      "apiKey": "",
+      "private": false,
+      "noProxy": false,
+      "settings": {}
+    }
+  ]
+}

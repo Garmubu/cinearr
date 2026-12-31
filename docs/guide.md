@@ -336,6 +336,15 @@ The names of the torrents of RuTracker start with the Russian title: for the ser
 
 They are searched like the other sites: by IMDb or TMDB id when the site allows it, then by title, with the same priority, proxy, pauses and ranking. Their requests are spaced as Prowlarr spaces them (for instance 2.5 s for Xthor, 4 s for PassThePopcorn, 5 s for BroadcasTheNet, 6.1 s for the AvistaZ family). A series search skips the sites for films only, and a film search the sites for series only. These indexers have not been tested on real accounts: if one fails, the error is shown in the notification and the log. The *Generic Torznab* entry, through Jackett or Prowlarr, remains an alternative.
 
+### Export and import of the indexers
+
+Two buttons of the *Indexers* page take the indexers to another installation of Cinearr, or to an application that uses the same [file format](indexer-list.md).
+
+- **Export the list** saves all the indexers, those disabled included, with their address, their priority and their settings, in a file of your downloads folder. This file holds their passwords, keys and cookies in clear text: do not share it.
+- **Import a list** first shows what a file holds: the new indexers, those already configured and those that this version does not support. Those already configured are replaced by those of the file, or stay as they are. Nothing changes before you confirm, and an indexer that is not in the file is never removed. A summary then gives the number of indexers added, replaced and ignored, with the reason.
+- The proxy, the pauses of the failing sites and the open sessions are not in the file: Cinearr signs in to the sites again. A session cookie may be refused by its site from another computer or address; copy a new one in the settings of the indexer.
+- A custom definition is not in the file either: place its `.yml` file in the other installation first, otherwise its indexer is ignored.
+
 ### Failing sites
 
 A site that fails several times in a row (down, blocked, quota reached) is paused for the automatic searches: 1 minute after the first failure, then 5, 15, 30 minutes, 1, 3, 6, 12 and at most 24 hours. Searches you start yourself still try it, and a success (or **Test**) ends the pause. The *Indexers* page and *Settings › Subtitles* show the paused sources with a **Resume** button.

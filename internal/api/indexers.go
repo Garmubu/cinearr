@@ -1,11 +1,8 @@
 package api
 
 import (
-	"cmp"
 	"context"
-	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"cinearr/internal/i18n"
@@ -115,6 +112,7 @@ func (s *Server) indexerRoutes(h handle) {
 		return list, nil
 	})
 	h("POST /api/indexers", s.saveIndexer)
+	s.indexerListRoutes(h)
 	h("DELETE /api/indexers/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id := r.PathValue("id")
 		st := s.App.Store.Settings()
@@ -135,24 +133,12 @@ func (s *Server) saveIndexer(w http.ResponseWriter, r *http.Request) (any, error
 	if err := readJSON(r, &c); err != nil {
 		return nil, err
 	}
-	if c.Kind == "" {
-		c.Kind = "cardigann"
-	}
-	if c.Kind == "cardigann" && c.DefinitionID == "" {
-		return nil, i18n.New("definition missing")
-	}
-	if c.Kind == "torznab" && c.BaseURL == "" {
-		return nil, i18n.New("Torznab URL missing")
-	}
-	if c.Kind == "native" && native.Get(c.DefinitionID) == nil {
-		return nil, i18n.Errorf("unknown built-in indexer: %s", c.DefinitionID)
-	}
-	if c.Priority == 0 {
-		c.Priority = 25
+	if err := c.Check(); err != nil {
+		return nil, err
 	}
 	st := s.App.Store.Settings()
 	if c.ID == "" {
-		c.ID = fmt.Sprintf("%s-%d", strings.ToLower(strings.ReplaceAll(cmp.Or(c.DefinitionID, "torznab"), " ", "-")), time.Now().UnixNano()%1e9)
+		c.ID = c.NewID(st.Indexers)
 		st.Indexers = append(st.Indexers, c)
 	} else {
 		found := false

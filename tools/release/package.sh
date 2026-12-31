@@ -65,7 +65,7 @@ for arch in amd64:x64 arm64:arm64; do
 	dir="$out/Cinearr-$version-windows-$label"
 	mkdir -p "$dir/docs"
 	build windows "$goarch" "$dir/cinearr.exe" ./cmd/cinearr "-H=windowsgui"
-	cp "${docs[@]}" "$dir/" && cp docs/guide.md "$dir/docs/"
+	cp "${docs[@]}" "$dir/" && cp docs/*.md "$dir/docs/"
 	(cd "$out" && zip -qr "Cinearr-$version-windows-$label-portable.zip" "$(basename "$dir")")
 	if [ "$goarch" = amd64 ]; then
 		cp "$dir/cinearr.exe" LICENSE "$out/windows-installer/"
@@ -89,7 +89,7 @@ for arch in amd64:x64 arm64:arm64; do
 	chmod +x "$dir"/*.sh "$dir/cinearr"
 	cp packaging/icons/icon-256.png "$dir/cinearr.png"
 	cp -r "$out/player-linux" "$dir/player"
-	cp "${docs[@]}" "$dir/" && cp docs/guide.md "$dir/docs/"
+	cp "${docs[@]}" "$dir/" && cp docs/*.md "$dir/docs/"
 	tar -czf "$out/$name.tar.gz" -C "$out" "$name"
 	rm -rf "$dir"
 done

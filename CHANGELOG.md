@@ -4,6 +4,7 @@ All notable changes for users are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+- **Export and import of the indexers**: the *Indexers* page saves the whole list in a file, with the settings of each site, and reads it on another installation. Before anything changes, a window shows the new indexers and those already configured, which are replaced or kept. The file holds passwords and keys in clear text: do not share it. Its format is documented for other applications.
 - **Every genre in Discover**: each genre of TMDB has its row, for the films and for the series (science fiction, drama, romance, crime, war, western, documentary…). A click on the name of a genre opens all its titles, in a list that goes on as you scroll: by popularity, by rating or by release date, month by month.
 - **People** in Discover: a third tab searches for an actor, a director, a composer or a writer by name, and shows all their films and series, by job and with the role under each title. They are added to the library from there. Without a search, three rows show the actors, the directors and the composers of the moment (*Trending*) or the great names (*Popular*).
 - **A click on a portrait**, on the page of a film or of an episode, opens a menu: all the films and series of the person in Discover, or their Wikipedia page, in your browser.
