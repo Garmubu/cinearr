@@ -31,7 +31,7 @@ func votedTMDB(t *testing.T, films int) *tmdbtest.TMDB {
 	return f
 }
 
-// films counts the credits asked since the last call; twice for one is an error.
+// creditsAsked counts the credits asked since the last call; twice for one is an error.
 func creditsAsked(t *testing.T, f *tmdbtest.TMDB) (n int) {
 	t.Helper()
 	seen := map[string]bool{}
@@ -162,10 +162,10 @@ func TestPeopleLists(t *testing.T) {
 		}
 		lists[r.Key] = got
 	}
+	d.Close()
 	if n := creditsAsked(t, f); n == 0 || n > 1500 { // each film once for the four trades
 		t.Errorf("%d credits asked", n)
 	}
-	d.Close()
 
 	// the next launch asks for no credits, and gives the same people
 	d = openDiscover(t, file)
@@ -202,6 +202,24 @@ func TestPeopleLists(t *testing.T) {
 	}
 }
 
+// peopleSettled waits for the end of what is read ahead.
+func peopleSettled(t *testing.T, d *Discover) {
+	t.Helper()
+	settled(t, d)
+	for start := time.Now(); time.Since(start) < 20*time.Second; time.Sleep(5 * time.Millisecond) {
+		d.mu.Lock()
+		l := d.people
+		d.mu.Unlock()
+		l.mu.Lock()
+		reading := l.reading
+		l.mu.Unlock()
+		if !reading {
+			return
+		}
+	}
+	t.Fatal("films are still being read")
+}
+
 // The end of the films is that of the list; an unknown trade is refused.
 func TestPeopleListsEnd(t *testing.T) {
 	f := votedTMDB(t, 260)
@@ -230,20 +248,10 @@ func TestPeopleListsAhead(t *testing.T) {
 	f := votedTMDB(t, 3000)
 	d := openDiscover(t, filepath.Join(t.TempDir(), "discover.json"))
 	c := New("key", "en-US")
-	quiet := func() (n int) {
+	quiet := func() int {
 		t.Helper()
-		for {
-			d.mu.Lock()
-			l := d.people
-			d.mu.Unlock()
-			l.mu.Lock()
-			reading := l.reading
-			l.mu.Unlock()
-			if !reading {
-				return creditsAsked(t, f)
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
+		peopleSettled(t, d)
+		return creditsAsked(t, f)
 	}
 	if p, err := d.People(context.Background(), c, "music", ""); err != nil || p.Title != "Composers" || len(p.People) < RowSize {
 		t.Fatalf("%+v, %v", p, err)
@@ -339,6 +347,7 @@ func TestPeopleListsAnew(t *testing.T) {
 	if d.people != was {
 		t.Error("read again for nothing")
 	}
+	peopleSettled(t, d)
 	// a day later, the row is read again for the next visit; other films have the votes
 	for i := range f.Films {
 		f.Films[i].Votes = (i*104729)%400 + 1
