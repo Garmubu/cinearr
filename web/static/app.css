@@ -439,7 +439,11 @@ select.sub-pick, .row > select.sub-pick { width: auto; flex: 0 1 auto; max-width
 .drow h2 { font-size: 17px; margin: 0 0 12px; }
 .drow-items { display: flex; gap: 16px; overflow-x: auto; padding: 4px 2px 12px; scroll-snap-type: x proximity; }
 .drow-items .poster { flex: 0 0 clamp(140px, 9vw, 190px); min-width: 0; scroll-snap-align: start; }
-.drow-error { padding: 8px 0; }
+/* a row that is not there yet, or that has nothing to show, is as high as the others */
+.drow-held { display: grid; grid-template-columns: minmax(0, 1fr); }
+.drow-held > * { grid-area: 1 / 1; }
+.drow-held .drow-items { visibility: hidden; }
+.drow-note { place-self: center; text-align: center; }
 /* the name of a genre leads to all its titles */
 .drow h2 a { display: inline-flex; align-items: center; gap: 4px; color: inherit; }
 .drow h2 a svg { width: 18px; height: 18px; color: var(--muted); transform: rotate(-90deg); transition: transform .15s ease; }

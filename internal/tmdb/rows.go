@@ -87,7 +87,12 @@ type Row struct {
 	Error string    `json:"error,omitempty"`
 	// People are those of a row of the People tab, in place of Items.
 	People []PersonSummary `json:"people,omitempty"`
+	// Waiting marks a row that TMDB has not given yet, sent to keep its place.
+	Waiting bool `json:"-"`
 }
+
+// known reports whether TMDB has given the row, or an error.
+func (r Row) known() bool { return r.Items != nil }
 
 // rowDefs returns the rows of a tab ("trending" or "popular").
 func rowDefs(tv bool, mode string) []rowDef {
@@ -247,33 +252,66 @@ func (c *Client) fillRow(ctx context.Context, def rowDef, tv bool, mode string, 
 	return out, nil
 }
 
-// fetchRows asks TMDB for some rows of a tab of the Discover page ("trending"
-// or "popular"). A row that TMDB could not give carries its error.
-func (c *Client) fetchRows(ctx context.Context, tv bool, mode string, defs []rowDef, now time.Time) []Row {
-	rows := make([]Row, len(defs))
-	var names map[int]string
-	var wg sync.WaitGroup
-	wg.Add(1)
+// fetchRows asks TMDB for rows of a tab of the Discover page ("trending" or
+// "popular"), those of defs, and gives each of them to r as soon as it is
+// known. A row that TMDB could not give carries its error.
+func (c *Client) fetchRows(ctx context.Context, tv bool, mode string, defs []rowDef, now time.Time, r *reading) {
+	named := make(chan struct{})
 	go func() {
-		defer wg.Done()
-		names = c.genreNames(ctx, tv)
-	}()
-	for i, d := range defs {
-		rows[i].Key = d.key
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			items, err := c.fillRow(ctx, d, tv, mode, now)
-			if err != nil {
-				rows[i].Error = err.Error()
-				items = []Summary{}
+		defer close(named)
+		names := c.genreNames(ctx, tv)
+		r.change(func(rows []Row) {
+			for i, d := range defs {
+				rows[i].Title = d.title(names, c.interfaceLanguage())
 			}
-			rows[i].Items = items
+		})
+	}()
+	var top, all sync.WaitGroup
+	top.Add(min(firstRows, len(defs)))
+	ready := make(chan struct{})
+	go func() { top.Wait(); close(ready) }()
+	errs := make([]error, len(defs))
+	var screen sync.Mutex // the posters of one row at a time: connections are left for the rows
+	for i, d := range defs {
+		if i == firstRows && waitFor(ready) && !slices.Contains(errs[:i], nil) {
+			r.end(errs[0]) // TMDB does not answer: no need to ask for the others
+			break
+		}
+		all.Add(1)
+		r.tasks.Add(1)
+		go func() {
+			defer r.tasks.Done()
+			items, err := c.fillRow(ctx, d, tv, mode, now)
+			errs[i] = err
+			waitFor(named)
+			r.change(func(rows []Row) {
+				if rows[i].Items = items; err != nil {
+					rows[i].Items, rows[i].Error = []Summary{}, err.Error()
+				}
+			})
+			all.Done()
+			if i < onScreen {
+				screen.Lock()
+				c.loadPosters(ctx, tv, []Row{{Items: items}})
+				screen.Unlock()
+			}
+			if i < firstRows {
+				top.Done()
+			}
 		}()
 	}
-	wg.Wait()
-	for i, d := range defs {
-		rows[i].Title = d.title(names, c.interfaceLanguage())
+	all.Wait()
+	<-named
+}
+
+// waitFor waits for what is better known before a row is shown (its name) or
+// asked (the rows above), but not for long: nothing depends on what is very
+// slow. It returns false when it gave up.
+func waitFor(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	case <-time.After(firstWait):
+		return false
 	}
-	return rows
 }

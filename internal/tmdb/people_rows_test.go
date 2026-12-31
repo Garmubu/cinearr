@@ -97,7 +97,7 @@ func TestPopularPeople(t *testing.T) {
 		"/movie/4": movie(0, castOf("Star", "Friend"), crewOf("Director: Great Director|Production", "Director: No portrait", "Original Music Composer: Composer")),
 		"/movie/5": movie(0, castOf("Star", "Singer|Sound"), crewOf("Director: Great Director|Production", "Conductor: Nobody")),
 	})
-	rows := New("k", "").fetchPeople(context.Background(), "popular")
+	rows := readTab(New("k", ""), Tab{"person", "popular"}, rowsNow)
 	check(t, "actors", describe(rows, "acting"), "Friend (Saga 1, Alone, Saga 2)", "Star (Alone, Alone too)", "Hero (Saga 1, Saga 2, Saga 3)", "Third (Saga 1)", "Fourth (Saga 1)", "Singer (Alone too)")
 	check(t, "directors", describe(rows, "directing"), "Great Director (Alone, Alone too)", "Saga Director (Saga 1, Saga 2, Saga 3)", "Friend (Saga 3)", "No portrait (Alone)")
 	check(t, "composers", describe(rows, "music"), "Composer (Saga 1, Alone, Saga 2)")
@@ -115,7 +115,7 @@ func TestPopularPeople(t *testing.T) {
 	if len(pages) != popularPages {
 		t.Errorf("%d pages", len(pages))
 	}
-	rows = New("k", "").ShowAdult(true).fetchPeople(context.Background(), "popular")
+	rows = readTab(New("k", "").ShowAdult(true), Tab{"person", "popular"}, rowsNow)
 	if !slices.ContainsFunc(rows[0].People, func(p PersonSummary) bool { return p.Name == "Marked man" }) {
 		t.Errorf("adult: %v", describe(rows, "acting"))
 	}
@@ -139,7 +139,7 @@ func TestTrendingPeople(t *testing.T) {
 			"cast": []fields{film(50, "Small", 5, nil), film(51, "Classic", 5000, nil), film(52, "Hit", 900, nil), film(53, "Other", 700, nil)},
 			"crew": []fields{film(54, "Directed", 9000, crew("Directing", "Director"))}}},
 	})
-	rows := New("k", "").fetchPeople(context.Background(), "trending")
+	rows := readTab(New("k", ""), Tab{"person", "trending"}, rowsNow)
 	if rows[0].Error != "" {
 		t.Fatal(rows[0].Error)
 	}
@@ -179,12 +179,12 @@ func TestPeopleErrors(t *testing.T) {
 		answer(t, left)
 	}
 	missing(2)
-	if rows := New("k", "").fetchPeople(context.Background(), "trending"); rows[0].Error != "" || len(rows[0].People) != 8 {
+	if rows := readTab(New("k", ""), Tab{"person", "trending"}, rowsNow); rows[0].Error != "" || len(rows[0].People) != 8 {
 		t.Errorf("%+v", rows[0])
 	}
 	for _, n := range []int{3, -1} {
 		missing(n)
-		rows := New("k", "").fetchPeople(context.Background(), "trending")
+		rows := readTab(New("k", ""), Tab{"person", "trending"}, rowsNow)
 		if len(rows) != 3 {
 			t.Fatal(rows)
 		}
@@ -204,8 +204,8 @@ func TestPeopleKept(t *testing.T) {
 	tab := Tab{"person", "trending"}
 	look := func(d *Discover) []Row {
 		t.Helper()
-		rows, more, err := d.Rows(context.Background(), New("key", "fr-FR"), tab)
-		if err != nil || more || len(rows) != 3 || rows[0].Title != "Actors" || rows[1].Title != "Directors" || rows[2].Title != "Composers" {
+		rows, err := tabOf(context.Background(), d, New("key", "fr-FR"), tab)
+		if err != nil || len(rows) != 3 || rows[0].Title != "Actors" || rows[1].Title != "Directors" || rows[2].Title != "Composers" {
 			t.Fatalf("%+v, %v", rows, err)
 		}
 		return rows
@@ -265,7 +265,7 @@ func TestPeopleAhead(t *testing.T) {
 	c := New("key", "fr-FR")
 	hold := make(chan struct{})
 	f.hold = hold
-	if _, _, err := d.Rows(context.Background(), c, Tab{"tv", "trending"}); err != nil {
+	if _, err := tabOf(context.Background(), d, c, Tab{"tv", "trending"}); err != nil {
 		t.Fatal(err)
 	}
 	f.asked()

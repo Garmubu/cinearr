@@ -77,19 +77,20 @@ with sync_playwright() as p:
     pg.screenshot(path=shots + '08-setup-subtitles.png')
     pg.click('[data-act=w-next]')
     pg.wait_for_selector('#disc .poster')
-    time.sleep(0.5)
+    all_rows = lambda: pg.wait_for_selector('#disc-rest', state='detached')  # they come one by one
+    all_rows(); time.sleep(0.5)
     assert 'Doomsday' not in pg.inner_text('#disc'), 'unreleased film listed'
     assert pg.locator('[data-act=quit]').count() == 0, 'Quit button still shown'
     pg.screenshot(path=shots + '09-discover.png')
     # top 10 rows: the week, then one search per genre (a title can be in several rows)
     def rows_of(tab):
-        pg.wait_for_selector('#disc-rest', state='detached')
-        return pg.evaluate("""() => [...document.querySelectorAll('#disc .drow')].map((r) => ({
+        all_rows()
+        return pg.evaluate("""() => [...document.querySelectorAll('#disc .drow:not(:has(.drow-held))')].map((r) => ({
             title: r.querySelector('h2').textContent,
             ids: [...r.querySelectorAll('.poster')].map((p) => p.dataset.id),
             ranks: [...r.querySelectorAll('.rank')].map((x) => x.textContent) }))""")
     rows = rows_of('trending')
-    # empty genres (fantasy, horror) are left out; the fake TMDB names genres in English
+    # empty genres (fantasy, horror) are left out, unless a row below came before them; the fake TMDB names genres in English
     assert [r['title'] for r in rows] == ['Top 10 des tendances', 'Action & Aventure', 'Animation', 'Comedy', 'Thriller', 'Science Fiction', 'Drama', 'Policier'], [r['title'] for r in rows]
     assert rows[0]['ranks'][:3] == ['1', '2', '3'], rows[0]
     by_title = {r['title']: r['ids'] for r in rows}
@@ -107,8 +108,8 @@ with sync_playwright() as p:
     pg.click('[data-addnow]')
     # the user stays on Discover to add other titles; the poster says it is added
     pg.wait_for_selector('#disc .poster[data-id="27205"] .badge.lib')
+    pg.wait_for_selector('.modal', state='detached')
     assert pg.evaluate('location.hash') == '#/discover', pg.evaluate('location.hash')
-    assert not pg.query_selector('.modal'), 'preview still open'
     pg.click('#disc .poster[data-id="27205"]')
     pg.wait_for_selector('.hero h1')
     time.sleep(1)
@@ -205,7 +206,7 @@ with sync_playwright() as p:
     # titles marked as adult, which the fake TMDB always gives: only with the setting
     def adult_titles(show):
         def look(what):
-            time.sleep(.3)
+            all_rows(); time.sleep(.3)
             text = pg.inner_text('#disc')
             assert ('marqué' in text) == show, (what, show, text)
         pg.goto(BASE + '#/discover'); pg.wait_for_selector('#disc .drow')
@@ -297,13 +298,13 @@ with sync_playwright() as p:
 
     # ---- people: search by name, and page of a person
     pg.goto(BASE + '#/discover'); pg.wait_for_selector('#disc .poster')
-    pg.click('[data-act=disc-kind][data-kind=person]'); pg.wait_for_selector('#disc .person-card')
+    pg.click('[data-act=disc-kind][data-kind=person]'); pg.wait_for_selector('#disc .person-card'); all_rows()
     row = lambda i: [c.split('\n')[-2:] for c in pg.locator(f'#disc .drow >> nth={i} >> .person-card').all_inner_texts()]
     assert pg.locator('#disc .drow h2').all_inner_texts() == ['Acteurs et actrices', 'Réalisateurs et réalisatrices', 'Compositeurs et compositrices']
     assert [n for n, _ in row(1)] == ['Christopher Nolan', 'David Lynch', 'Lana Wachowski', 'Hayao Miyazaki', 'Quentin Tarantino', 'Bong Joon Ho', 'Lilly Wachowski'], row(1)
     assert row(1)[1][1] == 'Mulholland Drive · Blue Velvet · Twin Peaks' and row(2)[0] == ['Hans Zimmer', 'Inception · Interstellar'], (row(1), row(2))
     pg.screenshot(path=shots + '19c-people-rows.png')
-    pg.click('[data-act=disc-mode][data-mode=popular]'); pg.wait_for_selector('#disc .person-card'); time.sleep(.3)
+    pg.click('[data-act=disc-mode][data-mode=popular]'); pg.wait_for_selector('#disc .person-card'); all_rows(); time.sleep(.3)
     assert 'David Lynch' not in pg.inner_text('#disc') and row(1)[0][0] == 'Christopher Nolan', row(1)  # films only
     pg.click('[data-act=disc-mode][data-mode=trending]'); pg.wait_for_selector('#disc .person-card:has-text("David Lynch")')
     pg.fill('#lookup', 'kurosawa'); pg.wait_for_selector('.person-card:has-text("Kurosawa")')
@@ -350,8 +351,7 @@ with sync_playwright() as p:
     assert [r['title'] for r in rows_of('trending')][1:] == ['Action & Aventure', 'Sci-Fi & Fantasy', 'Drama', 'Mystery'], rows_of('trending')
     pg.click('[data-act=disc-mode][data-mode=popular]'); pg.wait_for_selector('#disc .drow'); time.sleep(.3)
     assert len(rows_of('popular')) == 4
-    pg.click('[data-act=disc-mode][data-mode=trending]'); pg.wait_for_selector('#disc .poster[data-kind=tv]'); time.sleep(.3)
-    time.sleep(.5)
+    pg.click('[data-act=disc-mode][data-mode=trending]'); pg.wait_for_selector('#disc .poster[data-kind=tv]'); all_rows(); time.sleep(.5)
     assert 'Future Show' not in pg.inner_text('#disc'), 'unaired series listed'
     pg.screenshot(path=shots + '20-discover-series.png')
     pg.fill('#lookup', 'twin')

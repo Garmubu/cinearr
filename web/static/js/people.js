@@ -21,9 +21,7 @@ function personCard(p, job = true) {
 
 async function viewPerson(v, id) {
   discoverKind = 'person';
-  disc.token++; // the lists left behind are not loaded further
-  const token = disc.token;
-  if (disc.observer) disc.observer.disconnect();
+  const token = leaveList();
   v.innerHTML = `<div class="page">${discoverHead('')}
     <div class="row" style="margin-bottom:16px"><button data-act="go-back">${ICON.back}${esc(t('Back'))}</button></div>
     <div id="person"></div></div>`;

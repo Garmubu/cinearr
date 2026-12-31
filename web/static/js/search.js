@@ -25,7 +25,7 @@ async function manualSearch(title, path, grabAttrs, series) {
   currentSearch = v;
   lastDecisions = [];
   try {
-    await readLines('/api' + path, ctrl.signal, (p) => {
+    await readLines('POST', path, ctrl.signal, (p) => {
       if (p.error) { v.error = p.error; drawSearchFoot(v); return; }
       searchUpdate(v, p);
     });
@@ -40,30 +40,6 @@ function closeManualSearch() {
   currentSearch?.ctrl.abort();
   currentSearch = null;
   $('#modal-root').innerHTML = '';
-}
-
-// readLines posts to url and calls onLine with each JSON line of the answer.
-async function readLines(url, signal, onLine) {
-  const r = await fetch(url, { method: 'POST', headers: { 'X-Cinearr': '1' }, signal });
-  if (!r.ok) {
-    const j = await r.json().catch(() => ({}));
-    throw new Error(cap(j.error || r.statusText));
-  }
-  const reader = r.body.getReader();
-  const dec = new TextDecoder();
-  let buf = '';
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let i;
-    while ((i = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, i).trim();
-      buf = buf.slice(i + 1);
-      if (line) onLine(JSON.parse(line));
-    }
-  }
-  if (buf.trim()) onLine(JSON.parse(buf));
 }
 
 // searchFound returns the releases of the search, private ones included:

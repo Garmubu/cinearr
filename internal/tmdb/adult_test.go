@@ -97,7 +97,7 @@ func TestAdult(t *testing.T) {
 		}
 		for _, tv := range []bool{false, true} {
 			for _, mode := range []string{"trending", "popular"} {
-				for _, r := range c.fetchRows(ctx, tv, mode, rowDefs(tv, mode), rowsNow) {
+				for _, r := range readTab(c, Tab{kindOf(tv), mode}, rowsNow) {
 					n := 0
 					if show {
 						n = RowSize

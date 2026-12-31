@@ -113,7 +113,7 @@ func (s *Server) Handler() http.Handler {
 	s.authRoutes(h, mux)
 	s.diagnosticRoutes(h, mux)
 	s.settingsRoutes(h)
-	s.discoverRoutes(h)
+	s.discoverRoutes(h, mux)
 	s.peopleRoutes(h)
 	s.movieRoutes(h)
 	s.seriesRoutes(h)

@@ -26,9 +26,11 @@ const (
 	posterTasks = 10                 // posters of a tab asked at the same time
 	fileVersion = 1                  // of the file of Discover: another one is ignored
 
-	// firstRows is the number of rows given first, more than a screen shows.
-	// The others come behind them and their posters (Rest).
+	// The rows are asked from the top: the first ones, then the posters of
+	// those on screen when the page opens, then the others.
 	firstRows = 7
+	onScreen  = 3
+	firstWait = time.Second // at most, for one that takes too long (waitFor)
 )
 
 // Tab is a tab of the Discover page: its Kind ("movie", "tv" or "person") and its
@@ -95,40 +97,89 @@ type discoverFile struct {
 // load is a tab being loaded.
 type load struct {
 	urgency *urgency
-	first   reply
-	all     reply
+	reading *reading
 	done    chan struct{} // closed at the end, posters included
 }
 
-// reply is some rows, once they are known.
-type reply struct {
-	ready chan struct{} // closed then
-	rows  []Row
+// reading is the rows of a tab while TMDB gives them.
+type reading struct {
+	mu    sync.Mutex
+	rows  []Row          // in the order of the page; they have no Items until they are known
+	next  chan struct{}  // closed, and replaced, at each change
+	tasks sync.WaitGroup // what goes on once they are all known: the posters of those on screen
 }
 
-// give hands the rows to those who wait for them, once.
-func (r *reply) give(rows []Row) {
-	if !r.given() {
-		r.rows = rows
-		close(r.ready)
+func newReading(defs []rowDef) *reading {
+	r := &reading{rows: make([]Row, len(defs)), next: make(chan struct{})}
+	for i, d := range defs {
+		r.rows[i].Key = d.key
 	}
+	return r
 }
 
-func (r *reply) given() bool {
-	select {
-	case <-r.ready:
-		return true
-	default:
-		return false
-	}
+// change updates the rows, and wakes up those who wait for them.
+func (r *reading) change(update func(rows []Row)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	update(r.rows)
+	close(r.next)
+	r.next = make(chan struct{})
 }
 
-func (r *reply) wait(ctx context.Context) ([]Row, error) {
-	select {
-	case <-r.ready:
-		return r.rows, nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
+// end gives an error to the rows still missing: nothing will give them.
+func (r *reading) end(err error) {
+	r.change(func(rows []Row) {
+		for i := range rows {
+			if !rows[i].known() {
+				rows[i].Items, rows[i].Error = []Summary{}, err.Error()
+			}
+		}
+	})
+}
+
+// follow sends the rows as soon as they are known, until the last one. One
+// that comes before those above it is sent with them, Waiting: they keep
+// their place on the page. Those that TMDB could not give are sent once it
+// has given one: when it gives none, its error is returned.
+func (r *reading) follow(ctx context.Context, send func([]Row)) error {
+	sent := make([]Row, len(r.rows)) // as they were sent, without a Key until then
+	for {
+		r.mu.Lock()
+		last, left, given := -1, false, false
+		for _, x := range r.rows {
+			left = left || !x.known()
+			given = given || x.known() && x.Error == ""
+		}
+		ready := func(x Row) bool { return x.known() && (given || x.Error == "") }
+		for i, x := range r.rows {
+			if ready(x) {
+				last = i
+			}
+		}
+		var news []Row
+		for i, x := range r.rows[:last+1] {
+			x.Waiting = !ready(x)
+			if sent[i].Key == "" || sent[i].Waiting && !x.Waiting {
+				sent[i] = x
+				news = append(news, x)
+			}
+		}
+		first, next := r.rows[0].Error, r.next
+		r.mu.Unlock()
+		if len(news) > 0 {
+			send(news)
+		}
+		if !left {
+			if !given {
+				return errors.New(first)
+			}
+			return nil
+		}
+		select {
+		case <-next:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 }
 
@@ -173,57 +224,51 @@ func tabKey(c *Client, t Tab) string {
 	return fmt.Sprintf("%s|%s|%s|%v", t.Kind, t.Mode, c.language, c.adult)
 }
 
-// Rows returns the first rows of a tab: at once when they are known, being
-// read again for the next visit once they are old, else as soon as TMDB has
-// given them, without their posters (Client.Poster). When more is true, Rest
-// gives the others. A row that TMDB could not give carries its error; the
-// others are shown anyway (and the tab is not kept).
-func (d *Discover) Rows(ctx context.Context, c *Client, t Tab) (rows []Row, more bool, err error) {
-	defs := t.defs()
-	n := min(firstRows, len(defs))
+// Rows sends the rows of a tab, in one or several times: all of them at once
+// when they are kept, being read again for the next visit once they are old,
+// else each one as soon as TMDB has given it (reading.follow). Their posters
+// are asked apart (Client.Poster).
+func (d *Discover) Rows(ctx context.Context, c *Client, t Tab, send func([]Row)) error {
 	if !c.Configured() {
-		return labelled(c.fetchTab(ctx, t, defs[:n], d.now()), t), false, nil
+		return errNoKey()
 	}
 	rows, l := d.open(c, t, nil)
-	if rows == nil && l.first.given() && failed(l.first.rows) {
-		// shown already, with their errors: TMDB is asked again
-		select {
-		case <-l.done:
-		case <-ctx.Done():
-			return nil, false, ctx.Err()
-		}
-		rows, l = d.open(c, t, nil)
-	}
 	if l != nil && (rows == nil || !c.havePosters(t.tv(), rows)) {
 		l.urgency.raise()
 	}
-	if rows == nil {
-		if rows, err = l.first.wait(ctx); err != nil {
-			return nil, false, err
-		}
+	if rows != nil {
+		send(labelled(rows, t))
+		return nil
 	}
-	return labelled(rows[:min(n, len(rows))], t), n < len(defs), nil
+	return l.reading.follow(ctx, func(rows []Row) { send(labelled(rows, t)) })
 }
 
-// Rest returns the rows of a tab that come after the first ones, once they
-// are known.
-func (d *Discover) Rest(ctx context.Context, c *Client, t Tab) ([]Row, error) {
-	if !c.Configured() {
-		return nil, nil
+// Again asks TMDB for the rows of a tab that it could not give, by their
+// keys, and sends them like Rows.
+func (d *Discover) Again(ctx context.Context, c *Client, t Tab, keys []string, send func([]Row)) error {
+	defs := slices.DeleteFunc(slices.Clone(t.defs()), func(d rowDef) bool { return !slices.Contains(keys, d.key) })
+	if len(defs) == 0 {
+		return i18n.New("invalid request")
 	}
-	rows, l := d.open(c, t, nil)
-	if rows == nil {
-		var err error
-		if rows, err = l.all.wait(ctx); err != nil {
-			return nil, err
-		}
+	ctx, cancel := context.WithCancel(ctx)
+	r, done := newReading(defs), make(chan struct{})
+	go func() {
+		defer close(done)
+		c.fetchTab(ctx, t, defs, d.now(), r)
+		r.tasks.Wait()
+	}()
+	err := r.follow(ctx, func(rows []Row) { send(labelled(rows, t)) })
+	cancel()
+	<-done
+	if err == nil && !failed(r.rows) {
+		d.open(c, t, nil) // the tab may be complete now, and kept
 	}
-	return labelled(rows, t)[min(firstRows, len(rows)):], nil
+	return err
 }
 
 // Ahead loads a tab that is likely to be opened next, posters included,
-// after the one that comes before it, of the same mode. It returns its first
-// rows once everything is there.
+// after the one that comes before it, of the same mode. It returns the rows
+// on screen when it opens, once everything is there.
 func (d *Discover) Ahead(ctx context.Context, c *Client, t Tab) ([]Row, error) {
 	if !c.Configured() {
 		return nil, nil
@@ -242,7 +287,7 @@ func (d *Discover) Ahead(ctx context.Context, c *Client, t Tab) ([]Row, error) {
 		rows = d.tabs[tabKey(c, t)].Rows // the new ones
 		d.mu.Unlock()
 	}
-	return labelled(rows[:min(firstRows, len(rows))], t), nil
+	return labelled(rows[:min(onScreen, len(rows))], t), nil
 }
 
 // open returns the rows kept for a tab (nil when there are none) and its
@@ -261,7 +306,7 @@ func (d *Discover) open(c *Client, t Tab, after *load) ([]Row, *load) {
 	old := !ok || age >= t.ttl() || age < 0 // the clock went back
 	l := d.loads[key]
 	if l == nil && (old || !c.havePosters(t.tv(), saved.Rows)) && d.ctx.Err() == nil {
-		l = &load{first: reply{ready: make(chan struct{})}, all: reply{ready: make(chan struct{})}, done: make(chan struct{})}
+		l = &load{reading: newReading(t.defs()), done: make(chan struct{})}
 		ctx, cancel := context.WithTimeout(d.ctx, loadLimit)
 		ctx, l.urgency = ahead(ctx)
 		d.loads[key] = l
@@ -270,11 +315,11 @@ func (d *Discover) open(c *Client, t Tab, after *load) ([]Row, *load) {
 			defer d.wg.Done()
 			defer cancel()
 			defer func() {
+				l.reading.end(i18n.New("internal error (details in the log, Activity › Log)"))
+				l.reading.tasks.Wait()
 				d.mu.Lock()
 				delete(d.loads, key)
 				d.mu.Unlock()
-				l.first.give(nil)
-				l.all.give(nil)
 				close(l.done)
 			}()
 			if after != nil {
@@ -299,35 +344,22 @@ func (d *Discover) open(c *Client, t Tab, after *load) ([]Row, *load) {
 // load reads the rows of a tab when they are old, then their posters. New
 // rows take the place of those kept once their posters are there: what is on
 // screen does not change, and the next visit finds everything.
-//
-// The first rows come first, with their posters. The others, which are seen
-// only by scrolling, give way to whatever else is asked to TMDB.
 func (d *Discover) load(ctx context.Context, c *Client, l *load, t Tab, saved savedTab, old bool) {
-	defs, shown := t.defs(), saved.Rows != nil
-	n := min(firstRows, len(defs))
-	behind, _ := ahead(ctx)
+	rows := saved.Rows // whose posters are still to be asked
 	if old {
-		saved.At = d.now()
-		saved.Rows = c.fetchTab(ctx, t, defs[:n], saved.At)
-		l.first.give(saved.Rows)
-		if !slices.ContainsFunc(saved.Rows, func(r Row) bool { return r.Error == "" }) {
-			return // TMDB does not answer
-		}
-	}
-	c.loadPosters(ctx, t.tv(), saved.Rows[:n])
-	if old {
-		if n < len(defs) {
-			saved.Rows = slices.Concat(saved.Rows, c.fetchTab(behind, t, defs[n:], saved.At))
-		}
-		if !failed(saved.Rows) && !shown {
-			d.keep(tabKey(c, t), saved)
-		}
-		l.all.give(saved.Rows)
+		shown := saved.Rows != nil
+		saved = savedTab{At: d.now(), Rows: l.reading.rows}
+		c.fetchTab(ctx, t, t.defs(), saved.At, l.reading)
 		if failed(saved.Rows) {
 			return
 		}
+		if !shown {
+			d.keep(tabKey(c, t), saved)
+		}
+		l.reading.tasks.Wait() // the posters of those on screen
+		rows = saved.Rows[min(onScreen, len(saved.Rows)):]
 	}
-	c.loadPosters(behind, t.tv(), saved.Rows[n:])
+	c.loadPosters(ctx, t.tv(), rows)
 	if d.ctx.Err() == nil {
 		d.keep(tabKey(c, t), saved)
 	}
@@ -343,22 +375,25 @@ func complete(rows []Row, t Tab) bool {
 	return slices.EqualFunc(rows, t.defs(), func(r Row, d rowDef) bool { return r.Key == d.key && (!t.people() || len(r.People) > 0) })
 }
 
-// fetchTab asks TMDB for rows of a tab: those of defs, or all those of the
-// people, who are read together.
-func (c *Client) fetchTab(ctx context.Context, t Tab, defs []rowDef, now time.Time) []Row {
+// fetchTab asks TMDB for rows of a tab, those of defs, and gives each of them
+// to r as soon as it is known. They are all known at the end.
+func (c *Client) fetchTab(ctx context.Context, t Tab, defs []rowDef, now time.Time, r *reading) {
 	if t.people() {
-		return c.fetchPeople(ctx, t.Mode)
+		c.fetchPeople(ctx, t.Mode, r)
+	} else {
+		c.fetchRows(ctx, t.tv(), t.Mode, defs, now, r)
 	}
-	return c.fetchRows(ctx, t.tv(), t.Mode, defs, now)
 }
 
 // labelled returns a copy of rows with a title for each: the name of the
 // genre given by TMDB, else the label in the language of the interface.
 func labelled(rows []Row, t Tab) []Row {
 	out := copyRows(rows)
-	for i, d := range t.defs() {
-		if i < len(out) && out[i].Title == "" {
-			out[i].Title = i18n.T(d.label)
+	for _, d := range t.defs() {
+		for i := range out {
+			if out[i].Key == d.key && out[i].Title == "" {
+				out[i].Title = i18n.T(d.label)
+			}
 		}
 	}
 	return out

@@ -99,6 +99,8 @@ func (c *Client) shown(list []Summary, more bool, err error) ([]Summary, bool, e
 // Configured reports whether a key is set (the user's or the built-in one).
 func (c *Client) Configured() bool { return c.key != "" }
 
+func errNoKey() error { return i18n.New("TMDB key missing: enter it in Settings") }
+
 // Builtin reports whether the client uses the built-in key.
 func (c *Client) Builtin() bool { return c.builtin }
 
@@ -108,8 +110,8 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 
 // read is get for an answer that is not to be kept in memory when keep is false.
 func (c *Client) read(ctx context.Context, path string, q url.Values, out any, keep bool) error {
-	if c.key == "" {
-		return i18n.New("TMDB key missing: enter it in Settings")
+	if !c.Configured() {
+		return errNoKey()
 	}
 	if q == nil {
 		q = url.Values{}

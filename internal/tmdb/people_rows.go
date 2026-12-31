@@ -48,41 +48,43 @@ type candidate struct {
 	place  int
 }
 
-// fetchPeople asks TMDB for the rows of the People tab ("trending" or "popular").
-// All of them carry the error when it cannot give enough of the credits.
-func (c *Client) fetchPeople(ctx context.Context, mode string) []Row {
-	rows := make([]Row, len(peopleRowDefs))
-	for i, d := range peopleRowDefs {
-		rows[i] = Row{Key: d.key, Items: []Summary{}}
-	}
+// fetchPeople asks TMDB for the rows of the People tab ("trending" or "popular")
+// that r holds. All of them carry the error when it cannot give enough of the
+// credits.
+func (c *Client) fetchPeople(ctx context.Context, mode string, r *reading) {
 	titles, err := c.billings(ctx, mode)
 	if err != nil {
-		for i := range rows {
-			rows[i].Error = err.Error()
-		}
-		return rows
+		r.end(err)
+		return
 	}
-	var wg sync.WaitGroup
-	for i := range rows {
-		chosen := choose(titles, rows[i].Key, mode)
-		rows[i].People = make([]PersonSummary, len(chosen))
+	var all sync.WaitGroup
+	for i := range r.rows {
+		key := r.rows[i].Key
+		chosen := choose(titles, key, mode)
+		people := make([]PersonSummary, len(chosen))
+		var row sync.WaitGroup
 		for n, x := range chosen {
-			p := &rows[i].People[n]
+			p := &people[n]
 			*p = PersonSummary{ID: x.ID, Name: x.Name, ProfilePath: x.ProfilePath, Department: x.Department, KnownFor: x.bestKnown()}
 			if mode == "popular" {
 				continue
 			}
-			wg.Add(1)
+			row.Add(1)
 			go func() { // the titles of the week are not those the person is known for
-				defer wg.Done()
-				if known := c.knownFor(ctx, x.ID, rows[i].Key); len(known) > 0 {
+				defer row.Done()
+				if known := c.knownFor(ctx, x.ID, key); len(known) > 0 {
 					p.KnownFor = known
 				}
 			}()
 		}
+		all.Add(1)
+		go func() {
+			defer all.Done()
+			row.Wait()
+			r.change(func(rows []Row) { rows[i].Items, rows[i].People = []Summary{}, people })
+		}()
 	}
-	wg.Wait()
-	return rows
+	all.Wait()
 }
 
 // billings reads the titles of a mode and their credits.

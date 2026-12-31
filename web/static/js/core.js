@@ -75,17 +75,40 @@ async function setLanguage(code) {
   try { localStorage.setItem('cinearr.lang', code); } catch (e) { /* ignore */ }
 }
 
-async function api(method, path, body, signal) {
+async function request(method, path, body, signal) {
   const r = await fetch('/api' + path, {
     method, signal,
     headers: { 'Content-Type': 'application/json', 'X-Cinearr': '1' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const j = await r.json().catch(() => ({}));
+  if (r.ok) return r;
   // server mode: the session has ended, or the password must be changed
   if ((r.status === 401 || (r.status === 403 && state.status?.serverMode)) && !path.startsWith('/auth/')) { location.href = '/login'; }
-  if (!r.ok) throw new Error(cap(j.error || r.statusText));
-  return j;
+  const j = await r.json().catch(() => ({}));
+  throw new Error(cap(j.error || r.statusText));
+}
+
+async function api(method, path, body, signal) {
+  return (await request(method, path, body, signal)).json().catch(() => ({}));
+}
+
+// readLines calls onLine with each JSON line of an answer, as it comes.
+async function readLines(method, path, signal, onLine) {
+  const reader = (await request(method, path, undefined, signal)).body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (line) onLine(JSON.parse(line));
+    }
+  }
+  if (buf.trim()) onLine(JSON.parse(buf));
 }
 
 // serverMode: Cinearr runs as a server (Docker, network); nothing runs on
