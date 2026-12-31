@@ -1,11 +1,11 @@
 """Discover with a TMDB that takes 120 ms to answer: the titles before the
-posters, the series then the people ready behind the films, everything at once
-after a restart.
+posters, the first rows before the others, the series then the people ready
+behind the films, everything at once after a restart.
 Starts bin/e2e itself. -times only prints the times (to compare two versions)."""
-import base64, json, subprocess, sys, time, urllib.request
+import base64, sys, time
 from playwright.sync_api import sync_playwright
+from app import App as Harness, BASE
 
-BASE = 'http://127.0.0.1:7980/'
 TIMES = '-times' in sys.argv
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
 # what the page shows, and when (ms since its opening or the last mark)
@@ -16,32 +16,19 @@ window.look = () => {
   const cards = document.querySelectorAll('#disc .poster').length, wait = document.querySelectorAll('#disc [data-wait]').length;
   if (cards && s.titles === undefined) { s.titles = Math.round(now); s.waiting = wait; }
   if (cards && !wait && s.posters === undefined) s.posters = Math.round(now);
+  if (document.querySelectorAll('#disc .drow').length > 7 && s.rows === undefined) s.rows = Math.round(now);
 };
 new MutationObserver(window.look).observe(document, { childList: true, subtree: true, attributes: true });
 new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (window.seen.titles !== undefined) window.shift += e.value; })).observe({ type: 'layout-shift', buffered: true });
 """
 
 
-class App:
+class App(Harness):
     def __init__(self, *args):
-        self.p = subprocess.Popen(['bin/e2e', '-slow-tmdb', '120ms', *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        for line in self.p.stdout:
-            if line.startswith('E2E '):
-                self.info = json.loads(line[4:])
-                break
-        for _ in range(100):
-            try:
-                self.api('GET', '/status'); break
-            except OSError:
-                time.sleep(.05)
-
-    def api(self, method, path, body=None):
-        r = urllib.request.Request(BASE + 'api' + path, method=method, headers={'X-Cinearr': '1', 'Content-Type': 'application/json'},
-                                   data=json.dumps(body).encode() if body is not None else None)
-        return json.load(urllib.request.urlopen(r))
+        super().__init__('-slow-tmdb', '120ms', *args)
 
     def asked(self):
-        return int(urllib.request.urlopen(self.info['tmdb'] + '/_asked').read())
+        return int(self.tmdb('/_asked'))
 
     def settle(self):
         """Waits for the end of the requests to TMDB; how many there were."""
@@ -51,12 +38,6 @@ class App:
             if (k := self.asked()):
                 n, last = n + k, time.time()
         return n
-
-    def settings(self, **kw):
-        s = self.api('GET', '/settings'); s.update(kw); self.api('PUT', '/settings', s)
-
-    def stop(self):
-        self.p.terminate(); self.p.wait()
 
 
 def visit(browser, errors):
@@ -93,6 +74,15 @@ def people(pg):
     return times(pg)
 
 
+def rest(pg):
+    """The rows below the first ones, once they are there with their posters."""
+    for _ in range(300):
+        if pg.locator('#disc .drow').count() == 19 and not pg.query_selector('#disc [data-wait], #disc-rest'):
+            return
+        time.sleep(.05)
+    raise AssertionError('other rows still waiting')
+
+
 def posters(pg):
     return pg.evaluate("() => Object.fromEntries([...document.querySelectorAll('#disc .poster')].map((c) => [c.dataset.id, c.querySelector('img') ? c.querySelector('img').src.split('/').pop() : null]))")
 
@@ -118,15 +108,18 @@ with sync_playwright() as p:
         out['first visit'] = times(pg)
         if not TIMES:
             assert out['first visit']['waiting'] >= 60, out
-            assert boxes(pg) == before and pg.evaluate('window.shift') == 0, 'the page moved'
+            assert out['first visit'].get('rows', 10 ** 6) > out['first visit']['posters'], 'the other rows do not wait for the posters on screen'
+            rest(pg)
+            assert boxes(pg)[:70] == before and pg.evaluate('window.shift') == 0, 'the page moved'
             # the original posters; the translated one when there is none, or on an error
+            assert len(posters(pg)) == 190
             for id, src in posters(pg).items():
                 assert src == ('fr-%s.jpg' if id[-1] == '9' or id == '1008' else 'ja-%s.jpg') % id, (id, src)
         n = app.settle()
         if not TIMES:
-            # 15 lists and 130 posters, once each; the 2 in error may be asked by the page too. Then the
+            # 38 lists and 360 posters, once each; the 2 in error may be asked by the page too. Then the
             # people: the credits of 20 titles, and 30 people
-            assert 195 <= n <= 197, n
+            assert 448 <= n <= 450, n
         out['switch to the series'] = series(pg)
         if not TIMES:
             assert out['switch to the series']['titles'] < 300 and out['switch to the series']['waiting'] <= 1, out
@@ -148,8 +141,9 @@ with sync_playwright() as p:
         pg = visit(browser, errors)
         out['visit after a restart'] = times(pg)
         if not TIMES:
+            rest(pg)
             got = posters(pg)
-            assert len(got) == 70 and got['1000'] == 'ja-1000.jpg' and out['visit after a restart']['waiting'] <= 1, (got, out)
+            assert len(got) == 190 and got['1000'] == 'ja-1000.jpg' and out['visit after a restart']['waiting'] <= 1, (got, out)
             out['people after a restart'] = people(pg)
         pg.close()
         out['requests after a restart'] = n = app.settle()

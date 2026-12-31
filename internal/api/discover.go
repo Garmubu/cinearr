@@ -18,6 +18,7 @@ import (
 func (s *Server) discoverRoutes(h handle) {
 	h("GET /api/discover", s.discover)
 	h("GET /api/discover/rows", s.discoverRows)
+	h("GET /api/discover/genre", s.discoverGenre)
 	h("GET /api/discover/posters", s.discoverPosters)
 	h("GET /api/lookup", s.lookup)
 	h("GET /api/tmdb/tv/{id}", s.withID(func(ctx context.Context, id int, r *http.Request) (any, error) {
@@ -80,14 +81,16 @@ func (s *Server) markPosters(c *tmdb.Client, list []tmdb.Summary, tv bool) []sum
 
 // discoverRows returns the rows of a tab of Discover (top 10 per genre, or the
 // people), marked like the other lists, without waiting for the posters; when TMDB
-// gave no row at all, its error. With ahead=1, the tab is prepared, posters
-// included, behind what the user is waiting for.
+// gave no row at all, its error. The first rows come alone: when more is true,
+// rest=1 gives the others once they are known. With ahead=1, the tab is prepared,
+// posters included, behind what the user is waiting for.
 func (s *Server) discoverRows(w http.ResponseWriter, r *http.Request) (any, error) {
+	q := r.URL.Query()
 	tab := tmdb.Tab{Kind: "movie", Mode: "trending"}
-	if kind := r.URL.Query().Get("kind"); kind == "tv" || kind == "person" {
+	if kind := q.Get("kind"); kind == "tv" || kind == "person" {
 		tab.Kind = kind
 	}
-	if r.URL.Query().Get("type") == "popular" {
+	if q.Get("type") == "popular" {
 		tab.Mode = "popular"
 	}
 	type rowOut struct {
@@ -97,11 +100,18 @@ func (s *Server) discoverRows(w http.ResponseWriter, r *http.Request) (any, erro
 		People []personOut  `json:"people"`
 		Error  string       `json:"error,omitempty"`
 	}
-	c, read := s.App.TMDB(), s.App.Discover().Rows
-	if r.URL.Query().Get("ahead") == "1" {
-		read = s.App.Discover().Ahead
+	c, d := s.App.TMDB(), s.App.Discover()
+	var rows []tmdb.Row
+	var more bool
+	var err error
+	switch {
+	case q.Get("ahead") == "1":
+		rows, err = d.Ahead(r.Context(), c, tab)
+	case q.Get("rest") == "1":
+		rows, err = d.Rest(r.Context(), c, tab)
+	default:
+		rows, more, err = d.Rows(r.Context(), c, tab)
 	}
-	rows, err := read(r.Context(), c, tab)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +130,20 @@ func (s *Server) discoverRows(w http.ResponseWriter, r *http.Request) (any, erro
 	if !ok && firstErr != "" {
 		return nil, errors.New(firstErr)
 	}
-	return map[string]any{"rows": out}, nil
+	return map[string]any{"rows": out, "more": more}, nil
+}
+
+// discoverGenre returns a part of the titles of a genre (genre=action, sort=popularity,
+// rating or date): the first one, or the one that the answer before named
+// (next). Their posters are asked apart, like those of the rows.
+func (s *Server) discoverGenre(w http.ResponseWriter, r *http.Request) (any, error) {
+	q, c := r.URL.Query(), s.App.TMDB()
+	tv := q.Get("kind") == "tv"
+	p, err := c.Genre(r.Context(), tv, q.Get("genre"), q.Get("sort"), q.Get("next"), time.Now())
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"title": p.Title, "results": s.markPosters(c, p.Items, tv), "next": p.Next}, nil
 }
 
 // maxPosters is the most posters given at once (a row has ten titles).

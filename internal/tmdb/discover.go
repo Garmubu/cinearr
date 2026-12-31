@@ -25,6 +25,10 @@ const (
 	loadLimit   = 5 * time.Minute    // of the loading of a tab, posters included
 	posterTasks = 10                 // posters of a tab asked at the same time
 	fileVersion = 1                  // of the file of Discover: another one is ignored
+
+	// firstRows is the number of rows given first, more than a screen shows.
+	// The others come behind them and their posters (Rest).
+	firstRows = 7
 )
 
 // Tab is a tab of the Discover page: its Kind ("movie", "tv" or "person") and its
@@ -91,9 +95,41 @@ type discoverFile struct {
 // load is a tab being loaded.
 type load struct {
 	urgency *urgency
-	ready   chan struct{} // closed once rows is known
-	rows    []Row
+	first   reply
+	all     reply
 	done    chan struct{} // closed at the end, posters included
+}
+
+// reply is some rows, once they are known.
+type reply struct {
+	ready chan struct{} // closed then
+	rows  []Row
+}
+
+// give hands the rows to those who wait for them, once.
+func (r *reply) give(rows []Row) {
+	if !r.given() {
+		r.rows = rows
+		close(r.ready)
+	}
+}
+
+func (r *reply) given() bool {
+	select {
+	case <-r.ready:
+		return true
+	default:
+		return false
+	}
+}
+
+func (r *reply) wait(ctx context.Context) ([]Row, error) {
+	select {
+	case <-r.ready:
+		return r.rows, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // NewDiscover opens the file that keeps the rows. A file that is missing,
@@ -137,32 +173,57 @@ func tabKey(c *Client, t Tab) string {
 	return fmt.Sprintf("%s|%s|%s|%v", t.Kind, t.Mode, c.language, c.adult)
 }
 
-// Rows returns the rows of a tab: at once when they are known, being read again for the next visit once they are old, else as
-// soon as TMDB has given them, without their posters (Client.Poster). A row
-// that TMDB could not give carries its error; the others are shown anyway
-// (and the tab is not kept).
-func (d *Discover) Rows(ctx context.Context, c *Client, t Tab) ([]Row, error) {
+// Rows returns the first rows of a tab: at once when they are known, being
+// read again for the next visit once they are old, else as soon as TMDB has
+// given them, without their posters (Client.Poster). When more is true, Rest
+// gives the others. A row that TMDB could not give carries its error; the
+// others are shown anyway (and the tab is not kept).
+func (d *Discover) Rows(ctx context.Context, c *Client, t Tab) (rows []Row, more bool, err error) {
+	defs := t.defs()
+	n := min(firstRows, len(defs))
 	if !c.Configured() {
-		return labelled(c.fetchTab(ctx, t, d.now()), t), nil
+		return labelled(c.fetchTab(ctx, t, defs[:n], d.now()), t), false, nil
 	}
 	rows, l := d.open(c, t, nil)
+	if rows == nil && l.first.given() && failed(l.first.rows) {
+		// shown already, with their errors: TMDB is asked again
+		select {
+		case <-l.done:
+		case <-ctx.Done():
+			return nil, false, ctx.Err()
+		}
+		rows, l = d.open(c, t, nil)
+	}
 	if l != nil && (rows == nil || !c.havePosters(t.tv(), rows)) {
 		l.urgency.raise()
 	}
 	if rows == nil {
-		select {
-		case <-l.ready:
-			rows = l.rows
-		case <-ctx.Done():
-			return nil, ctx.Err()
+		if rows, err = l.first.wait(ctx); err != nil {
+			return nil, false, err
 		}
 	}
-	return labelled(rows, t), nil
+	return labelled(rows[:min(n, len(rows))], t), n < len(defs), nil
+}
+
+// Rest returns the rows of a tab that come after the first ones, once they
+// are known.
+func (d *Discover) Rest(ctx context.Context, c *Client, t Tab) ([]Row, error) {
+	if !c.Configured() {
+		return nil, nil
+	}
+	rows, l := d.open(c, t, nil)
+	if rows == nil {
+		var err error
+		if rows, err = l.all.wait(ctx); err != nil {
+			return nil, err
+		}
+	}
+	return labelled(rows, t)[min(firstRows, len(rows)):], nil
 }
 
 // Ahead loads a tab that is likely to be opened next, posters included,
-// after the one that comes before it, of the same mode. It returns its rows
-// once everything is there.
+// after the one that comes before it, of the same mode. It returns its first
+// rows once everything is there.
 func (d *Discover) Ahead(ctx context.Context, c *Client, t Tab) ([]Row, error) {
 	if !c.Configured() {
 		return nil, nil
@@ -181,7 +242,7 @@ func (d *Discover) Ahead(ctx context.Context, c *Client, t Tab) ([]Row, error) {
 		rows = d.tabs[tabKey(c, t)].Rows // the new ones
 		d.mu.Unlock()
 	}
-	return labelled(rows, t), nil
+	return labelled(rows[:min(firstRows, len(rows))], t), nil
 }
 
 // open returns the rows kept for a tab (nil when there are none) and its
@@ -200,7 +261,7 @@ func (d *Discover) open(c *Client, t Tab, after *load) ([]Row, *load) {
 	old := !ok || age >= t.ttl() || age < 0 // the clock went back
 	l := d.loads[key]
 	if l == nil && (old || !c.havePosters(t.tv(), saved.Rows)) && d.ctx.Err() == nil {
-		l = &load{ready: make(chan struct{}), done: make(chan struct{})}
+		l = &load{first: reply{ready: make(chan struct{})}, all: reply{ready: make(chan struct{})}, done: make(chan struct{})}
 		ctx, cancel := context.WithTimeout(d.ctx, loadLimit)
 		ctx, l.urgency = ahead(ctx)
 		d.loads[key] = l
@@ -212,7 +273,8 @@ func (d *Discover) open(c *Client, t Tab, after *load) ([]Row, *load) {
 				d.mu.Lock()
 				delete(d.loads, key)
 				d.mu.Unlock()
-				l.give(nil)
+				l.first.give(nil)
+				l.all.give(nil)
 				close(l.done)
 			}()
 			if after != nil {
@@ -237,39 +299,43 @@ func (d *Discover) open(c *Client, t Tab, after *load) ([]Row, *load) {
 // load reads the rows of a tab when they are old, then their posters. New
 // rows take the place of those kept once their posters are there: what is on
 // screen does not change, and the next visit finds everything.
+//
+// The first rows come first, with their posters. The others, which are seen
+// only by scrolling, give way to whatever else is asked to TMDB.
 func (d *Discover) load(ctx context.Context, c *Client, l *load, t Tab, saved savedTab, old bool) {
-	first := saved.Rows == nil
+	defs, shown := t.defs(), saved.Rows != nil
+	n := min(firstRows, len(defs))
+	behind, _ := ahead(ctx)
 	if old {
-		at := d.now()
-		rows := c.fetchTab(ctx, t, at)
-		failed := slices.ContainsFunc(rows, func(r Row) bool { return r.Error != "" })
-		if !failed {
-			saved = savedTab{at, rows}
+		saved.At = d.now()
+		saved.Rows = c.fetchTab(ctx, t, defs[:n], saved.At)
+		l.first.give(saved.Rows)
+		if !slices.ContainsFunc(saved.Rows, func(r Row) bool { return r.Error == "" }) {
+			return // TMDB does not answer
 		}
-		if first {
-			if !failed {
-				d.keep(tabKey(c, t), saved)
-			}
-			l.give(rows)
+	}
+	c.loadPosters(ctx, t.tv(), saved.Rows[:n])
+	if old {
+		if n < len(defs) {
+			saved.Rows = slices.Concat(saved.Rows, c.fetchTab(behind, t, defs[n:], saved.At))
 		}
-		if failed {
+		if !failed(saved.Rows) && !shown {
+			d.keep(tabKey(c, t), saved)
+		}
+		l.all.give(saved.Rows)
+		if failed(saved.Rows) {
 			return
 		}
 	}
-	c.loadPosters(ctx, t.tv(), saved.Rows)
+	c.loadPosters(behind, t.tv(), saved.Rows[n:])
 	if d.ctx.Err() == nil {
 		d.keep(tabKey(c, t), saved)
 	}
 }
 
-// give hands the rows to those who wait for them, once.
-func (l *load) give(rows []Row) {
-	select {
-	case <-l.ready:
-	default:
-		l.rows = rows
-		close(l.ready)
-	}
+// failed reports whether TMDB could not give some of the rows.
+func failed(rows []Row) bool {
+	return slices.ContainsFunc(rows, func(r Row) bool { return r.Error != "" })
 }
 
 // complete reports whether rows are those a tab has in this version.
@@ -277,12 +343,13 @@ func complete(rows []Row, t Tab) bool {
 	return slices.EqualFunc(rows, t.defs(), func(r Row, d rowDef) bool { return r.Key == d.key && (!t.people() || len(r.People) > 0) })
 }
 
-// fetchTab asks TMDB for the rows of a tab.
-func (c *Client) fetchTab(ctx context.Context, t Tab, now time.Time) []Row {
+// fetchTab asks TMDB for rows of a tab: those of defs, or all those of the
+// people, who are read together.
+func (c *Client) fetchTab(ctx context.Context, t Tab, defs []rowDef, now time.Time) []Row {
 	if t.people() {
 		return c.fetchPeople(ctx, t.Mode)
 	}
-	return c.fetchRows(ctx, t.tv(), t.Mode, now)
+	return c.fetchRows(ctx, t.tv(), t.Mode, defs, now)
 }
 
 // labelled returns a copy of rows with a title for each: the name of the

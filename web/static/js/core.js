@@ -276,7 +276,7 @@ const NAV = () => [
 ];
 
 function renderNav() {
-  const active = state.view === 'person' ? 'discover' : state.view;
+  const active = ['person', 'genre'].includes(state.view) ? 'discover' : state.view;
   const dl = state.movies.filter((m) => m.download).length + state.series.reduce((a, x) => a + (x.downloads || []).length, 0);
   $('#nav').innerHTML = NAV().map(([id, label, icon]) =>
     `<a href="#/${id}" class="${active === id ? 'active' : ''}">${icon}<span>${esc(label)}</span>${id === 'downloads' && dl ? `<span class="count">${dl}</span>` : ''}</a>`).join('');
@@ -420,7 +420,7 @@ function leaveSettings() {
 let routeHash = location.hash; // hash of the page shown, restored when leaving is refused
 function route() {
   const h = location.hash.replace(/^#\/?/, '') || 'discover';
-  const [view, arg] = h.split('/');
+  const [view, ...args] = h.split('/');
   if (state.status && !state.status.setupDone && view !== 'setup') { location.hash = '#/setup'; return; }
   // leaving the settings (or opening them again, which reloads them) with
   // changes not saved: the page stays; the tabs of the settings keep the
@@ -442,8 +442,8 @@ function route() {
   const v = $('#view');
   v.scrollTop = 0;
   v._html = null;
-  const views = { discover: viewDiscover, person: viewPerson, library: viewLibrary, movie: viewMovie, series: viewSeries, downloads: viewDownloads, indexers: viewIndexers, settings: viewSettings, activity: viewActivity, setup: viewSetup };
-  (views[view] || viewDiscover)(v, arg);
+  const views = { discover: viewDiscover, genre: viewGenre, person: viewPerson, library: viewLibrary, movie: viewMovie, series: viewSeries, downloads: viewDownloads, indexers: viewIndexers, settings: viewSettings, activity: viewActivity, setup: viewSetup };
+  (views[view] || viewDiscover)(v, ...args);
 }
 
 // movieId is the TMDB id of the film or the series of the page shown.

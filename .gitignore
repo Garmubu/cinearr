@@ -15,3 +15,5 @@ deploy/docker/qbittorrent/
 # programs built at the root by go build
 /cinearr
 /veille-prowlarr
+
+__pycache__/

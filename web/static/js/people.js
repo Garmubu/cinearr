@@ -25,7 +25,7 @@ async function viewPerson(v, id) {
   const token = disc.token;
   if (disc.observer) disc.observer.disconnect();
   v.innerHTML = `<div class="page">${discoverHead('')}
-    <div class="row" style="margin-bottom:16px"><button data-act="person-back">${ICON.back}${esc(t('Back'))}</button></div>
+    <div class="row" style="margin-bottom:16px"><button data-act="go-back">${ICON.back}${esc(t('Back'))}</button></div>
     <div id="person"></div></div>`;
   // a new search is made on the page of the searches
   $('#lookup').addEventListener('input', (e) => {
@@ -46,7 +46,7 @@ async function viewPerson(v, id) {
       ${p.groups.map((g) => `<section class="drow" data-trade="${esc(g.key)}"><h2>${esc(g.title)} <span class="muted count">${g.items.length}</span></h2>
         <div class="posters">${g.items.map((x) => summaryCard(x)).join('')}</div></section>`).join('') ||
         `<div class="empty">${ICON.film}<h2>${esc(t('No film or series'))}</h2><p>${esc(t('TMDB lists no title for this person.'))}</p></div>`}`;
-    askPosters(box, token);
+    posterQueue(box, () => token === disc.token)();
   } catch (e) {
     if (token !== disc.token || !box.isConnected) return;
     box.innerHTML = `<div class="empty">${ICON.person}<h2>${esc(t('Could not display this person'))}</h2><p>${esc(e.message)}</p>
@@ -137,7 +137,7 @@ window.addEventListener('hashchange', closePersonMenu);
 
 Object.assign(actions, {
   'person-menu': openPersonMenu,
-  'person-back': () => { if (history.length > 1) history.back(); else location.hash = '#/discover'; },
+  'go-back': () => { if (history.length > 1) history.back(); else location.hash = '#/discover'; },
   'person-retry': () => route(),
   'person-kind': (el) => { $$('.chip', el.parentElement).forEach((c) => c.classList.toggle('active', c === el)); filterPerson(el.dataset.kind); },
 });
