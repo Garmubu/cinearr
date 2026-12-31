@@ -1,7 +1,8 @@
 'use strict';
 /* Page of a genre (#/genre/movie/horror): all its titles, loaded as one
-   scrolls. Only the cards near the screen are in the page; the others keep
-   their place, empty, so that thousands of titles weigh no more than a few. */
+   scrolls. That of a trade (#/genre/person/directing) lists its people, in one
+   order. Only the cards near the screen are in the page; the others keep their
+   place, empty, so that thousands of titles weigh no more than a few. */
 
 // orders of the titles, as the server names them
 const GENRE_SORTS = () => [['popularity', t('Popularity')], ['rating', t('Rating')], ['date', t('Release date')]];
@@ -16,7 +17,7 @@ function newGenre(kind, key, sort, title) {
 }
 
 function viewGenre(v, kind, key) {
-  kind = kind === 'tv' ? 'tv' : 'movie';
+  if (kind !== 'tv' && kind !== 'person') kind = 'movie';
   const back = genre?.kind === kind && genre.key === key;
   const top = back ? history.state?.genre : undefined;
   if (top === undefined) newGenre(kind, key, 'popularity', back ? genre.title : '');
@@ -24,10 +25,10 @@ function viewGenre(v, kind, key) {
   leaveList();
   v.innerHTML = `<div class="page">
     <div class="page-head genre-head"><button data-act="go-back">${ICON.back}${esc(t('Back'))}</button>
-      <h1 id="genre-title"></h1><span class="tag">${esc(kind === 'tv' ? t('Series') : t('Films'))}</span>
-      <div class="chips" id="genre-sort">${GENRE_SORTS().map(([k, label]) => `<button class="chip" data-act="genre-sort" data-sort="${k}">${esc(label)}</button>`).join('')}</div></div>
+      <h1 id="genre-title"></h1>${kind === 'person' ? '' : `<span class="tag">${esc(kind === 'tv' ? t('Series') : t('Films'))}</span>
+      <div class="chips" id="genre-sort">${GENRE_SORTS().map(([k, label]) => `<button class="chip" data-act="genre-sort" data-sort="${k}">${esc(label)}</button>`).join('')}</div>`}</div>
     <div id="genre"><div class="genre-probe" aria-hidden="true"><h2 class="genre-month">0</h2>
-      <div class="posters"><div class="poster"><div class="img"></div><div class="t">0</div><div class="y">0</div></div></div></div></div>
+      <div class="posters">${emptyCard()}</div></div></div>
     <div id="genre-more" class="disc-more"></div></div>`;
   const box = $('#genre');
   let frame = 0;
@@ -39,6 +40,7 @@ function viewGenre(v, kind, key) {
     if (width !== box.clientWidth) { width = box.clientWidth; resizeGenre(); }
   });
   sized.observe(box);
+  box.addEventListener('click', (e) => { if (e.target.closest('.person-card')) keepGenrePlace(); });
   showGenre();
   if (top) { v.scrollTop = top; drawGenre(); }
 }
@@ -66,7 +68,7 @@ function growGenre() {
   if (!more) return; // the page was left meanwhile
   $('#genre-title').textContent = g.title;
   if (g.error && !g.items.length) {
-    more.innerHTML = `<div class="empty">${ICON.film}<h2>${esc(t('Could not query TMDB'))}</h2><p>${esc(g.error)}</p><p><a href="#/settings/general">${esc(t('Check the TMDB key'))}</a></p>
+    more.innerHTML = `<div class="empty">${g.kind === 'person' ? ICON.person : ICON.film}<h2>${esc(t('Could not query TMDB'))}</h2><p>${esc(g.error)}</p><p><a href="#/settings/general">${esc(t('Check the TMDB key'))}</a></p>
       <p><button data-act="genre-retry">${esc(t('Retry'))}</button></p></div>`;
   } else if (g.error) more.innerHTML = `<div class="muted">${esc(g.error)} <button class="small" data-act="genre-retry">${esc(t('Retry'))}</button></div>`;
   else more.innerHTML = g.done && !g.items.length ? `<p class="muted">${esc(t('Nothing for now.'))}</p>` : '';
@@ -139,8 +141,12 @@ function genreLine({ month, from, to }) {
     el.innerHTML = `<h2 class="genre-month">${esc(cap(new Date(y, m - 1).toLocaleDateString(LOCALES[LANG], { month: 'long', year: 'numeric' })))}</h2>`;
     return el;
   }
-  const library = genre.kind === 'tv' ? state.series : state.movies;
   el.className = 'genre-line posters';
+  if (genre.kind === 'person') {
+    el.innerHTML = genre.items.slice(from, to).map((p) => personCard(p, false)).join('');
+    return el;
+  }
+  const library = genre.kind === 'tv' ? state.series : state.movies;
   el.innerHTML = genre.items.slice(from, to).map((x) => {
     const own = library.find((m) => m.tmdbId === x.id); // it may have been added since
     return summaryCard({ ...x, inLibrary: !!own, status: own?.status });

@@ -64,14 +64,14 @@ func (f *slowTMDB) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		id := strings.Split(r.URL.Path, "/")[2]
 		k := film(1, "Known "+id, 10, fields{"department": "Sound", "job": "Original Music Composer"})
 		_ = json.NewEncoder(w).Encode(fields{"id": 1, "name": "P", "combined_credits": fields{"cast": []fields{k}, "crew": []fields{k}}})
-	case strings.HasPrefix(r.URL.Path, "/movie/"), strings.HasSuffix(r.URL.Path, "/aggregate_credits"): // an actor, a director and a composer
+	case strings.HasPrefix(r.URL.Path, "/movie/"), strings.HasSuffix(r.URL.Path, "/aggregate_credits"): // one person of each trade
 		id, _ := strconv.Atoi(strings.Split(r.URL.Path, "/")[2])
 		person := func(n int, more fields) fields {
 			more["id"], more["name"], more["profile_path"] = 10*id+n, fmt.Sprint("P", 10*id+n), "/p.jpg"
 			return more
 		}
 		cast := []fields{person(1, fields{"known_for_department": "Acting"})}
-		crew := []fields{person(2, fields{"job": "Director"}), person(3, fields{"job": "Original Music Composer"})}
+		crew := []fields{person(2, fields{"job": "Director"}), person(3, fields{"job": "Original Music Composer"}), person(4, fields{"job": "Writer"})}
 		_ = json.NewEncoder(w).Encode(fields{"credits": fields{"cast": cast, "crew": crew}, "cast": cast, "crew": crew})
 	default:
 		genre, _ := strconv.Atoi(strings.Split(r.URL.Query().Get("with_genres"), "|")[0])
@@ -148,7 +148,7 @@ func put(rows, news []Row) []Row {
 // readTab returns the rows of a tab read from TMDB, without keeping them.
 func readTab(c *Client, t Tab, now time.Time) []Row {
 	r := newReading(t.defs())
-	c.fetchTab(context.Background(), t, t.defs(), now, r)
+	c.fetchTab(context.Background(), t, t.defs(), now, nil, r)
 	return r.rows
 }
 
@@ -672,10 +672,10 @@ func TestDiscoverRowByRow(t *testing.T) {
 	// the directors wait for the titles of one of them
 	people := Tab{"person", "trending"}
 	p = open(context.Background(), d, people, "person 2")
-	until(p, people, func() bool { return known(p) == 2 })
-	if len(p.rows) != 3 || !p.rows[1].Waiting || p.rows[1].Title != "Directors" || len(p.rows[2].People) != RowSize {
+	until(p, people, func() bool { return known(p) == 3 })
+	if len(p.rows) != 4 || !p.rows[1].Waiting || p.rows[1].Title != "Directors" || len(p.rows[2].People) != RowSize {
 		t.Errorf("%+v", p.rows)
 	}
 	close(slow["person 2"])
-	until(p, people, func() bool { return known(p) == 3 })
+	until(p, people, func() bool { return known(p) == 4 })
 }

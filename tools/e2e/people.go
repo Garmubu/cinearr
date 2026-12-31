@@ -21,12 +21,12 @@ var lynchFilms = []map[string]any{
 // and id of each person.
 var fakeCredits = map[string]struct{ cast, crew [][3]string }{
 	"27205": {[][3]string{{"Leonardo DiCaprio", "Cobb", "6193"}, {"Marion Cotillard", "Mal", "8293"}, {"Elliot Page", "Ariadne", "27578"}},
-		[][3]string{{"Christopher Nolan", "Director", "525"}, {"Hans Zimmer", "Original Music Composer", "947"}}},
+		[][3]string{{"Christopher Nolan", "Director", "525"}, {"Christopher Nolan", "Writer", "525"}, {"Hans Zimmer", "Original Music Composer", "947"}}},
 	"157336": {[][3]string{{"Matthew McConaughey", "Cooper", "10297"}, {"Anne Hathaway", "Brand", "1813"}},
-		[][3]string{{"Christopher Nolan", "Director", "525"}, {"Hans Zimmer", "Original Music Composer", "947"}}},
+		[][3]string{{"Christopher Nolan", "Director", "525"}, {"Christopher Nolan", "Writer", "525"}, {"Hans Zimmer", "Original Music Composer", "947"}}},
 	"603": {[][3]string{{"Keanu Reeves", "Neo", "6384"}, {"Carrie-Anne Moss", "Trinity", "530"}},
 		[][3]string{{"Lana Wachowski", "Director", "9340"}, {"Lilly Wachowski", "Director", "9339"}, {"Don Davis", "Original Music Composer", "9341"}}},
-	"129":    {[][3]string{{"Rumi Hiiragi", "Chihiro", "19587"}}, [][3]string{{"Hayao Miyazaki", "Director", "608"}, {"Joe Hisaishi", "Original Music Composer", "636"}}},
+	"129":    {[][3]string{{"Rumi Hiiragi", "Chihiro", "19587"}}, [][3]string{{"Hayao Miyazaki", "Director", "608"}, {"Hayao Miyazaki", "Screenplay", "608"}, {"Joe Hisaishi", "Original Music Composer", "636"}}},
 	"680":    {[][3]string{{"John Travolta", "Vincent Vega", "8891"}, {"Samuel L. Jackson", "Jules", "2231"}}, [][3]string{{"Quentin Tarantino", "Director", "138"}}},
 	"496243": {[][3]string{{"Song Kang-ho", "Ki-taek", "20738"}}, [][3]string{{"Bong Joon Ho", "Director", "21684"}, {"Jung Jae-il", "Original Music Composer", "1442583"}}},
 	"900001": {nil, [][3]string{{"Marked Director", "Director", "98"}}}, // a person marked as adult, as the film

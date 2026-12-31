@@ -35,8 +35,9 @@ type Title struct {
 	Adult      bool
 }
 
-// TMDB answers /discover, /genre/…/list and the pages of its films. Any title
-// has a poster in its original language, the Japanese for one out of two.
+// TMDB answers /discover, /genre/…/list, and the pages of its films, with their
+// credits, and of the people. Any title has a poster in its original language, the
+// Japanese for one out of two.
 type TMDB struct {
 	Films, Series []Title
 	// Answer is asked before each request: it may answer in its place.
@@ -54,6 +55,13 @@ func (f *TMDB) Asked() []*url.URL {
 	out := f.asked
 	f.asked = nil
 	return out
+}
+
+// Forget takes the changes of the titles into account in the searches already made.
+func (f *TMDB) Forget() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.found = nil
 }
 
 // Names of the genres of TMDB, in English.
@@ -92,7 +100,13 @@ func (f *TMDB) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		id, film := strings.CutPrefix(path, "/movie/")
 		if i := slices.IndexFunc(f.Films, func(t Title) bool { return t.ID == number(id) }); film && i >= 0 {
-			answer(w, f.Films[i].json())
+			film := f.Films[i].json()
+			film["credits"] = Credits(f.Films[i].ID)
+			answer(w, film)
+			return
+		}
+		if id, person := strings.CutPrefix(path, "/person/"); person && number(id) > 0 {
+			answer(w, map[string]any{"id": number(id), "name": "Person " + id, "combined_credits": map[string]any{}})
 			return
 		}
 		http.NotFound(w, r)
@@ -141,7 +155,43 @@ func (f *TMDB) discover(w http.ResponseWriter, q url.Values, titles []Title, dat
 func (t Title) json() map[string]any {
 	return map[string]any{"id": t.ID, "title": t.Name, "name": t.Name, "release_date": t.Date, "first_air_date": t.Date,
 		"original_language": []string{"en", "ja"}[t.ID%2], "poster_path": fmt.Sprintf("/en-%d.jpg", t.ID),
-		"vote_average": t.Rating, "vote_count": t.Votes, "popularity": t.Popularity, "adult": t.Adult}
+		"genre_ids": t.Genres, "vote_average": t.Rating, "vote_count": t.Votes, "popularity": t.Popularity, "adult": t.Adult}
+}
+
+// The people of the films, by trade: their numbers start there. A novelist wrote
+// the book, not the film.
+const (
+	Actors    = 1000000
+	Directors = 2000000
+	Composers = 3000000
+	Writers   = 4000000
+	Novelists = 5000000
+)
+
+// Credits are the people of a film: the same ones each time, some of them in many
+// films. One out of seven has no portrait, and some actors direct a film.
+func Credits(film int) map[string]any {
+	r := rand.New(rand.NewPCG(uint64(film), 3))
+	someone := func(trade, pool int, more map[string]any) map[string]any {
+		u := r.Float64()
+		n := trade + int(float64(pool)*u*u)
+		more["id"], more["name"] = n, fmt.Sprintf("Person %d", n)
+		more["known_for_department"] = map[int]string{Actors: "Acting", Directors: "Directing", Composers: "Sound", Writers: "Writing", Novelists: "Writing"}[trade]
+		if n%7 > 0 {
+			more["profile_path"] = fmt.Sprintf("/person-%d.jpg", n)
+		}
+		return more
+	}
+	var cast, crew []map[string]any
+	for i := range 6 {
+		cast = append(cast, someone(Actors, 5000, map[string]any{"order": i}))
+	}
+	crew = append(crew, someone(Directors, 3000, map[string]any{"job": "Director"}), someone(Composers, 2500, map[string]any{"job": "Original Music Composer"}),
+		someone(Writers, 4000, map[string]any{"job": "Screenplay"}), someone(Novelists, 100, map[string]any{"job": "Novel"}))
+	if film%9 == 0 {
+		crew = append(crew, someone(Actors, 5000, map[string]any{"job": "Director"}))
+	}
+	return map[string]any{"cast": cast, "crew": crew}
 }
 
 func number(s string) int {

@@ -136,16 +136,19 @@ async function loadMoreDiscover() {
   });
 }
 
-// rowHtml shows a row of a tab. The name of a genre leads to all its titles. A
-// row without cards (waiting for TMDB, in error, or empty) is as high as the
-// others, so that none moves when it comes: ten empty cards, out of sight.
+// emptyCard is a card of the tab without anything, as high as the others can be.
+const emptyCard = () => `<div class="poster"><div class="img"></div><div class="t">0</div>${discoverKind === 'person' ? '<div class="role">0<br>0</div>' : '<div class="y">0</div>'}</div>`;
+
+// rowHtml shows a row of a tab. The name of a genre leads to all its titles, that
+// of a trade to all its people. A row without cards (waiting for TMDB, in error,
+// or empty) is as high as the others, so that none moves when it comes: ten empty
+// cards, out of sight.
 function rowHtml(row) {
-  const name = row.key === 'top' || discoverKind === 'person' ? esc(row.title) :
+  const name = row.key === 'top' ? esc(row.title) :
     `<a href="#/genre/${discoverKind}/${esc(row.key)}" data-act="genre-open">${esc(row.title)}${ICON.chevron}</a>`;
   const cards = row.items.map((x, i) => summaryCard(x, i + 1)).join('') + row.people.map((p) => personCard(p, false)).join('');
-  const empty = `<div class="poster"><div class="img"></div><div class="t">0</div>${discoverKind === 'person' ? '<div class="role">0<br>0</div>' : '<div class="y">0</div>'}</div>`;
   return `<section class="drow${row.error ? ' failed' : ''}" data-key="${esc(row.key)}"><h2>${name}</h2>
-    ${cards ? `<div class="drow-items">${cards}</div>` : `<div class="drow-held"><div class="drow-items">${empty.repeat(10)}</div><div class="drow-note muted">${rowNote(row)}</div></div>`}</section>`;
+    ${cards ? `<div class="drow-items">${cards}</div>` : `<div class="drow-held"><div class="drow-items">${emptyCard().repeat(10)}</div><div class="drow-note muted">${rowNote(row)}</div></div>`}</section>`;
 }
 
 const rowNote = ({ waiting, error }) => (waiting ? `<div class="loading"><span class="spinner"></span>${esc(t('Loading…'))}</div>` :
@@ -156,13 +159,9 @@ const rowNote = ({ waiting, error }) => (waiting ? `<div class="loading"><span c
 function putRows(rows) {
   const box = $('#disc-rows');
   const place = (row) => $(`[data-key="${row.key}"]`, box);
-  const height = (row) => place(row).getBoundingClientRect().height;
   rows.forEach((row) => {
-    if (place(row)) {
-      const held = height(row);
-      place(row).outerHTML = rowHtml(row);
-      if (height(row) < held) place(row).style.minHeight = held + 'px'; // people with a single line of films
-    } else if (row.waiting || row.error || row.items.length || row.people.length) box.insertAdjacentHTML('beforeend', rowHtml(row));
+    if (place(row)) place(row).outerHTML = rowHtml(row);
+    else if (row.waiting || row.error || row.items.length || row.people.length) box.insertAdjacentHTML('beforeend', rowHtml(row));
   });
 }
 
@@ -203,6 +202,8 @@ async function loadRows() {
     rest.remove();
     if (!rows.firstChild) rows.innerHTML = `<p class="muted">${esc(t('Nothing for now.'))}</p>`;
     if (kind === 'movie') prepareSeries(mode);
+    // the pages of the trades start with the Popular rows
+    if (kind === 'person' && mode === 'trending') api('GET', '/discover/ahead?kind=person&type=popular').catch(() => { /* loaded when a page opens */ });
   } catch (e) {
     if (!still()) return;
     const retry = `<button data-act="disc-retry">${esc(t('Retry'))}</button>`;

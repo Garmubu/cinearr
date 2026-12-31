@@ -5,7 +5,8 @@
 #                       films, series, settings, reset)
 #   3. discover_ui.py - Discover with a slow TMDB, restarts included
 #   4. genre_ui.py    - the pages of the genres, with thousands of titles
-#   5. server_ui.py   - the server mode (CINEARR_SERVER=1): login, forced
+#   5. people_ui.py   - the pages of the trades, 500 people in each
+#   6. server_ui.py   - the server mode (CINEARR_SERVER=1): login, forced
 #                       change of the password, account, sign-out
 # Needs Python 3 and Playwright:
 #   pip install -r tools/e2e/requirements.txt && playwright install chromium
@@ -43,5 +44,6 @@ python3 tools/e2e/drive_ui.py
 stop
 python3 tools/e2e/discover_ui.py
 python3 tools/e2e/genre_ui.py
+python3 tools/e2e/people_ui.py
 go build -o bin/cinearr-e2e ./cmd/cinearr
 python3 tools/e2e/server_ui.py

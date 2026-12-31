@@ -300,7 +300,7 @@ with sync_playwright() as p:
     pg.goto(BASE + '#/discover'); pg.wait_for_selector('#disc .poster')
     pg.click('[data-act=disc-kind][data-kind=person]'); pg.wait_for_selector('#disc .person-card'); all_rows()
     row = lambda i: [c.split('\n')[-2:] for c in pg.locator(f'#disc .drow >> nth={i} >> .person-card').all_inner_texts()]
-    assert pg.locator('#disc .drow h2').all_inner_texts() == ['Acteurs et actrices', 'Réalisateurs et réalisatrices', 'Compositeurs et compositrices']
+    assert pg.locator('#disc .drow h2').all_inner_texts() == ['Acteurs et actrices', 'Réalisateurs et réalisatrices', 'Compositeurs et compositrices', 'Scénaristes']
     assert [n for n, _ in row(1)] == ['Christopher Nolan', 'David Lynch', 'Lana Wachowski', 'Hayao Miyazaki', 'Quentin Tarantino', 'Bong Joon Ho', 'Lilly Wachowski'], row(1)
     assert row(1)[1][1] == 'Mulholland Drive · Blue Velvet · Twin Peaks' and row(2)[0] == ['Hans Zimmer', 'Inception · Interstellar'], (row(1), row(2))
     pg.screenshot(path=shots + '19c-people-rows.png')

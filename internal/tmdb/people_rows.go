@@ -3,16 +3,16 @@ package tmdb
 import (
 	"cmp"
 	"context"
-	"maps"
 	"net/url"
 	"slices"
 	"strconv"
 	"sync"
 )
 
-// The rows of the People tab: ten actors, ten directors and ten composers, read in
-// the credits of films and series. The lists of people of TMDB hold few directors
-// and hardly any composer, and cannot be asked by trade.
+// The rows of the People tab: ten actors, ten directors, ten composers and ten
+// writers, read in the credits of films and series. The lists of people of TMDB hold
+// few directors and hardly any composer, and cannot be asked by trade. The name of a
+// trade leads to all its people (people_lists.go).
 //
 //   - Popular: those who come back most often among the films with the most votes. A
 //     saga counts once, or its cast would fill the row.
@@ -23,12 +23,13 @@ var peopleRowDefs = []rowDef{
 	{key: "acting", label: "Actors"},
 	{key: "directing", label: "Directors"},
 	{key: "music", label: "Composers"},
+	{key: "writing", label: "Writers"},
 }
 
 const (
 	popularPages  = 10 // of twenty films
 	trendingPages = 2
-	billed        = 4 // people of a title taken for a row: the first actors, directors or composers
+	maxBilled     = 4 // people of a title taken for a row: the first actors, directors or composers
 )
 
 // billing is a title and the people taken in its credits, by row.
@@ -51,8 +52,8 @@ type candidate struct {
 // fetchPeople asks TMDB for the rows of the People tab ("trending" or "popular")
 // that r holds. All of them carry the error when it cannot give enough of the
 // credits.
-func (c *Client) fetchPeople(ctx context.Context, mode string, r *reading) {
-	titles, err := c.billings(ctx, mode)
+func (c *Client) fetchPeople(ctx context.Context, mode string, kept *creditsMemo, r *reading) {
+	titles, err := c.billings(ctx, mode, kept)
 	if err != nil {
 		r.end(err)
 		return
@@ -65,7 +66,7 @@ func (c *Client) fetchPeople(ctx context.Context, mode string, r *reading) {
 		var row sync.WaitGroup
 		for n, x := range chosen {
 			p := &people[n]
-			*p = PersonSummary{ID: x.ID, Name: x.Name, ProfilePath: x.ProfilePath, Department: x.Department, KnownFor: x.bestKnown()}
+			*p = x.summary()
 			if mode == "popular" {
 				continue
 			}
@@ -88,53 +89,117 @@ func (c *Client) fetchPeople(ctx context.Context, mode string, r *reading) {
 }
 
 // billings reads the titles of a mode and their credits.
-func (c *Client) billings(ctx context.Context, mode string) ([]*billing, error) {
-	var titles []*billing
-	seen := map[string]bool{} // a title may be on two pages, when the order has just changed
-	list := func(path, media string, q url.Values, pages, first, step int) error {
-		for p := 1; p <= pages; p++ {
-			var r struct {
-				Results    []credit `json:"results"`
-				TotalPages int      `json:"total_pages"`
-			}
-			v := maps.Clone(q)
-			if p > 1 { // else the answer the rows of films or series have just had
-				v.Set("page", strconv.Itoa(p))
-			}
-			if err := c.read(ctx, path, v, &r, false); err != nil {
-				return err
-			}
-			for i, k := range r.Results {
-				k.Media = media
-				k.unify()
-				key := posterKey(media == "tv", k.ID)
-				if k.ID > 0 && !seen[key] && c.Shows(k.Summary) && !k.withoutActors() {
-					seen[key] = true
-					titles = append(titles, &billing{credit: k, place: first + step*(20*(p-1)+i), saga: -k.ID})
-				}
-			}
-			if p >= r.TotalPages {
-				break
-			}
-		}
-		return nil
-	}
-	var err error
+func (c *Client) billings(ctx context.Context, mode string, kept *creditsMemo) ([]*billing, error) {
 	if mode == "popular" {
-		err = list("/discover/movie", "movie", url.Values{"sort_by": {"vote_count.desc"}, "include_adult": {strconv.FormatBool(c.adult)}}, popularPages, 0, 1)
-	} else if err = list("/trending/movie/week", "movie", url.Values{}, trendingPages, 0, 1); err == nil {
-		err = list("/trending/tv/week", "tv", url.Values{}, 1, 1, 2) // a series comes after the film of its place
+		titles, _, err := c.votedFilms(ctx, 1, popularPages, kept)
+		return titles, err
 	}
+	var titles []*billing
+	for p := 1; p <= trendingPages; p++ {
+		list, more, err := c.creditPage(ctx, "/trending/movie/week", "movie", nil, p)
+		if err != nil {
+			return nil, err
+		}
+		for i, k := range list {
+			titles = append(titles, &billing{credit: k, place: 20*(p-1) + i})
+		}
+		if !more {
+			break
+		}
+	}
+	list, _, err := c.creditPage(ctx, "/trending/tv/week", "tv", nil, 1)
 	if err != nil {
 		return nil, err
 	}
+	for i, k := range list { // a series comes after the film of its place
+		titles = append(titles, &billing{credit: k, place: 1 + 2*i})
+	}
+	return c.billed(ctx, titles, nil)
+}
+
+// votedFilms reads pages of the films with the most votes, and their credits. more
+// tells whether there are others.
+func (c *Client) votedFilms(ctx context.Context, first, last int, kept *creditsMemo) (titles []*billing, more bool, err error) {
+	type answer struct {
+		list []credit
+		more bool
+		err  error
+	}
+	pages := make([]answer, last-first+1)
 	var wg sync.WaitGroup
-	errs := make([]error, len(titles))
-	for i, b := range titles {
+	for i := range pages {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs[i] = c.bill(ctx, b)
+			p := &pages[i]
+			p.list, p.more, p.err = c.creditPage(ctx, "/discover/movie", "movie",
+				url.Values{"sort_by": {"vote_count.desc"}, "include_adult": {strconv.FormatBool(c.adult)}}, first+i)
+		}()
+	}
+	wg.Wait()
+	for _, p := range pages {
+		if p.err != nil {
+			return nil, false, p.err
+		}
+		for _, k := range p.list {
+			titles = append(titles, &billing{credit: k})
+		}
+		if more = p.more; !more {
+			break
+		}
+	}
+	titles, err = c.billed(ctx, titles, kept)
+	return titles, more, err
+}
+
+// creditPage reads a page of a list of titles.
+func (c *Client) creditPage(ctx context.Context, path, media string, q url.Values, page int) ([]credit, bool, error) {
+	if q == nil {
+		q = url.Values{}
+	}
+	if page > 1 { // else the answer the rows of films or series have just had
+		q.Set("page", strconv.Itoa(page))
+	}
+	var r struct {
+		Results    []credit `json:"results"`
+		TotalPages int      `json:"total_pages"`
+	}
+	if err := c.read(ctx, path, q, &r, false); err != nil {
+		return nil, false, err
+	}
+	for i := range r.Results {
+		k := &r.Results[i]
+		k.Media = media
+		k.unify()
+		k.Overview, k.BackdropPath = "", "" // of no use here: many titles stay in memory
+	}
+	return r.Results, page < r.TotalPages && page < 500, nil // TMDB limit
+}
+
+// billed reads the credits of titles, and leaves out those that count for nobody:
+// without actors, not to be shown, or given twice.
+func (c *Client) billed(ctx context.Context, titles []*billing, kept *creditsMemo) ([]*billing, error) {
+	seen := map[string]bool{} // a title may be on two pages, when the order has just changed
+	titles = slices.DeleteFunc(titles, func(b *billing) bool {
+		key := posterKey(b.Media == "tv", b.ID)
+		out := b.ID <= 0 || seen[key] || !c.Shows(b.Summary) || b.withoutActors()
+		seen[key] = true
+		b.saga = -b.ID
+		return out
+	})
+	var wg sync.WaitGroup
+	errs := make([]error, len(titles))
+	for i, b := range titles {
+		key := creditsKey(c, b.ID)
+		if kept != nil && kept.get(key, b) {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if errs[i] = c.bill(ctx, b); errs[i] == nil && kept != nil {
+				kept.put(key, b)
+			}
 		}()
 	}
 	wg.Wait()
@@ -170,14 +235,14 @@ type member struct {
 	} `json:"jobs"`
 }
 
-// did is how much a person did a job in a title: 1 for a film, the episodes of a
-// series.
-func (m member) did(job string) (n int) {
-	if m.Job == job {
+// did is how much a person did some jobs in a title: 1 for a film, the episodes of
+// a series.
+func (m member) did(jobs []string) (n int) {
+	if slices.Contains(jobs, m.Job) {
 		n = 1
 	}
 	for _, j := range m.Jobs {
-		if j.Job == job {
+		if slices.Contains(jobs, j.Job) {
 			n += max(j.Episodes, 1)
 		}
 	}
@@ -185,7 +250,10 @@ func (m member) did(job string) (n int) {
 }
 
 // rowJobs are the jobs of the crew that make the rows; the actors are the cast.
-var rowJobs = map[string]string{"acting": "", "directing": "Director", "music": "Original Music Composer"}
+// Who wrote the work that a film is made from (Novel, Characters…) is no writer of
+// the film.
+var rowJobs = map[string][]string{"acting": nil, "directing": {"Director"}, "music": {"Original Music Composer"},
+	"writing": {"Screenplay", "Writer", "Co-Writer", "Story", "Screenstory", "Teleplay", "Scenario Writer", "Adaptation", "Dialogue", "Staff Writer", "Series Composition"}}
 
 // bill reads the credits of a title and takes the first people of each row.
 func (c *Client) bill(ctx context.Context, b *billing) error {
@@ -212,15 +280,15 @@ func (c *Client) bill(ctx context.Context, b *billing) error {
 		b.saga = r.Collection.ID
 	}
 	b.people = map[string][]personItem{}
-	for key, job := range rowJobs {
+	for key, jobs := range rowJobs {
 		from := slices.Clone(r.Cast)
 		slices.SortStableFunc(from, func(x, y member) int { return cmp.Compare(x.Order, y.Order) })
-		if job != "" {
-			from = slices.DeleteFunc(slices.Clone(r.Crew), func(m member) bool { return m.did(job) == 0 })
-			slices.SortStableFunc(from, func(x, y member) int { return cmp.Compare(y.did(job), x.did(job)) })
+		if jobs != nil {
+			from = slices.DeleteFunc(slices.Clone(r.Crew), func(m member) bool { return m.did(jobs) == 0 })
+			slices.SortStableFunc(from, func(x, y member) int { return cmp.Compare(y.did(jobs), x.did(jobs)) })
 		}
 		for _, m := range from {
-			if len(b.people[key]) < billed && m.ID > 0 && m.Name != "" && (c.adult || !m.Adult) &&
+			if len(b.people[key]) < maxBilled && m.ID > 0 && m.Name != "" && (c.adult || !m.Adult) &&
 				!slices.ContainsFunc(b.people[key], func(p personItem) bool { return p.ID == m.ID }) {
 				b.people[key] = append(b.people[key], m.personItem)
 			}
@@ -237,16 +305,19 @@ func (x *candidate) fits(key string) bool {
 	return x.ProfilePath != "" && (actor == (key == "acting") || actor && len(x.titles) > 1)
 }
 
-// choose gives the people of a row, those who fit first.
-func choose(titles []*billing, key, mode string) []*candidate {
-	found := map[int]*candidate{}
-	var all []*candidate
+// gather adds titles to the people of a trade already found, and returns those who
+// are in these titles.
+func gather(found map[int]*candidate, titles []*billing, key string) (all []*candidate) {
+	here := map[int]bool{}
 	for _, b := range titles {
 		for i, p := range b.people[key] {
 			x := found[p.ID]
 			if x == nil {
-				x = &candidate{personItem: p, place: b.place + billed*i}
+				x = &candidate{personItem: p, place: b.place + maxBilled*i}
 				found[p.ID] = x
+			}
+			if !here[p.ID] {
+				here[p.ID] = true
 				all = append(all, x)
 			}
 			if !slices.ContainsFunc(x.titles, func(o *billing) bool { return o.saga == b.saga }) {
@@ -254,16 +325,32 @@ func choose(titles []*billing, key, mode string) []*candidate {
 			}
 			x.titles = append(x.titles, b)
 			x.votes += b.VoteCount
-			x.place = min(x.place, b.place+billed*i)
+			x.place = min(x.place, b.place+maxBilled*i)
 		}
 	}
-	slices.SortStableFunc(all, func(x, y *candidate) int {
-		if mode == "popular" {
-			return cmp.Or(cmp.Compare(y.sagas, x.sagas), cmp.Compare(len(y.titles), len(x.titles)), cmp.Compare(y.votes, x.votes))
-		}
-		// each title more is worth as much as a place in the credits
-		return cmp.Or(cmp.Compare(x.place-billed*len(x.titles), y.place-billed*len(y.titles)), cmp.Compare(y.votes, x.votes))
-	})
+	return all
+}
+
+// byVotes orders the people of the films with the most votes: those who come back
+// most often first.
+func byVotes(x, y *candidate) int {
+	return cmp.Or(cmp.Compare(y.sagas, x.sagas), cmp.Compare(len(y.titles), len(x.titles)), cmp.Compare(y.votes, x.votes))
+}
+
+// byPlace orders those of the week: each title more is worth as much as a place in
+// the credits.
+func byPlace(x, y *candidate) int {
+	return cmp.Or(cmp.Compare(x.place-maxBilled*len(x.titles), y.place-maxBilled*len(y.titles)), cmp.Compare(y.votes, x.votes))
+}
+
+// choose gives the people of a row, those who fit first.
+func choose(titles []*billing, key, mode string) []*candidate {
+	all := gather(map[int]*candidate{}, titles, key)
+	order := byPlace
+	if mode == "popular" {
+		order = byVotes
+	}
+	slices.SortStableFunc(all, order)
 	var row, others []*candidate
 	for _, x := range all {
 		if x.fits(key) {
@@ -274,6 +361,11 @@ func choose(titles []*billing, key, mode string) []*candidate {
 	}
 	row = append(row, others...)
 	return row[:min(len(row), RowSize)]
+}
+
+// summary is the candidate as shown in a list.
+func (x *candidate) summary() PersonSummary {
+	return PersonSummary{ID: x.ID, Name: x.Name, ProfilePath: x.ProfilePath, Department: x.Department, KnownFor: x.bestKnown()}
 }
 
 // bestKnown gives the best known titles of the candidate, of different sagas if
@@ -304,8 +396,11 @@ func (c *Client) knownFor(ctx context.Context, id int, trade string) (out []stri
 	}
 	for _, t := range f.Trades {
 		if t.Key == trade {
-			for _, w := range t.Works[:min(len(t.Works), knownTitles)] {
-				out = append(out, w.Title)
+			for _, w := range t.Works {
+				// a writer also has the films made from their books
+				if len(out) < knownTitles && (trade != "writing" || slices.ContainsFunc(w.Roles, func(r string) bool { return r == "Creator" || slices.Contains(rowJobs[trade], r) })) {
+					out = append(out, w.Title)
+				}
 			}
 		}
 	}

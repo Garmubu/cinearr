@@ -74,9 +74,12 @@ type Discover struct {
 	stop context.CancelFunc
 	wg   sync.WaitGroup
 
-	mu    sync.Mutex
-	tabs  map[string]savedTab // by tabKey
-	loads map[string]*load    // in progress, by tabKey
+	mu     sync.Mutex
+	tabs   map[string]savedTab // by tabKey
+	loads  map[string]*load    // in progress, by tabKey
+	people *peopleLists        // the last ones opened
+
+	credits creditsMemo
 
 	saving sync.Mutex // one writing of the file at a time
 }
@@ -188,6 +191,7 @@ func (r *reading) follow(ctx context.Context, send func([]Row)) error {
 func NewDiscover(file string, log func(format string, args ...any)) *Discover {
 	d := &Discover{file: file, log: log, now: wallClock, tabs: map[string]savedTab{}, loads: map[string]*load{}}
 	d.ctx, d.stop = context.WithCancel(context.Background())
+	d.credits = creditsMemo{file: filepath.Join(filepath.Dir(file), "credits.json"), log: log, now: func() time.Time { return d.now() }}
 	data, err := os.ReadFile(file)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
@@ -217,6 +221,7 @@ func wallClock() time.Time { return time.Now().Round(0) }
 func (d *Discover) Close() {
 	d.stop()
 	d.wg.Wait()
+	d.credits.flush()
 }
 
 // tabKey names what the rows of a tab depend on.
@@ -254,7 +259,7 @@ func (d *Discover) Again(ctx context.Context, c *Client, t Tab, keys []string, s
 	r, done := newReading(defs), make(chan struct{})
 	go func() {
 		defer close(done)
-		c.fetchTab(ctx, t, defs, d.now(), r)
+		c.fetchTab(ctx, t, defs, d.now(), &d.credits, r)
 		r.tasks.Wait()
 	}()
 	err := r.follow(ctx, func(rows []Row) { send(labelled(rows, t)) })
@@ -349,7 +354,7 @@ func (d *Discover) load(ctx context.Context, c *Client, l *load, t Tab, saved sa
 	if old {
 		shown := saved.Rows != nil
 		saved = savedTab{At: d.now(), Rows: l.reading.rows}
-		c.fetchTab(ctx, t, t.defs(), saved.At, l.reading)
+		c.fetchTab(ctx, t, t.defs(), saved.At, &d.credits, l.reading)
 		if failed(saved.Rows) {
 			return
 		}
@@ -377,9 +382,9 @@ func complete(rows []Row, t Tab) bool {
 
 // fetchTab asks TMDB for rows of a tab, those of defs, and gives each of them
 // to r as soon as it is known. They are all known at the end.
-func (c *Client) fetchTab(ctx context.Context, t Tab, defs []rowDef, now time.Time, r *reading) {
+func (c *Client) fetchTab(ctx context.Context, t Tab, defs []rowDef, now time.Time, kept *creditsMemo, r *reading) {
 	if t.people() {
-		c.fetchPeople(ctx, t.Mode, r)
+		c.fetchPeople(ctx, t.Mode, kept, r)
 	} else {
 		c.fetchRows(ctx, t.tv(), t.Mode, defs, now, r)
 	}
