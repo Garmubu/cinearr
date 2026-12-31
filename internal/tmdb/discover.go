@@ -345,6 +345,7 @@ func (d *Discover) open(c *Client, t Tab, after *load) ([]Row, *load) {
 // rows take the place of those kept once their posters are there: what is on
 // screen does not change, and the next visit finds everything.
 func (d *Discover) load(ctx context.Context, c *Client, l *load, t Tab, saved savedTab, old bool) {
+	rows := saved.Rows // whose posters are still to be asked
 	if old {
 		shown := saved.Rows != nil
 		saved = savedTab{At: d.now(), Rows: l.reading.rows}
@@ -355,9 +356,10 @@ func (d *Discover) load(ctx context.Context, c *Client, l *load, t Tab, saved sa
 		if !shown {
 			d.keep(tabKey(c, t), saved)
 		}
-		l.reading.tasks.Wait()
+		l.reading.tasks.Wait() // the posters of those on screen
+		rows = saved.Rows[min(onScreen, len(saved.Rows)):]
 	}
-	c.loadPosters(ctx, t.tv(), saved.Rows)
+	c.loadPosters(ctx, t.tv(), rows)
 	if d.ctx.Err() == nil {
 		d.keep(tabKey(c, t), saved)
 	}

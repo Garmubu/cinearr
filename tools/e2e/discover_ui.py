@@ -24,7 +24,8 @@ window.look = () => {
   note('posters', last && !wait);
 };
 new MutationObserver(window.look).observe(document, { childList: true, subtree: true, attributes: true });
-new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (window.seen.first !== undefined) window.shift += e.value; })).observe({ type: 'layout-shift', buffered: true });
+// what moves once there is a row, but for the wheel, which goes below the rows
+new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (window.seen.first !== undefined && e.sources.some((x) => x.node && x.node.id !== 'disc-rest')) window.shift += e.value; })).observe({ type: 'layout-shift', buffered: true });
 """
 
 
@@ -198,9 +199,9 @@ with sync_playwright() as p:
                 assert src == ('fr-%s.jpg' if id[-1] == '9' or id == '1008' else 'ja-%s.jpg') % id, (id, src)
         n = app.settle()
         if not TIMES:
-            # 38 lists and 360 posters, once each; the 2 in error may be asked by the page too. Then the
+            # 38 lists and 360 posters, once each; the film in error may be asked by the page too. Then the
             # people: the credits of 20 titles, and 30 people
-            assert 448 <= n <= 450, n
+            assert 448 <= n <= 449, n
         out['switch to the series'] = series(pg)
         if not TIMES:
             assert out['switch to the series']['last'] < 300 and out['switch to the series']['waiting'] <= 1, out

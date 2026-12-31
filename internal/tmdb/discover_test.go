@@ -413,6 +413,27 @@ func TestDiscoverOnce(t *testing.T) {
 	}
 }
 
+// A poster that TMDB does not give is asked once by each loading, whether its
+// row is on screen or below.
+func TestDiscoverPosterError(t *testing.T) {
+	f := newSlowTMDB(t)
+	f.fail = func(r *http.Request) int {
+		if strings.HasSuffix(r.URL.Path, "8/images") { // one title of each row
+			return http.StatusInternalServerError
+		}
+		return 0
+	}
+	d := openDiscover(t, filepath.Join(t.TempDir(), "discover.json"))
+	c := New("key", "fr-FR")
+	for i, want := range [][2]int{{20, 190}, {0, 19}} {
+		rowsOf(t, d, c, false)
+		settled(t, d)
+		if lists, images := f.asked(); lists != want[0] || images != want[1] {
+			t.Errorf("visit %d: %d lists and %d posters asked", i+1, lists, images)
+		}
+	}
+}
+
 // The series are read after the films, posters included; opening them before
 // makes them urgent.
 func TestDiscoverAhead(t *testing.T) {
