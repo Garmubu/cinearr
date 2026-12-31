@@ -53,6 +53,8 @@ func (c *Client) Genre(ctx context.Context, tv bool, key, order, part string, no
 		return nil, i18n.New("unknown genre")
 	}
 	def := defs[i]
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	names := make(chan map[int]string, 1)
 	go func() { names <- c.genreNames(ctx, tv) }()
 	var p GenrePart
@@ -63,6 +65,8 @@ func (c *Client) Genre(ctx context.Context, tv bool, key, order, part string, no
 		p.Items, p.Next, err = c.genrePage(ctx, def, tv, order, part, now)
 	}
 	if err != nil {
+		cancel()
+		<-names // nothing goes on behind
 		return nil, err
 	}
 	p.Title = cmp.Or(def.title(<-names, c.interfaceLanguage()), i18n.T(def.label))
