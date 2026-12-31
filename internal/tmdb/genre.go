@@ -18,7 +18,7 @@ import (
 // Orders of the titles of a genre.
 const (
 	ByPopularity = "popularity" // that of its row
-	ByRating     = "rating"     // the best rated first, among those with enough votes
+	ByRating     = "rating"     // the best rated first, among those with enough votes (rating.go)
 	ByDate       = "date"       // month by month, from the last one to the first titles of the genre
 )
 
@@ -59,10 +59,13 @@ func (c *Client) Genre(ctx context.Context, tv bool, key, order, part string, no
 	go func() { names <- c.genreNames(ctx, tv) }()
 	var p GenrePart
 	var err error
-	if order == ByDate {
+	switch order {
+	case ByDate:
 		p.Items, p.Next, err = c.genreByDate(ctx, def, tv, part, now)
-	} else {
-		p.Items, p.Next, err = c.genrePage(ctx, def, tv, order, part, now)
+	case ByRating:
+		p.Items, p.Next, err = c.genreByRating(ctx, def, tv, part, now)
+	default:
+		p.Items, p.Next, err = c.genreByPopularity(ctx, def, tv, part, now)
 	}
 	if err != nil {
 		cancel()
@@ -73,21 +76,12 @@ func (c *Client) Genre(ctx context.Context, tv bool, key, order, part string, no
 	return &p, nil
 }
 
-// genrePage reads a page of TMDB, which orders the titles by popularity or by
-// rating.
-func (c *Client) genrePage(ctx context.Context, def rowDef, tv bool, order, part string, now time.Time) (items []Summary, next string, err error) {
+// genreByPopularity reads a page of TMDB, which gives this order.
+func (c *Client) genreByPopularity(ctx context.Context, def rowDef, tv bool, part string, now time.Time) (items []Summary, next string, err error) {
 	n, _ := strconv.Atoi(part)
 	n = max(n, 1)
 	q := def.query()
 	q.Set(dateField(tv)+".lte", day(now))
-	if order == ByRating {
-		votes := cmp.Or(def.votes, filmVotes)
-		if tv {
-			votes = seriesVotes
-		}
-		q.Set("sort_by", "vote_average.desc")
-		q.Set("vote_count.gte", strconv.Itoa(votes))
-	}
 	items, more, err := c.discover(ctx, tv, q, n)
 	if more { // never after the last page that TMDB gives
 		next = strconv.Itoa(n + 1)
