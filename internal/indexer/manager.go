@@ -40,6 +40,37 @@ type Config struct {
 	Private bool `json:"private,omitempty"`
 }
 
+// defaultPriority is that of Radarr and Prowlarr.
+const defaultPriority = 25
+
+// Check completes the configuration of an indexer and reports what it lacks.
+func (c *Config) Check() error {
+	c.Kind = cmp.Or(c.Kind, "cardigann")
+	c.Priority = cmp.Or(c.Priority, defaultPriority)
+	switch {
+	case c.Kind == "cardigann" && c.DefinitionID == "":
+		return i18n.New("definition missing")
+	case c.Kind == "torznab" && c.BaseURL == "":
+		return i18n.New("Torznab URL missing")
+	case c.Kind == "native" && native.Get(c.DefinitionID) == nil:
+		return i18n.Errorf("unknown built-in indexer: %s", c.DefinitionID)
+	case c.Kind != "cardigann" && c.Kind != "torznab" && c.Kind != "native":
+		return i18n.Errorf("unknown indexer type: %s", c.Kind)
+	}
+	return nil
+}
+
+// NewID returns an id for a new indexer, that none of the others has.
+func (c *Config) NewID(others []Config) string {
+	name := strings.ToLower(strings.ReplaceAll(cmp.Or(c.DefinitionID, "torznab"), " ", "-"))
+	for n := time.Now().UnixNano() % 1e9; ; n++ {
+		id := fmt.Sprintf("%s-%d", name, n)
+		if !slices.ContainsFunc(others, func(o Config) bool { return o.ID == id }) {
+			return id
+		}
+	}
+}
+
 // IsPrivate reports whether an indexer is a private tracker: the type of
 // its definition (Cardigann and built-in indexers), or the choice of the
 // user (Torznab).

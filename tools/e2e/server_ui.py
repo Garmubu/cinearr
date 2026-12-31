@@ -119,6 +119,25 @@ try:
         pg.goto(BASE + '#/library/films')
         pg.wait_for_selector('.poster .seen')
         assert os.path.exists(DATA + '/films/Le Film (2001).mkv')
+        # the indexers come from a file and go to another one
+        feed = {'kind': 'torznab', 'definitionId': '', 'name': 'Flux', 'enabled': True, 'priority': 25, 'baseUrl': 'http://127.0.0.1:9/', 'apiKey': 'the key', 'private': True, 'noProxy': False, 'settings': {}}
+        with open(DATA + '/list.json', 'w') as f:
+            json.dump({'format': 'indexer-list', 'version': 1, 'indexers': [feed]}, f)
+        pg.goto(BASE + '#/indexers')
+        pg.wait_for_selector('#idx .empty')
+        assert pg.is_disabled('[data-act=idx-export]')
+        with pg.expect_file_chooser() as c:
+            pg.click('[data-act=idx-import]')
+        c.value.set_files(DATA + '/list.json')
+        pg.click('.modal [data-yes]:enabled')
+        pg.wait_for_selector('#idx .item')
+        assert 'ajoutés : 1' in pg.inner_text('.modal .body')
+        pg.click('.modal [data-no]')
+        pg.click('[data-act=idx-export]')
+        with pg.expect_download() as d:
+            pg.click('.modal [data-yes]')
+        d.value.save_as(DATA + '/list.json')
+        assert json.load(open(DATA + '/list.json'))['indexers'] == [feed]
         # sign out, then in again with the new password
         pg.click('#side-status a[data-act=logout]')
         pg.wait_for_selector('#login-form')

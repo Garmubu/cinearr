@@ -50,7 +50,7 @@ internal/
   app/                  orchestration (the "service" layer), see below
   decision/             decision engine: films (Radarr), episodes (Sonarr)
   parser/, quality/     release names (numbered.go: the episode numbers of the animes and the soaps, read through decision.ReadEpisode; hdr.go: the formats of HDR, only shown); quality catalogue, what a download may hold (files.go: the videos taken, the files that refuse it)
-  indexer/              manager (parallel searches, progress as each indexer answers), Prowlarr definitions, Torznab
+  indexer/              manager (parallel searches, progress as each indexer answers), Prowlarr definitions, Torznab; list.go: the file of the indexers, whose format (docs/indexer-list.md) is followed by other applications: a file made by a former version is always read, and nothing of it is ever logged
   indexer/cardigann/    Cardigann engine (port of Prowlarr): definitions (read by go-yaml), templates, filters, login, requests, parsing
   indexer/native/       built-in indexers ported from the C# of Prowlarr, for the sites with no YAML definition
   dlclient/             torrent clients behind one interface; builtin.go is the integrated one; crossseed.go adds paused torrents over existing data (never used by Add)
@@ -162,7 +162,7 @@ tools/                  e2e/ (end-to-end harness), licenses/ (licences of the mo
 - `internal/app` and `internal/api` tests start from `testApp`, `useTMDB` and `fakeQBittorrent` (`helpers_test.go`), and `newServer` (`auth_test.go`).
 - `tools/e2e/main.go` starts the real application on `127.0.0.1:7980` with a fake TMDB, a fake Cardigann tracker (including a malicious release), fake qBittorrent and Transmission that “download” sparse files, and a real seed for the integrated client (`swarm.go`); `fakebin/vlc` is a fake player that records its arguments. `make e2e` runs `series_api.py` (series through the API), `drive_ui.py` (the whole interface, in French; any console error fails), `discover_ui.py` (Discover with a slow TMDB, restarts included), `genre_ui.py` (the pages of the genres, with thousands of titles) and `server_ui.py` (server mode).
 - `CINEARR_TEST_LIBTORRENT=<Python with the module libtorrent> go test -run TestLibtorrent ./internal/bt` exchanges torrents with libtorrent, the engine of qBittorrent (`python3-libtorrent` on Debian). The tests set `dht.Bootstrap` to nil and `portmap.System` to an empty network: they never use the real DHT nor the real router. Those of the televisions set `cast.System` to the network of `casttest.Television` or `casttest.Chromecast`, or of both (`casttest.Together`).
-- The window of Windows is tested by `go test ./internal/desktop ./internal/webview2` on Windows (it opens for real), and by `tools/release/test-setup.ps1` before each release. The value `cinearr.exe` = `--remote-debugging-port=9333` in the key `HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments` lets Playwright drive its page.
+- The window of Windows is tested by `go test ./internal/desktop ./internal/webview2` on Windows (it opens for real), and by `tools/release/test-setup.ps1` before each release. The value `cinearr.exe` = `--remote-debugging-port=9333` in the key `HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments` (WebView2 158 ignores that of `HKCU`) lets Playwright, or the DevTools protocol alone, drive its page.
 - The strict CSP forbids Playwright's `wait_for_function`: wait for a selector or a text.
 
 ## Style

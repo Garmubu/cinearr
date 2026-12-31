@@ -1119,6 +1119,59 @@ with sync_playwright() as p:
     pg.evaluate("setLanguage('fr')"); pg.set_viewport_size({'width': 1440, 'height': 900})
     pg.remove_listener('request', note)
     assert indexers() == before, 'an indexer was added by a test'
+
+    # ---- the list of the indexers in a file: saved, then read again, changed
+    configured = lambda: pg.evaluate("api('GET', '/settings').then((s) => s.indexers)")
+    mine, file = configured(), '/tmp/cinearr-indexers.json'
+    pg.click('[data-act=idx-export]'); pg.wait_for_selector('.modal [data-yes]')
+    assert 'en clair' in pg.inner_text('.modal .body')
+    pg.screenshot(path=shots + '29j-indexers-export.png')
+    with pg.expect_download() as d:
+        pg.click('.modal [data-yes]')
+    pg.wait_for_selector('.modal', state='detached')
+    assert re.fullmatch(r'indexers-\d{4}-\d\d-\d\d\.json', d.value.suggested_filename), d.value.suggested_filename
+    d.value.save_as(file); saved = json.load(open(file))
+    assert saved['format'] == 'indexer-list' and [(x['name'], x['definitionId']) for x in saved['indexers']] == [(x['name'], x.get('definitionId', '')) for x in mine], saved
+    demo = next(x for x in saved['indexers'] if x['definitionId'] == 'demotracker')
+    account = {'kind': 'cardigann', 'definitionId': 'members', 'name': 'Members', 'settings': {'username': 'jean', 'password': 'the password'}}
+    changed = {**saved, 'indexers': [{**demo, 'name': 'Demo <b>', 'priority': 3}, account, {'kind': 'newznab', 'name': 'Usenet'}, {'kind': 'torznab', 'name': 'Files', 'baseUrl': 'ftp://127.0.0.1/'}]}
+    def read_file(content, then='.modal h3'):
+        open(file, 'w').write(content if isinstance(content, str) else json.dumps(content))
+        with pg.expect_file_chooser() as c:
+            pg.click('[data-act=idx-import]')
+        c.value.set_files(file); pg.wait_for_selector(then)
+        return pg.inner_text('.modal .body')
+    def run_import():
+        pg.click('.modal [data-yes]'); pg.wait_for_selector('.modal [data-yes]', state='detached')
+        text = pg.inner_text('.modal .body'); pg.click('.modal [data-no]'); assert not pg.query_selector('.modal')
+        return text
+    text = read_file(changed)
+    assert all(x in text for x in ('Nouveaux 1', 'Members', 'Déjà configurés 1', 'Demo <b>', 'Non pris en charge 2', 'Type d’indexeur inconnu : newznab', 'Usenet', 'Adresse non valide', 'Files')) and 'password' not in text, text
+    pg.screenshot(path=shots + '29k-indexers-import.png')
+    pg.click('.modal [data-no]'); assert configured() == mine, 'changed before the user agreed'
+    # mine are kept, then replaced: each keeps its id
+    read_file(changed); assert pg.is_checked('[name=idx-present][value=replace]'); pg.check('[value=keep]')
+    text = run_import()
+    assert all(x in text for x in ('ajoutés : 1', 'remplacés : 0', 'ignorés : 3', 'Déjà configurés')), text
+    now = configured(); added_id = now[-1]['id']
+    assert now[:-1] == mine and now[-1]['settings'] == account['settings'] and now[-1]['enabled'] and now[-1]['priority'] == 25, now
+    pg.wait_for_selector(f'#idx [data-id="{added_id}"]')
+    assert 'Déjà configurés 2' in read_file(changed); text = run_import()
+    assert all(x in text for x in ('ajoutés : 0', 'remplacés : 2', 'ignorés : 2')), text
+    now = {x['id']: x['name'] for x in configured()}; demo_id = next(x['id'] for x in mine if x.get('definitionId') == 'demotracker')
+    assert now == {**{x['id']: x['name'] for x in mine}, demo_id: 'Demo <b>', added_id: 'Members'}, now
+    wait_text(pg, '#idx', 'Demo <b>')
+    # files that hold no list, or that are damaged or too recent: a message, nothing changed
+    now = configured()
+    for content, why in (('{"a": 1}', 'n’est pas une liste'), (json.dumps(saved)[:-30], 'endommagé'), ({**saved, 'version': 2}, 'plus récente'), ('x' * (1 << 20) + 'x', 'trop gros'), ({**saved, 'indexers': []}, 'aucun indexeur')):
+        text = read_file(content, '.modal .bad-text'); assert why in text and not pg.query_selector('.modal [data-yes]'), text
+        pg.click('.modal [data-no]')
+    text = read_file({**saved, 'indexers': [{'kind': 'other', 'name': 'X'}]}); assert pg.is_disabled('.modal [data-yes]'), text
+    pg.click('.modal [data-no]'); assert configured() == now
+    # the first file gives back what there was
+    read_file(saved); run_import(); pg.evaluate("(id) => api('DELETE', '/indexers/' + id)", added_id)
+    assert indexers() == before, indexers()
+    os.remove(file)
     # the refused tests are answers of the API, and the only errors
     new = errors[seen:]; del errors[seen:]
     assert all('400 (Bad Request)' in e for e in new), new
