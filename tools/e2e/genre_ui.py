@@ -3,6 +3,7 @@ and back, 2,000 titles scrolled, the three orders, a TMDB that fails or whose
 order changes, a title added, a window resized.
 Starts bin/e2e itself."""
 import json, os, time, urllib.parse
+from fractions import Fraction
 from playwright.sync_api import sync_playwright
 from app import App, BASE
 
@@ -31,15 +32,23 @@ app = App('-genres')
 try:
     app.settings(setupDone=True, uiLanguage='fr', language='fr-FR', searchOnAdd=False)
 
-    def tmdb(genre, pages, kind='movie', **q):
-        """The titles that TMDB gives to a search, page after page, each once."""
+    def tmdb(genre, pages, kind='movie', full=False, **q):
+        """The titles that TMDB gives to a search, page after page, each once: their ids, or all of them."""
         q = {'with_genres': genre, ('first_air_date' if kind == 'tv' else 'primary_release_date') + '.lte': TODAY, 'without_genres': '16,99', **q}
         out = {}
         for page in range(1, pages + 1):
-            for x in json.loads(app.tmdb(f'/discover/{kind}?' + urllib.parse.urlencode({**q, 'page': page})))['results']:
+            r = json.loads(app.tmdb(f'/discover/{kind}?' + urllib.parse.urlencode({**q, 'page': page})))
+            for x in r['results']:
                 if not x['adult']:
                     out.setdefault(x['id'], x)
-        return list(out)
+            if page >= r['total_pages']:
+                break
+        return list(out.values() if full else out)
+
+    def rated(genre, kind, mean, votes):
+        """All the titles of a genre by weighted rating; mean in tenths."""
+        weighted = lambda x: Fraction(round(x['vote_average'] * 10) * x['vote_count'] + mean * votes, x['vote_count'] + votes)
+        return sorted(tmdb(genre, 500, kind, full=True, sort_by='vote_average.desc', **{'vote_count.gte': votes}), key=lambda x: (weighted(x), x['vote_count']), reverse=True)
 
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -106,13 +115,20 @@ try:
         for id, src in pg.evaluate("[...document.querySelectorAll('.genre-line .poster')].map((c) => [+c.dataset.id, c.querySelector('img').src.split('/').pop()])"):
             assert src == f'{"ja" if id % 2 else "en"}-{id}.jpg', (id, src)
 
-        # ---- by rating: the best first, among those with enough votes, the rating on each card
+        # ---- by rating: the best first by weighted rating, among those with enough votes; each card has that of TMDB
         order('rating')
-        go(3000); quiet()
+        best = rated(27, 'movie', 66, 1000)
+        places = {}
+        while len(places) < len(best):  # to the end
+            for id, y, x in wait_for('no card on screen', cards):
+                assert places.setdefault(id, (y, x)) == (y, x), f'{id} moved'
+            y = top(); go(y + 700)
+            if top() == y:
+                quiet(); time.sleep(.1)
         got = [i for i, _ in items()]
-        assert len(got) >= 60 and got == tmdb(27, 20, sort_by='vote_average.desc', **{'vote_count.gte': 1000})[:len(got)], got[:20]
-        notes = [float(x.split('★')[1]) for x in pg.locator('.genre-line .poster .y').all_inner_texts()]
-        assert len(notes) == len(cards()) and notes == sorted(notes, reverse=True), notes
+        assert got == [x['id'] for x in best] == [id for id, _ in sorted(places.items(), key=lambda p: p[1])] and len(got) > 300, (len(got), got[:20])
+        go(0); notes = [float(x.split('★')[1]) for x in pg.locator('.genre-line .poster .y').all_inner_texts()]
+        assert len(notes) == len(cards()) and notes == [x['vote_average'] for x in best[:len(notes)]] != sorted(notes, reverse=True), notes
         pg.screenshot(path=shots + '42-genre-rating.png')
 
         # ---- by date: the months from the last one, their twenty titles with the most votes, nothing to come
@@ -190,7 +206,7 @@ try:
         assert pg.inner_text('#genre-title') == 'Enfants' and pg.inner_text('.genre-head .tag') == 'Séries'
         order('rating')
         got = [i for i, _ in items()]
-        assert got == tmdb(10762, 5, 'tv', sort_by='vote_average.desc', **{'vote_count.gte': 200})[:len(got)]
+        assert got == [x['id'] for x in rated(10762, 'tv', 77, 200)][:len(got)]
         pg.reload(); pg.wait_for_selector('.genre-line .poster[data-kind=tv]'); assert pg.inner_text('#genre-title') == 'Enfants'
         pg.click('[data-act=go-back]'); pg.wait_for_selector('.drow[data-key=soap]')
         pg.goto(BASE + '#/genre/movie/nothing'); pg.wait_for_selector('#genre-more .empty'); assert 'Genre inconnu' in pg.inner_text('#genre-more')

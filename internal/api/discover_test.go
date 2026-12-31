@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -265,7 +266,7 @@ func TestDiscoverGenre(t *testing.T) {
 		return a
 	}
 	a := get("kind=movie&genre=horror&sort=rating", 200)
-	if a.Title != "Horror" || len(a.Results) != 20 || a.Results[0].ID != 7 || !a.Results[0].InLibrary || a.Results[1].InLibrary || a.Results[0].Kind != "movie" || a.Next != "2" {
+	if a.Title != "Horror" || len(a.Results) < 14 || a.Results[0].ID != 7 || !a.Results[0].InLibrary || a.Results[1].InLibrary || a.Results[0].Kind != "movie" || a.Next != strconv.Itoa(len(a.Results)) {
 		t.Errorf("by rating: %+v", a)
 	}
 	waits := 0
@@ -278,8 +279,11 @@ func TestDiscoverGenre(t *testing.T) {
 	if waits == 0 {
 		t.Error("no poster to ask")
 	}
-	if b := get("kind=movie&genre=horror&sort=rating&next="+a.Next, 200); len(b.Results) != 20 || b.Results[0].ID == a.Results[0].ID || b.Next != "3" {
-		t.Errorf("second page: %+v", b)
+	if b := get("kind=movie&genre=horror&sort=rating&next="+a.Next, 200); len(b.Results) < 14 || b.Results[0].ID == a.Results[0].ID || b.Next != strconv.Itoa(len(a.Results)+len(b.Results)) {
+		t.Errorf("second part: %+v", b)
+	}
+	if b := get("kind=movie&genre=horror&next=2", 200); len(b.Results) != 20 || b.Next != "3" {
+		t.Errorf("by popularity: %+v", b)
 	}
 	if a := get("kind=tv&genre=drama&sort=date", 200); a.Title != "Drama" || len(a.Results) == 0 || a.Results[0].Kind != "tv" || a.Next == "" || a.Results[0].ReleaseDate < now.AddDate(0, -3, 0).Format("2006-01-02") {
 		t.Errorf("series by date: %+v", a)
@@ -290,7 +294,7 @@ func TestDiscoverGenre(t *testing.T) {
 		}
 	}
 	fake.Answer = func(w http.ResponseWriter, r *http.Request) bool { w.WriteHeader(http.StatusBadGateway); return true }
-	if a := get("kind=movie&genre=horror&sort=rating&next=9", 400); a.Error != "TMDB: HTTP 502" {
+	if a := get("kind=movie&genre=horror&next=9", 400); a.Error != "TMDB: HTTP 502" {
 		t.Errorf("TMDB down: %q", a.Error)
 	}
 }

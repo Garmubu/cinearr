@@ -82,7 +82,7 @@ func searches(f *tmdbtest.TMDB) (n int) {
 }
 
 // want is what the page of a genre lists, worked out from the titles.
-func want(titles []tmdbtest.Title, genre, votes int, order string) (ids []int) {
+func want(titles []tmdbtest.Title, tv bool, genre, votes int, order string) (ids []int) {
 	list := slices.DeleteFunc(slices.Clone(titles), func(t tmdbtest.Title) bool {
 		other := genre != 16 && genre != 99 && (slices.Contains(t.Genres, 16) || slices.Contains(t.Genres, 99))
 		return !slices.Contains(t.Genres, genre) || other || t.Date == "" || t.Date > "2026-12-31" || t.Votes < votes
@@ -91,7 +91,7 @@ func want(titles []tmdbtest.Title, genre, votes int, order string) (ids []int) {
 	case ByPopularity:
 		slices.SortStableFunc(list, func(a, b tmdbtest.Title) int { return cmp.Compare(b.Popularity, a.Popularity) })
 	case ByRating:
-		slices.SortStableFunc(list, func(a, b tmdbtest.Title) int { return cmp.Compare(b.Rating, a.Rating) })
+		sortRated(list, tv)
 	case ByDate: // the twenty titles of each month with the most votes, the last ones first
 		slices.SortStableFunc(list, func(a, b tmdbtest.Title) int { return cmp.Compare(b.Votes, a.Votes) })
 		months := map[string][]tmdbtest.Title{}
@@ -142,12 +142,19 @@ func TestGenreOrders(t *testing.T) {
 		for order, votes := range map[string]int{ByPopularity: 0, ByRating: x.rating, ByDate: 20} {
 			f.Asked()
 			got := all(t, c, x.tv, x.key, order)
-			expected := want(titles, x.genre, votes, order)
+			expected := want(titles, x.tv, x.genre, votes, order)
 			if !slices.Equal(got, expected) || len(expected) == 0 {
 				t.Errorf("%s by %s, series %v: %d titles, want %d; %.80s, want %.80s", x.key, order, x.tv, len(got), len(expected), fmt.Sprint(got), fmt.Sprint(expected))
 			}
 			n := searches(f)
-			if most := map[bool]int{true: x.requests, false: tmdbtest.LastPage}[order == ByDate]; n > most {
+			most := tmdbtest.LastPage
+			switch order {
+			case ByRating:
+				most = len(got)/tmdbtest.PageTitles + ratedPages + 1 // some are marked as adult
+			case ByDate:
+				most = x.requests
+			}
+			if n > most {
 				t.Errorf("%s by %s, series %v: %d requests for %d titles", x.key, order, x.tv, n, len(got))
 			}
 		}

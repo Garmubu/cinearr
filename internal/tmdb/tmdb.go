@@ -58,6 +58,7 @@ type Client struct {
 	http     *http.Client
 	mu       sync.Mutex
 	cache    map[string]cached
+	rated    ratedLists
 }
 
 type cached struct {
